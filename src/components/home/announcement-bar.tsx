@@ -10,40 +10,21 @@ type LiveEvent = {
   countdown_start_at: string | null;
 };
 
-type AnnouncementBarProps = {
-  event: LiveEvent | null;
-};
-
-export function AnnouncementBar({ event }: Readonly<AnnouncementBarProps>) {
-  // Si no hay evento configurado, no mostrar nada
+/** Aviso del próximo evento en vivo, sobre la cabecera. Sin evento configurado no muestra nada. */
+export function AnnouncementBar({ event }: { event: LiveEvent | null }) {
   if (!event) return null;
-
   return (
-    <div
-      data-announcement-bar
-      className="w-full border-b border-[color:var(--border)] bg-[color:var(--accent-soft)] px-4 py-3 text-xs text-[color:var(--foreground)] sm:text-sm"
-    >
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2 text-[color:var(--muted-foreground)]">
-          <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(249,115,22,0.12)] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.3em] text-[color:var(--accent)] sm:text-[11px]">
-            Evento en vivo
-          </span>
-          <span className="font-medium text-[color:var(--foreground)]">{event.title}</span>
-          <span className="hidden sm:inline">·</span>
-          <span>{event.description || 'Conéctate para conocer más detalles'}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <LiveCountdown event={event} variant="compact" />
-          {event.stream_url ? (
-            <a
-              href={event.stream_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center rounded-full bg-[color:var(--accent)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[color:var(--accent-foreground)] transition-transform hover:-translate-y-0.5"
-            >
-              Ver transmisión
-            </a>
-          ) : null}
+    <div data-announcement-bar className="bg-[#0d1b45] text-sm text-white">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-1 px-4 py-2 sm:px-8">
+        <p className="min-w-0">
+          <strong>{event.title}</strong>
+          {event.description && <span className="ml-3 text-[#cddbff]">{event.description}</span>}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-6">
+          <LiveCountdown event={event} />
+          {event.stream_url && (
+            <a href={event.stream_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Ver transmisión</a>
+          )}
         </div>
       </div>
     </div>

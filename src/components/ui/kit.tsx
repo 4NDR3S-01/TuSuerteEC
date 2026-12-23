@@ -9,14 +9,14 @@ import { cn } from '@/lib/utils';
 /* -------------------------------------------------------------------------- */
 
 export const buttonStyles = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)] disabled:pointer-events-none disabled:opacity-55 [&_svg]:shrink-0',
+  'btn inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)] disabled:pointer-events-none disabled:opacity-55 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
         primary:
           'bg-[color:var(--accent)] text-[color:var(--accent-foreground)] hover:bg-[color:var(--accent-hover)] hover:-translate-y-0.5 active:translate-y-0',
         secondary:
-          'border border-[color:var(--border-strong)] bg-[color:var(--card)] text-[color:var(--foreground)] hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]',
+          'border border-[color:var(--border-strong)] bg-[color:var(--card)] text-[color:var(--foreground)] hover:border-[color:var(--accent)] hover:text-[color:var(--accent-text)]',
         ghost: 'text-[color:var(--foreground)] hover:bg-[color:var(--muted)]',
         brand: 'bg-[color:var(--brand)] text-[color:var(--brand-foreground)] hover:opacity-90',
         danger: 'bg-[color:var(--danger)] text-white hover:opacity-90',
@@ -70,14 +70,12 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 }
 
 export function SectionHeader({
-  eyebrow,
   title,
   description,
   action,
   align = 'left',
   as: Heading = 'h2',
 }: {
-  eyebrow?: string;
   title: React.ReactNode;
   description?: React.ReactNode;
   action?: React.ReactNode;
@@ -87,7 +85,6 @@ export function SectionHeader({
   return (
     <div className={cn('flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between', align === 'center' && 'items-center text-center sm:flex-col sm:items-center')}>
       <div className={cn('max-w-2xl space-y-2', align === 'center' && 'mx-auto')}>
-        {eyebrow && <p className="text-xs font-bold uppercase tracking-[0.2em] text-[color:var(--accent)]">{eyebrow}</p>}
         <Heading className="text-2xl font-bold text-[color:var(--foreground)] sm:text-3xl">{title}</Heading>
         {description && <p className="text-sm text-[color:var(--muted-foreground)] sm:text-base">{description}</p>}
       </div>
@@ -117,7 +114,7 @@ const badgeStyles = cva('inline-flex items-center gap-1.5 rounded-full px-2.5 py
   variants: {
     tone: {
       neutral: 'bg-[color:var(--muted)] text-[color:var(--muted-foreground)]',
-      accent: 'bg-[color:var(--accent-soft)] text-[color:var(--accent)]',
+      accent: 'bg-[color:var(--accent-soft)] text-[color:var(--accent-text)]',
       success: 'bg-[color:var(--success-soft)] text-[color:var(--success)]',
       warning: 'bg-[color:var(--warning-soft)] text-[color:var(--warning)]',
       danger: 'bg-[color:var(--danger-soft)] text-[color:var(--danger)]',

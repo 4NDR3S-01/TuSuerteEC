@@ -112,7 +112,7 @@ export default async function AdminReportsPage() {
           {topRaffles.length === 0 && <p className="p-4 text-sm text-[color:var(--muted-foreground)]">Aún no hay sorteos publicados.</p>}
           {topRaffles.map((raffle) => (
             <div key={raffle.id} className="flex items-center justify-between gap-3 p-4 text-sm">
-              <Link href={`/administrador/sorteos/${raffle.id}`} className="truncate font-semibold hover:text-[color:var(--accent)]">{raffle.title}</Link>
+              <Link href={`/administrador/sorteos/${raffle.id}`} className="truncate font-semibold hover:text-[color:var(--accent-text)]">{raffle.title}</Link>
               <span className="shrink-0 text-[color:var(--muted-foreground)]">
                 {raffle._count.raffle_entries} boletos · {formatPrice(raffle.payment_transactions.reduce((sum, payment) => sum + (payment.refund && payment.refund.status !== 'dismissed' ? 0 : payment.amount), 0))}
               </span>

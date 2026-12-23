@@ -202,7 +202,7 @@ async function main() {
   await prisma.raffles.update({ where: { id: b.id }, data: { end_date: ago(60_000) } });
   await runWorkerUntil(async () => (await prisma.raffles.findUniqueOrThrow({ where: { id: b.id } })).postponed_count === 1, 'se posterga');
   await visitor.goto(`${BASE}/sorteos/${b.id}`);
-  await visitor.getByRole('link', { name: /Participar ahora/ }).waitFor();
+  await visitor.getByRole('link', { name: /Comprar boletos/ }).waitFor();
   await shot(visitor, 'publica-postergado');
   await prisma.raffles.update({ where: { id: b.id }, data: { end_date: ago(60_000) } });
   await runWorkerUntil(async () => (await raffleStatus(b.id)) === 'canceled', 'se cancela');

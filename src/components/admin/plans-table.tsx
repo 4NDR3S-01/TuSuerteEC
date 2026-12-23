@@ -8,6 +8,7 @@ import { useToast } from '../../hooks/use-toast';
 import { orOffline } from '../../lib/offline';
 import { formatPrice } from '../../lib/raffle/labels';
 import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
+import { plural } from '@/lib/format';
 
 type Plan = {
   id: string;
@@ -114,7 +115,7 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={plan.is_active ? 'success' : 'neutral'}>{plan.is_active ? 'Activo' : 'Inactivo'}</Badge>
                   {plan.is_featured && <Badge tone="accent"><Star aria-hidden /> Destacado</Badge>}
-                  {plan._count && <Badge>{plan._count.subscriptions} suscripción(es)</Badge>}
+                  {plan._count && <Badge>{plural(plan._count.subscriptions, 'suscripción', 'suscripciones')}</Badge>}
                 </div>
                 <h2 className="mt-3 text-lg font-bold">{plan.name}</h2>
                 <p className="text-2xl font-extrabold tabular-nums">
@@ -125,18 +126,18 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
                   {benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}
                   <li>{plan.max_concurrent_raffles ? `Hasta ${plan.max_concurrent_raffles} sorteos simultáneos` : 'Sin límite de sorteos simultáneos'}</li>
                 </ul>
-                <div className="mt-4 flex flex-wrap gap-1 border-t border-[color:var(--border)] pt-3">
-                  <Button size="sm" variant="ghost" onClick={() => open(plan)}><Pencil aria-hidden /> Editar</Button>
-                  <Button size="sm" variant="ghost" disabled={busy === plan.id} onClick={() => run(plan.id, () => setPlanActive(plan.id, !plan.is_active), plan.is_active ? 'Plan desactivado.' : 'Plan activado.')}>
+                <div className="-mx-2 mt-4 flex flex-wrap border-t border-[color:var(--border)] pt-3">
+                  <Button size="sm" variant="ghost" className="px-2" onClick={() => open(plan)}><Pencil aria-hidden /> Editar</Button>
+                  <Button size="sm" variant="ghost" className="px-2" disabled={busy === plan.id} onClick={() => run(plan.id, () => setPlanActive(plan.id, !plan.is_active), plan.is_active ? 'Plan desactivado.' : 'Plan activado.')}>
                     <Power aria-hidden /> {plan.is_active ? 'Desactivar' : 'Activar'}
                   </Button>
-                  <Button size="sm" variant="ghost" disabled={busy === plan.id} onClick={() => run(plan.id, () => setPlanFeatured(plan.id, !plan.is_featured), plan.is_featured ? 'Ya no es destacado.' : 'Plan destacado.')} aria-label={plan.is_featured ? 'Quitar destacado' : 'Destacar'}>
+                  <Button size="sm" variant="ghost" className="px-2" disabled={busy === plan.id} onClick={() => run(plan.id, () => setPlanFeatured(plan.id, !plan.is_featured), plan.is_featured ? 'Ya no es destacado.' : 'Plan destacado.')} aria-label={plan.is_featured ? 'Quitar destacado' : 'Destacar'}>
                     <Star aria-hidden />
                   </Button>
-                  <Button size="sm" variant="ghost" disabled={busy === plan.id} onClick={() => run(plan.id, () => duplicatePlan(plan.id), 'Plan duplicado (inactivo).')} aria-label={`Duplicar ${plan.name}`}>
+                  <Button size="sm" variant="ghost" className="px-2" disabled={busy === plan.id} onClick={() => run(plan.id, () => duplicatePlan(plan.id), 'Plan duplicado (inactivo).')} aria-label={`Duplicar ${plan.name}`}>
                     <Copy aria-hidden />
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(plan)} aria-label={`Eliminar ${plan.name}`}>
+                  <Button size="sm" variant="ghost" className="px-2" onClick={() => setConfirmDelete(plan)} aria-label={`Eliminar ${plan.name}`}>
                     <Trash2 aria-hidden />
                   </Button>
                 </div>

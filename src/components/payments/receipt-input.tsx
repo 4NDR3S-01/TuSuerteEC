@@ -74,7 +74,7 @@ export function ReceiptInput({ file, onChange, required, error }: Props) {
         </div>
       ) : (
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-[color:var(--border-strong)] p-6 text-center hover:border-[color:var(--accent)] focus-within:border-[color:var(--accent)]">
-          <ImageUp className="size-7 text-[color:var(--accent)]" aria-hidden />
+          <ImageUp className="size-7 text-[color:var(--accent-text)]" aria-hidden />
           <span className="text-sm font-semibold">Toca para subir la foto o el PDF del comprobante</span>
           <span className="text-xs text-[color:var(--muted-foreground)]">JPG, PNG, WEBP o PDF · máximo 10 MB</span>
           <input type="file" accept={ACCEPT} className="sr-only" onChange={(event) => select(event.target.files?.[0])} />

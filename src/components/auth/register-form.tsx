@@ -197,7 +197,7 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
         {locationsError && <Notice tone="warning">{locationsError}</Notice>}
 
         <fieldset className="grid gap-4 sm:grid-cols-2">
-          <legend className="mb-3 text-xs font-bold uppercase tracking-wider text-[color:var(--muted-foreground)]">Datos personales</legend>
+          <legend className="mb-3 text-lg font-bold">Datos personales</legend>
           <div className="sm:col-span-2">
             <Field label="Nombre completo" htmlFor="reg-fullName" error={errors.fullName} required>
               <Input {...fieldProps('fullName')} autoComplete="name" value={form.fullName} onChange={(e) => setField('fullName', e.target.value)} maxLength={120} />
@@ -225,7 +225,7 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
         </fieldset>
 
         <fieldset className="grid gap-4 sm:grid-cols-2">
-          <legend className="mb-3 text-xs font-bold uppercase tracking-wider text-[color:var(--muted-foreground)]">Ubicación</legend>
+          <legend className="mb-3 text-lg font-bold">Ubicación</legend>
           <Field label="Ciudad" htmlFor="reg-cityId" error={errors.cityId} required>
             <select
               {...fieldProps('cityId')}
@@ -258,7 +258,7 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
         </fieldset>
 
         <fieldset className="grid gap-4 sm:grid-cols-2">
-          <legend className="mb-3 text-xs font-bold uppercase tracking-wider text-[color:var(--muted-foreground)]">Acceso</legend>
+          <legend className="mb-3 text-lg font-bold">Acceso</legend>
           <div className="sm:col-span-2">
             <Field label="Correo electrónico" htmlFor="reg-email" error={errors.email} required>
               <Input {...fieldProps('email')} type="email" autoComplete="email" value={form.email} onChange={onEmail} />
@@ -316,9 +316,9 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
             />
             <span>
               Declaro que soy mayor de 18 años y acepto los{' '}
-              <Link href="/terminos" target="_blank" className="font-semibold text-[color:var(--accent)] underline-offset-2 hover:underline">términos y condiciones</Link>, las{' '}
-              <Link href="/bases" target="_blank" className="font-semibold text-[color:var(--accent)] underline-offset-2 hover:underline">bases de los sorteos</Link> y la{' '}
-              <Link href="/privacidad" target="_blank" className="font-semibold text-[color:var(--accent)] underline-offset-2 hover:underline">política de privacidad</Link>.
+              <Link href="/terminos" target="_blank" className="font-semibold text-[color:var(--accent-text)] underline-offset-2 hover:underline">términos y condiciones</Link>, las{' '}
+              <Link href="/bases" target="_blank" className="font-semibold text-[color:var(--accent-text)] underline-offset-2 hover:underline">bases de los sorteos</Link> y la{' '}
+              <Link href="/privacidad" target="_blank" className="font-semibold text-[color:var(--accent-text)] underline-offset-2 hover:underline">política de privacidad</Link>.
             </span>
           </label>
           {errors.acceptTerms && (
@@ -333,7 +333,7 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
 
         <p className="text-center text-sm text-[color:var(--muted-foreground)]">
           ¿Ya tienes cuenta?{' '}
-          <Link href={redirectTo ? `/iniciar-sesion?redirectTo=${encodeURIComponent(redirectTo)}` : '/iniciar-sesion'} className="font-semibold text-[color:var(--accent)] hover:underline">
+          <Link href={redirectTo ? `/iniciar-sesion?redirectTo=${encodeURIComponent(redirectTo)}` : '/iniciar-sesion'} className="font-semibold text-[color:var(--accent-text)] hover:underline">
             Inicia sesión
           </Link>
         </p>

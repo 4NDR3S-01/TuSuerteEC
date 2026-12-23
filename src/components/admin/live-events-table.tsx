@@ -138,10 +138,10 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
                   <p className="font-bold">{event.title}</p>
                   {event.description && <p className="text-sm text-[color:var(--muted-foreground)]">{event.description}</p>}
                 </div>
-                <p className="flex items-center gap-2 text-sm"><CalendarClock className="size-4 text-[color:var(--accent)]" aria-hidden /> {formatDateTime(event.start_at)}</p>
+                <p className="flex items-center gap-2 text-sm"><CalendarClock className="size-4 text-[color:var(--accent-text)]" aria-hidden /> {formatDateTime(event.start_at)}</p>
                 {event.raffles && <p className="text-sm text-[color:var(--muted-foreground)]">Sorteo: {event.raffles.title}</p>}
                 {event.stream_url && (
-                  <a href={event.stream_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-sm font-semibold text-[color:var(--accent)] hover:underline">
+                  <a href={event.stream_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-sm font-semibold text-[color:var(--accent-text)] hover:underline">
                     <ExternalLink className="size-4 shrink-0" aria-hidden /> Enlace de la transmisión
                   </a>
                 )}

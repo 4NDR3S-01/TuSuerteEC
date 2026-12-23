@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink, FileText, Loader2, Receipt, XCircle } from 'lucide-react';
@@ -45,7 +45,12 @@ function concept(payment: PaymentRow) {
 export function PaymentReview({ data, currentUserId, status, params, requested, now }: Props) {
   const pathname = usePathname();
   const router = useRouter();
+  // Mientras carga el pago elegido, el anterior sigue a la vista pero no se puede aprobar por error
+  const [opening, startOpening] = useTransition();
+  const [target, setTarget] = useState<string | null>(null);
   const current = data.selected ?? (requested ? null : data.rows[0] ?? null);
+
+  const active = opening ? target : current?.id;
 
   const hrefOf = (id: string | null) => {
     const query = new URLSearchParams();
@@ -90,8 +95,13 @@ export function PaymentReview({ data, currentUserId, status, params, requested, 
                   <Link
                     href={hrefOf(payment.id)}
                     scroll={false}
-                    aria-current={current?.id === payment.id ? 'true' : undefined}
-                    className={cn('flex items-start justify-between gap-3 border-l-4 border-transparent px-3 py-3.5 hover:bg-[color:var(--muted)]/60', current?.id === payment.id && 'lg:border-[color:var(--foreground)] lg:bg-[color:var(--muted)]')}
+                    onNavigate={(event) => {
+                      event.preventDefault();
+                      setTarget(payment.id);
+                      startOpening(() => router.push(hrefOf(payment.id), { scroll: false }));
+                    }}
+                    aria-current={active === payment.id ? 'true' : undefined}
+                    className={cn('flex items-start justify-between gap-3 border-l-4 border-transparent px-3 py-3.5 hover:bg-[color:var(--muted)]/60', active === payment.id && 'lg:border-[color:var(--foreground)] lg:bg-[color:var(--muted)]')}
                   >
                     <span className="min-w-0">
                       <span className="block font-semibold [overflow-wrap:anywhere]">{payment.profiles?.full_name ?? 'Usuario'}</span>
@@ -112,7 +122,7 @@ export function PaymentReview({ data, currentUserId, status, params, requested, 
             <Pager page={data.page} pages={data.pages} total={data.total} params={params} noun={['pago', 'pagos']} />
           </div>
 
-          <div className={cn(!requested && 'hidden lg:block')}>
+          <div aria-busy={opening} inert={opening} className={cn('transition-opacity', opening && 'opacity-50', !requested && 'hidden lg:block')}>
             {requested && (
               <Link href={hrefOf(null)} className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold lg:hidden"><ArrowLeft className="size-4" aria-hidden /> Volver a la lista</Link>
             )}

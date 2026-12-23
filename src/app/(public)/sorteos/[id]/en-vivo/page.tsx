@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { PageBand } from '../../../../../components/layout/page-band';
 import { LiveDraw } from '../../../../../components/raffles/live-draw';
 import { prisma } from '../../../../../lib/db';
 import { getPublicRaffle, loadLiveState } from '../../../../../lib/queries/public';
@@ -28,15 +27,11 @@ export default async function LiveDrawPage({ params }: PageProps) {
   });
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-10 sm:px-6">
-      <Link href={`/sorteos/${raffle.id}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]">
-        <ArrowLeft className="size-4" aria-hidden /> Ver el sorteo
-      </Link>
-      <div>
-        <h1 className="text-3xl font-extrabold sm:text-4xl">{raffle.title}</h1>
-        <p className="mt-2 text-lg text-[color:var(--muted-foreground)]">{raffle.prize_description}</p>
+    <>
+      <PageBand color="night" title={raffle.title} description={raffle.prize_description} back={{ href: `/sorteos/${raffle.id}`, label: 'Ver el sorteo' }} overlap />
+      <div className="mx-auto -mt-24 w-full max-w-7xl px-4 pb-16 sm:-mt-28 sm:px-8 sm:pb-24">
+        <LiveDraw raffleId={raffle.id} initial={state} streamUrl={event?.stream_url ?? null} />
       </div>
-      <LiveDraw raffleId={raffle.id} initial={state} streamUrl={event?.stream_url ?? null} />
-    </div>
+    </>
   );
 }

@@ -63,3 +63,8 @@ export function timeLeft(value: string | Date, now: Date): string {
 export function ecuadorDay(value: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' }).format(value);
 }
+
+/** Cantidad con su nombre en singular o plural: «1 boleto», «3 boletos» */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}

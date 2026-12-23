@@ -64,7 +64,7 @@ export function RefundCard({ refund, holderName }: Props) {
         <div className="space-y-2 text-sm">
           <p>Transferimos el dinero el {formatDateTime(refund.paidAt)}. Referencia: <strong>{refund.reference}</strong>.</p>
           {refund.receiptUrl && (
-            <a href={refund.receiptUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-[color:var(--accent)]">
+            <a href={refund.receiptUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-[color:var(--accent-text)]">
               <FileText className="size-4" aria-hidden /> Ver comprobante
             </a>
           )}

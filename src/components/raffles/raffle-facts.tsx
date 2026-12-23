@@ -40,7 +40,7 @@ export function RaffleFacts({ raffle }: { raffle: Facts }) {
     <dl className="grid gap-px overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--border)] sm:grid-cols-2">
       {items.map((item) => (
         <div key={item.label} className="flex items-start gap-3 bg-[color:var(--card)] p-4 sm:last:odd:col-span-2">
-          <item.icon className="mt-0.5 size-5 shrink-0 text-[color:var(--accent)]" aria-hidden />
+          <item.icon className="mt-0.5 size-5 shrink-0 text-[color:var(--accent-text)]" aria-hidden />
           <div>
             <dt className="text-xs text-[color:var(--muted-foreground)]">{item.label}</dt>
             <dd className="font-semibold text-[color:var(--foreground)]">{item.value}</dd>

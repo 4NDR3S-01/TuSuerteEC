@@ -14,6 +14,7 @@ import { FavoriteButton } from '../../../../../components/raffles/favorite-butto
 import { ShareButtons } from '../../../../../components/raffles/share-buttons';
 import { Badge, ButtonLink, Card, Notice } from '../../../../../components/ui/kit';
 import { SITE } from '../../../../../config/site';
+import { plural } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,7 +82,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
               </div>
               <h1 className="text-2xl font-extrabold sm:text-3xl">{raffle.title}</h1>
               <p className="flex items-start gap-2 text-[color:var(--muted-foreground)]">
-                <Trophy className="mt-0.5 size-5 shrink-0 text-[color:var(--accent)]" aria-hidden /> {raffle.prize_description}
+                <Trophy className="mt-0.5 size-5 shrink-0 text-[color:var(--accent-text)]" aria-hidden /> {raffle.prize_description}
               </p>
               {raffle.description && <p className="whitespace-pre-line text-sm text-[color:var(--muted-foreground)]">{raffle.description}</p>}
             </div>
@@ -148,7 +149,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
               <Card className="space-y-4 p-5">
                 {entries.length > 0 && (
                   <div>
-                    <p className="text-sm text-[color:var(--muted-foreground)]">{entries.length} boleto(s) activo(s)</p>
+                    <p className="text-sm text-[color:var(--muted-foreground)]">{plural(entries.length, 'boleto activo', 'boletos activos')}</p>
                     <ul className="mt-2 flex flex-wrap gap-2">
                       {entries.map((entry) => (
                         <li key={entry.id}>
@@ -168,7 +169,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
                   return (
                     <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[color:var(--muted)]/60 p-3 text-sm">
                       <span>
-                        {ticketsRequested} boleto(s) · {formatPrice(payment.amount)} · {formatDateTime(payment.created_at)}
+                        {plural(ticketsRequested, 'boleto')} · {formatPrice(payment.amount)} · {formatDateTime(payment.created_at)}
                         {payment.rejection_reason && <span className="block text-xs text-[color:var(--danger)]">Motivo: {payment.rejection_reason}</span>}
                       </span>
                       <Badge tone={paymentStatus.tone}>{payment.status === 'pending' ? <Clock aria-hidden /> : null}{paymentStatus.label}</Badge>
@@ -185,9 +186,9 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
             <p className="text-sm text-[color:var(--muted-foreground)]">{ENTRY_MODES[raffle.entry_mode]?.description}</p>
             {raffle.terms && <Card className="whitespace-pre-line p-5 text-sm text-[color:var(--muted-foreground)]">{raffle.terms}</Card>}
             <p className="text-sm text-[color:var(--muted-foreground)]">
-              Consulta las <Link href="/bases" className="font-semibold text-[color:var(--accent)] hover:underline">bases generales</Link>
+              Consulta las <Link href="/bases" className="font-semibold text-[color:var(--accent-text)] hover:underline">bases generales</Link>
               {['closed', 'drawn', 'completed'].includes(raffle.status) && (
-                <> y <Link href={`/resultados/${raffle.id}`} className="font-semibold text-[color:var(--accent)] hover:underline">cómo verificar el resultado</Link></>
+                <> y <Link href={`/resultados/${raffle.id}`} className="font-semibold text-[color:var(--accent-text)] hover:underline">cómo verificar el resultado</Link></>
               )}.
             </p>
           </section>

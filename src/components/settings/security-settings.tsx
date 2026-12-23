@@ -38,7 +38,7 @@ export function SecuritySettings({ mustChangePassword = false }: { mustChangePas
   return (
     <form onSubmit={submit} className="space-y-5">
       <div>
-        <h2 className="flex items-center gap-2 text-xl font-bold"><KeyRound className="size-5 text-[color:var(--accent)]" aria-hidden /> Contraseña</h2>
+        <h2 className="flex items-center gap-2 text-xl font-bold"><KeyRound className="size-5 text-[color:var(--accent-text)]" aria-hidden /> Contraseña</h2>
         <p className="text-sm text-[color:var(--muted-foreground)]">Al menos 8 caracteres con letras y números. Al cambiarla se cerrarán tus sesiones abiertas.</p>
       </div>
       {mustChangePassword && <Notice tone="warning">Tu cuenta tiene una contraseña temporal asignada por un administrador. Cámbiala ahora.</Notice>}

@@ -92,7 +92,7 @@ export async function SiteFooter() {
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-[color:var(--muted-foreground)] sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <p>
             © {year} {organizer.legalName ?? SITE.name}
-            {organizer.taxId ? ` · RUC ${organizer.taxId}` : ''}. Todos los derechos reservados.
+            {organizer.taxId ? `, RUC ${organizer.taxId}` : ''}. Todos los derechos reservados.
           </p>
           {organizer.address && <p>{organizer.address}</p>}
         </div>

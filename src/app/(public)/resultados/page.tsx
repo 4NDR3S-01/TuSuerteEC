@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Trophy } from "lucide-react";
 
-import { Badge, Card, EmptyState, SectionHeader } from "../../../components/ui/kit";
+import { PageBand } from "../../../components/layout/page-band";
+import { Badge } from "../../../components/ui/kit";
 import { prisma } from "../../../lib/db";
-import { PUBLIC_WINNER_STATUS, abbreviateName, formatDate, prizeCategory } from "../../../lib/raffle/labels";
+import { PUBLIC_WINNER_STATUS, abbreviateName, formatDate } from "../../../lib/raffle/labels";
 
 export const metadata: Metadata = {
   title: "Resultados de sorteos",
@@ -21,7 +21,6 @@ export default async function ResultsPage() {
       id: true,
       title: true,
       prize_description: true,
-      prize_category: true,
       drawn_at: true,
       _count: { select: { raffle_entries: true } },
       winners: {
@@ -33,53 +32,45 @@ export default async function ResultsPage() {
   });
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-12 sm:px-6">
-      <SectionHeader
-        as="h1"
-        eyebrow="Resultados"
-        title="Sorteos realizados"
-        description="Cada resultado incluye la semilla, el compromiso publicado al cierre y la lista de boletos para que puedas verificarlo."
-      />
-      {raffles.length === 0 ? (
-        <EmptyState icon={Trophy} title="Aún no se ha realizado ningún sorteo" description="Cuando realicemos el primero, aquí encontrarás los ganadores y la verificación." />
-      ) : (
-        <div className="grid gap-5 md:grid-cols-2">
-          {raffles.map((raffle) => {
-            const category = prizeCategory(raffle.prize_category);
-            return (
-              <Card key={raffle.id} className="flex flex-col p-6">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="flex items-center gap-1.5 text-xs text-[color:var(--muted-foreground)]">
-                      <category.icon className="size-3.5" aria-hidden /> Sorteado el {formatDate(raffle.drawn_at)} · {raffle._count.raffle_entries} boletos
-                    </p>
-                    <h2 className="mt-1 text-lg font-bold">{raffle.title}</h2>
-                    <p className="text-sm text-[color:var(--muted-foreground)]">{raffle.prize_description}</p>
-                  </div>
+    <>
+      <PageBand color="night" title="Sorteos realizados" description="Cada resultado trae los datos publicados al cierre para que repitas el cálculo en tu navegador." />
+      <div className="mx-auto w-full max-w-7xl px-4 pb-16 sm:px-8 sm:pb-24">
+        {raffles.length === 0 ? (
+          <div className="max-w-2xl py-12">
+            <h2 className="text-3xl sm:text-4xl">Aún no se ha realizado ningún sorteo</h2>
+            <p className="mt-4 text-lg text-[color:var(--muted-foreground)]">Cuando realicemos el primero, aquí estarán los ganadores y su verificación.</p>
+            <Link href="/sorteos" className="mt-6 inline-flex min-h-13 items-center rounded-full bg-[color:var(--accent)] px-7 font-bold text-[#0d1b45] hover:underline">Ver sorteos abiertos</Link>
+          </div>
+        ) : (
+          <ul className="divide-y divide-[color:var(--border-strong)]">
+            {raffles.map((raffle) => (
+              <li key={raffle.id} className="grid gap-x-12 gap-y-6 py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+                <div>
+                  <h2 className="text-3xl [overflow-wrap:anywhere] sm:text-4xl">{raffle.title}</h2>
+                  <p className="mt-3 text-[color:var(--muted-foreground)]">{raffle.prize_description}</p>
+                  <p className="mt-3 text-sm">{raffle.drawn_at ? `Sorteado el ${formatDate(raffle.drawn_at)}` : "Sorteado"} entre {raffle._count.raffle_entries} {raffle._count.raffle_entries === 1 ? "boleto" : "boletos"}</p>
+                  <Link href={`/resultados/${raffle.id}`} aria-label={`Repetir el cálculo de ${raffle.title}`} className="mt-4 inline-flex min-h-11 items-center font-bold underline underline-offset-4">Repetir el cálculo</Link>
                 </div>
-                <ul className="mt-4 flex-1 space-y-2">
+                <ul className="divide-y divide-[color:var(--border)] self-start rounded-2xl bg-[color:var(--muted)] px-5 sm:px-7">
                   {raffle.winners.map((winner) => {
                     const status = PUBLIC_WINNER_STATUS[winner.status] ?? PUBLIC_WINNER_STATUS.pending_contact;
                     return (
-                      <li key={winner.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[color:var(--muted)] px-3 py-2 text-sm">
-                        <span className="flex items-center gap-2 font-medium">
-                          <Trophy className="size-4 text-[color:var(--accent)]" aria-hidden />
-                          {winner.prize_position}° {abbreviateName(winner.profiles?.full_name)}
-                          <span className="font-mono text-xs text-[color:var(--muted-foreground)]">#{winner.raffle_entries?.ticket_number}</span>
+                      <li key={winner.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-5">
+                        <span className="ticket-number text-5xl leading-none sm:text-6xl">{winner.raffle_entries?.ticket_number}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block whitespace-nowrap text-lg font-bold">{abbreviateName(winner.profiles?.full_name)}</span>
+                          {raffle.winners.length > 1 && <span className="text-sm text-[color:var(--muted-foreground)]">{winner.prize_position}.º lugar</span>}
                         </span>
                         <Badge tone={status.tone}>{status.label}</Badge>
                       </li>
                     );
                   })}
                 </ul>
-                <Link href={`/resultados/${raffle.id}`} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[color:var(--accent)] hover:underline">
-                  Ver detalle y verificar <ArrowRight className="size-4" aria-hidden />
-                </Link>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-    </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   );
 }

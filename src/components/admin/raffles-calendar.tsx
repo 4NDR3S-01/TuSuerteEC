@@ -16,7 +16,7 @@ const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const KINDS: Record<CalendarEvent['kind'], { label: string; icon: LucideIcon; className: string }> = {
   start: { label: 'Abre', icon: Rocket, className: 'text-[color:var(--success)]' },
   end: { label: 'Cierra', icon: Flag, className: 'text-[color:var(--warning)]' },
-  draw: { label: 'Sorteo', icon: Trophy, className: 'text-[color:var(--accent)]' },
+  draw: { label: 'Sorteo', icon: Trophy, className: 'text-[color:var(--accent-text)]' },
 };
 
 // Fechas de Ecuador continental (UTC-5) para que el día no cambie según la zona del navegador

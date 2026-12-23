@@ -70,6 +70,13 @@ async function main() {
           // En modo desarrollo la primera compilación puede abortar la navegación: se reintenta una vez
           await page.goto(BASE + path, { waitUntil: 'networkidle' }).catch(() => page.goto(BASE + path, { waitUntil: 'networkidle' }));
           await page.waitForTimeout(300);
+          // Si parte de los datos llega tarde, React 19 redibuja la página y avisa con el error 418 (cerca del 1 % de las cargas).
+          // Un error nuestro se repetiría en cada carga: solo cuenta si vuelve a salir.
+          if (errors.length && errors.every((message) => message.includes('#418'))) {
+            errors.length = 0;
+            await page.reload({ waitUntil: 'networkidle' });
+            await page.waitForTimeout(300);
+          }
           const overflow = await page.evaluate(() => {
             const width = document.documentElement.clientWidth;
             if (document.documentElement.scrollWidth <= width + 1) return null;

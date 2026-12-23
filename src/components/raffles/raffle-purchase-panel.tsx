@@ -12,6 +12,7 @@ import { PaymentMethodDetails } from '../payments/payment-method-details';
 import { ReceiptInput } from '../payments/receipt-input';
 import { Button, ButtonLink, Field, Input, Notice } from '../ui/kit';
 import { cn } from '../../lib/utils';
+import { plural } from '@/lib/format';
 
 type Props = {
   raffleId: string;
@@ -83,7 +84,7 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
         <div>
           <p className="text-lg font-bold">Recibimos tu solicitud</p>
           <p className="mt-1 text-sm text-[color:var(--muted-foreground)]">
-            {done.tickets} boleto(s) por {formatPrice(done.amount)}. Te avisaremos cuando verifiquemos el pago; tus números aparecerán en &quot;Mis boletos&quot;.
+            {plural(done.tickets, 'boleto')} por {formatPrice(done.amount)}. Te avisaremos cuando verifiquemos el pago; tus números aparecerán en &quot;Mis boletos&quot;.
           </p>
         </div>
         <ButtonLink href="/app/participaciones" block>Ver mis boletos y pagos</ButtonLink>
@@ -147,7 +148,7 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
             className={cn(
               'rounded-lg border px-2 py-2 text-center',
               step === index + 1
-                ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+                ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] text-[color:var(--accent-text)]'
                 : step > index + 1
                   ? 'border-[color:var(--success)]/30 text-[color:var(--success)]'
                   : 'border-[color:var(--border)] text-[color:var(--muted-foreground)]',
@@ -189,7 +190,7 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
                     onClick={() => setTickets(value)}
                     className={cn(
                       'rounded-lg border px-3 py-1.5 text-sm font-semibold',
-                      tickets === value ? 'border-[color:var(--accent)] text-[color:var(--accent)]' : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]',
+                      tickets === value ? 'border-[color:var(--accent)] text-[color:var(--accent-text)]' : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]',
                     )}
                   >
                     {value}
@@ -198,7 +199,7 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
               </div>
             )}
             {remainingAllowance !== null && (
-              <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">Puedes pedir hasta {maxTickets} boleto(s) más en este sorteo.</p>
+              <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">Puedes pedir hasta {plural(maxTickets, 'boleto')} más en este sorteo.</p>
             )}
           </div>
 
@@ -282,7 +283,7 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
           <label className="flex items-start gap-3 text-sm">
             <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5 size-4 accent-[color:var(--accent)]" />
             <span>
-              Confirmo que pagué exactamente <strong>{formatPrice(total)}</strong> por {tickets} boleto(s) de &quot;{raffleTitle}&quot;.
+              Confirmo que pagué exactamente <strong>{formatPrice(total)}</strong> por {plural(tickets, 'boleto')} de &quot;{raffleTitle}&quot;.
             </span>
           </label>
           <div className="flex gap-2">

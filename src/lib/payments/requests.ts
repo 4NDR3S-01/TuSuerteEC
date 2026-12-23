@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { recordAudit } from '../audit';
 import type { User } from '../auth/get-user';
-import { formatPrice } from '../format';
+import { formatPrice, plural } from '../format';
 import { notify } from '../notify';
 import { ticketsHeldOrPending } from '../raffle/entries';
 import { daysLostOnPlanChange } from '../subscriptions/lifecycle';
@@ -173,7 +173,7 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
         throw new PaymentRequestError(
           available === 0
             ? `Ya alcanzaste el máximo de ${raffle.max_entries_per_user} participaciones (incluye pagos en revisión).`
-            : `Solo puedes solicitar ${available} boleto(s) más en este sorteo.`,
+            : `Solo puedes solicitar ${plural(available, 'boleto')} más en este sorteo.`,
         );
       }
 
@@ -225,7 +225,7 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
         tx,
       );
 
-      await notifyReceived(tx, user.id, transaction.id, `tu pago de ${formatPrice(amount)} por ${tickets} boleto(s) de "${raffle.title}"`);
+      await notifyReceived(tx, user.id, transaction.id, `tu pago de ${formatPrice(amount)} por ${plural(tickets, 'boleto')} de "${raffle.title}"`);
 
       return { transactionId: transaction.id, amount, tickets, method };
     });

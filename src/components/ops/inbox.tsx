@@ -78,7 +78,7 @@ export function UpcomingList({ upcoming }: { upcoming: InboxData['upcoming'] }) 
         <ul>
           {upcoming.map((event) => (
             <li key={event.id} className="border-t border-[color:var(--border)]">
-              <Link href={event.href} className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm hover:text-[color:var(--accent)]">
+              <Link href={event.href} className="flex min-h-11 items-center justify-between gap-3 py-3 text-sm hover:text-[color:var(--accent-text)]">
                 <span className="min-w-0">
                   <span className="block font-medium [overflow-wrap:anywhere]">{event.text}</span>
                   <span className="text-[color:var(--muted-foreground)]">{formatDateTime(event.at)}</span>

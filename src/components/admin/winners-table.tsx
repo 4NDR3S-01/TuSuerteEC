@@ -14,6 +14,7 @@ import { ListFilters } from '../ops/list-filters';
 import { Pager } from '../ops/pager';
 import { Dialog } from '../ui/dialog';
 import { Badge, Button, Card, EmptyState, Field, buttonStyles, inputStyles } from '../ui/kit';
+import { plural } from '@/lib/format';
 
 type Action = 'contacted' | 'accepted' | 'delivered' | 'testimonial' | 'disqualify';
 
@@ -135,13 +136,13 @@ export function WinnersTable({ data, state, params, exportRaffleId, canDisqualif
                 </div>
                 <div className="flex flex-col gap-1 text-sm">
                   {winner.profiles.phone_number && (
-                    <a href={`tel:${winner.profiles.phone_number.replace(/\s/g, '')}`} className="inline-flex items-center gap-2 hover:text-[color:var(--accent)]"><Phone className="size-4" aria-hidden /> {winner.profiles.phone_number}</a>
+                    <a href={`tel:${winner.profiles.phone_number.replace(/\s/g, '')}`} className="inline-flex items-center gap-2 hover:text-[color:var(--accent-text)]"><Phone className="size-4" aria-hidden /> {winner.profiles.phone_number}</a>
                   )}
                   {winner.profiles.email && (
-                    <a href={`mailto:${winner.profiles.email}`} className="inline-flex items-center gap-2 break-all hover:text-[color:var(--accent)]"><Mail className="size-4 shrink-0" aria-hidden /> {winner.profiles.email}</a>
+                    <a href={`mailto:${winner.profiles.email}`} className="inline-flex items-center gap-2 break-all hover:text-[color:var(--accent-text)]"><Mail className="size-4 shrink-0" aria-hidden /> {winner.profiles.email}</a>
                   )}
                   <p className="text-xs text-[color:var(--muted-foreground)]">
-                    {winner.contact_attempts ?? 0} intento(s) de contacto
+                    {plural(winner.contact_attempts ?? 0, 'intento')} de contacto
                     {winner.contacted_at && ` · contactado ${formatDateTime(winner.contacted_at)}`}
                     {winner.delivered_at && ` · entregado ${formatDateTime(winner.delivered_at)}`}
                   </p>
@@ -194,7 +195,7 @@ export function WinnersTable({ data, state, params, exportRaffleId, canDisqualif
 
           {action === 'delivered' && (
             <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-[color:var(--border-strong)] p-4 text-sm hover:border-[color:var(--accent)]">
-              <Camera className="size-5 text-[color:var(--accent)]" aria-hidden />
+              <Camera className="size-5 text-[color:var(--accent-text)]" aria-hidden />
               <span className="min-w-0 flex-1 truncate">{photo ? photo.name : 'Foto de la entrega (opcional, con autorización)'}</span>
               <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
             </label>

@@ -59,7 +59,7 @@ export function SiteHeader({ navItems = PUBLIC_NAV_ITEMS }: Readonly<SiteHeaderP
   return (
     <header className="site-header sticky top-0 z-40">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-8">
-        <Logo mono />
+        <Logo />
 
         <nav aria-label="Principal" className="hidden items-center gap-1 lg:flex">
           {navItems.map((item) => (

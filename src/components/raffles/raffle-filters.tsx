@@ -10,8 +10,8 @@ type Props = {
 /** Buscador y filtros como formulario GET: funciona sin JavaScript y la URL se puede compartir */
 export function RaffleFilters({ action, values }: Props) {
   return (
-    <form action={action} method="get" role="search" className="grid gap-3 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-card)] md:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
-      <label className="relative">
+    <form action={action} method="get" role="search" className="grid grid-cols-2 gap-3 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-card)] md:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
+      <label className="relative col-span-2 md:col-span-1">
         <span className="sr-only">Buscar sorteo</span>
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[color:var(--muted-foreground)]" aria-hidden />
         <input name="q" defaultValue={values.q} placeholder="Buscar por premio o sorteo" className={`${inputStyles} pl-10`} maxLength={80} />

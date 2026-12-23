@@ -23,8 +23,7 @@ export default async function RecoverPage() {
 
   return (
     <AuthPageLayout
-      badge="Recuperar acceso"
-      title="Restablece tu contraseña de forma segura."
+      title="Restablece tu contraseña de forma segura"
       description="Te enviaremos un enlace personal para crear una contraseña nueva."
       highlights={[
         "El enlace vence en 1 hora y solo funciona una vez.",
@@ -40,7 +39,7 @@ export default async function RecoverPage() {
         </div>
         <p className="mt-6 border-t border-[color:var(--border)] pt-5 text-sm text-[color:var(--muted-foreground)]">
           ¿La recordaste?{" "}
-          <Link href="/iniciar-sesion" className="font-semibold text-[color:var(--accent)] hover:underline">
+          <Link href="/iniciar-sesion" className="font-semibold text-[color:var(--accent-text)] hover:underline">
             Volver a iniciar sesión
           </Link>
         </p>

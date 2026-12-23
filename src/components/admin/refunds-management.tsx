@@ -104,7 +104,7 @@ function RefundItem({ refund }: { refund: RefundRow }) {
       <span key="account" className="inline-flex flex-wrap items-center justify-end gap-2">
         {refund.bank_name} · {ACCOUNT_TYPES[refund.account_type ?? '']} · <span className="font-mono">{account ?? `•••• ${refund.account_last4}`}</span>
         {!account && open && (
-          <button type="button" onClick={() => void reveal()} disabled={busy} className="inline-flex items-center gap-1 text-[color:var(--accent)] hover:underline">
+          <button type="button" onClick={() => void reveal()} disabled={busy} className="inline-flex items-center gap-1 text-[color:var(--accent-text)] hover:underline">
             <Eye className="size-4" aria-hidden /> Ver número
           </button>
         )}
@@ -129,7 +129,7 @@ function RefundItem({ refund }: { refund: RefundRow }) {
         ))}
       </dl>
       {refund.receipt_url && (
-        <a href={refund.receipt_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-[color:var(--accent)]">
+        <a href={refund.receipt_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-[color:var(--accent-text)]">
           <FileText className="size-4" aria-hidden /> Ver comprobante
         </a>
       )}

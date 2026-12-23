@@ -2,18 +2,18 @@ import Link from 'next/link';
 
 import { FaqAccordion } from '../../components/home/faq-accordion';
 import { PlansGrid } from '../../components/home/plans-grid';
-import { TicketStory } from '../../components/home/ticket-story';
+import { FilmStory } from '../../components/home/film-story';
 import { RaffleTicket } from '../../components/raffles/raffle-ticket';
 import { FAQS } from '../../config/help';
 import { prisma, toPlain } from '../../lib/db';
 import { listPublicRaffles } from '../../lib/queries/public';
-import { abbreviateName, formatDate, formatPrice, prizeCategory } from '../../lib/raffle/labels';
+import { abbreviateName, formatDate, formatPrice } from '../../lib/raffle/labels';
 
 const CTA = 'site-cta inline-flex min-h-13 items-center justify-center rounded-full px-7 text-base font-bold';
 const TEXT_LINK = 'inline-flex min-h-11 items-center font-bold underline underline-offset-4';
 const WRAP = 'mx-auto w-full max-w-7xl px-4 sm:px-8';
 
-const SCENES = [
+const STORY = [
   {
     title: 'Pagas por transferencia o QR',
     text: 'Ves el total exacto antes de pagar. Después subes la foto del comprobante desde tu celular.',
@@ -63,34 +63,36 @@ export default async function HomePage() {
   const featured = raffles[0];
   const price = featured && featured.entry_mode !== 'subscribers_only' ? formatPrice(featured.ticket_price) : null;
   const headline = !featured ? 'El próximo sorteo está por salir' : price ? `${featured.title} por ${price} el boleto` : `${featured.title}, incluido en tu plan`;
-  const PrizeIcon = prizeCategory(featured?.prize_category).icon;
   const [latest, ...older] = results.filter((raffle) => raffle.winners.length > 0);
 
   return (
     <>
-      <TicketStory prizeIcon={<PrizeIcon />} ticket={{ imageUrl: featured?.image_url ?? null, title: featured?.title ?? 'Próximo sorteo', price, drawDate: featured?.draw_date ? formatDate(featured.draw_date) : null }}>
-        <div className="story-panel">
-          <h1 className={`[overflow-wrap:anywhere] ${headline.length > 48 ? 'text-[clamp(2.1rem,4.3vw,4rem)]' : 'text-[clamp(2.5rem,5.4vw,5rem)]'}`}>{headline}</h1>
-          <p className="mt-6 max-w-lg text-lg leading-relaxed">
-            Compras tu boleto, una persona verifica tu pago y el ganador sale de un cálculo que puedes comprobar desde tu celular.
-          </p>
-          <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-3">
-            <Link href={featured ? `/sorteos/${featured.id}` : '/registro'} className={CTA}>{!featured ? 'Crear cuenta para enterarme' : price ? 'Comprar boleto' : 'Ver el sorteo'}</Link>
-            {raffles.length > 1 && <Link href="#sorteos" className={TEXT_LINK}>Ver todos los sorteos</Link>}
-          </div>
-          {featured && (
-            <p className="mt-8 text-sm font-medium">
-              La venta cierra el {formatDate(featured.end_date)}. Solo para mayores de 18 años.
+      <FilmStory
+        anchorId="como-funciona"
+        panels={[
+          <div key="inicio">
+            <h1 className={`[overflow-wrap:anywhere] ${headline.length > 48 ? 'text-[clamp(2.1rem,3.5vw,4.1rem)]' : 'text-[clamp(2.5rem,4.2vw,4.9rem)]'}`}>{headline}</h1>
+            <p className="mt-4 max-w-lg text-lg leading-relaxed lg:mt-6">
+              Compras tu boleto, una persona verifica tu pago y el ganador sale de un cálculo que puedes comprobar desde tu celular.
             </p>
-          )}
-        </div>
-        {SCENES.map((scene, index) => (
-          <div key={scene.title} id={index === 0 ? 'como-funciona' : undefined} className="story-panel scroll-mt-16">
-            <h2 className="text-[clamp(2.2rem,5vw,4.9rem)]">{scene.title}</h2>
-            <p className="mt-6 max-w-lg text-lg leading-relaxed lg:text-xl">{scene.text}</p>
-          </div>
-        ))}
-      </TicketStory>
+            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 lg:mt-8 lg:gap-x-7">
+              <Link href={featured ? `/sorteos/${featured.id}` : '/registro'} className={CTA}>{!featured ? 'Crear mi cuenta' : price ? 'Comprar boleto' : 'Ver el sorteo'}</Link>
+              {raffles.length > 1 && <Link href="#sorteos" className={TEXT_LINK}>Ver todos los sorteos</Link>}
+            </div>
+            {featured && (
+              <p className="mt-4 text-sm font-medium lg:mt-8">
+                La venta cierra el {formatDate(featured.end_date)}. Solo para mayores de 18 años.
+              </p>
+            )}
+          </div>,
+          ...STORY.map((scene) => (
+            <div key={scene.title}>
+              <h2 className="text-[clamp(2.4rem,3.9vw,4.6rem)]">{scene.title}</h2>
+              <p className="mt-5 max-w-lg text-xl leading-relaxed lg:mt-6">{scene.text}</p>
+            </div>
+          )),
+        ]}
+      />
 
       <section id="sorteos" className={`${WRAP} scroll-mt-16 py-16 sm:py-24`}>
         <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
@@ -101,7 +103,7 @@ export default async function HomePage() {
           <div className="space-y-5">{raffles.map((raffle) => <RaffleTicket key={raffle.id} raffle={raffle} />)}</div>
         ) : (
           <p className="border-y border-[color:var(--border-strong)] py-8 text-lg">
-            Ahora no hay sorteos en venta. <Link href="/registro" className="font-bold underline underline-offset-4">Crea tu cuenta</Link> y te avisamos cuando abra el próximo.
+            Ahora no hay sorteos en venta. <Link href="/registro" className="font-bold underline underline-offset-4">Crea tu cuenta</Link> ahora y compra apenas abra el próximo.
           </p>
         )}
       </section>

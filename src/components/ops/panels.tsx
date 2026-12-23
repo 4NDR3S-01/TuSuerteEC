@@ -51,7 +51,7 @@ export function ParticipantPanel({ children, subscription }: { children: ReactNo
               <p className="text-[color:var(--muted-foreground)]">Vigente hasta el {subscription.renewalDate}</p>
             </>
           ) : (
-            <p className="text-[color:var(--muted-foreground)]">Sin plan activo · <a href="/app/planes" className="font-semibold text-[color:var(--accent)]">Ver planes</a></p>
+            <p className="text-[color:var(--muted-foreground)]">Sin plan activo · <a href="/app/planes" className="font-semibold text-[color:var(--accent-text)]">Ver planes</a></p>
           )}
         </div>
       }

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Archivo } from "next/font/google";
 
 import "./site.css";
 
@@ -7,8 +6,6 @@ import { AnnouncementBar } from "../../components/home/announcement-bar";
 import { SiteFooter } from "../../components/layout/site-footer";
 import { SiteHeader } from "../../components/layout/site-header";
 import { prisma, toPlain } from "../../lib/db";
-
-const archivo = Archivo({ variable: "--font-archivo", subsets: ["latin"], axes: ["wdth"], display: "swap" });
 
 // La barra de anuncios y las páginas públicas leen la base de datos en cada visita
 export const dynamic = "force-dynamic";
@@ -26,7 +23,7 @@ export default async function PublicLayout({ children }: PublicLayoutProps) {
   });
 
   return (
-    <div className={`site ${archivo.variable} flex min-h-screen flex-col bg-[color:var(--background)] text-[color:var(--foreground)]`}>
+    <div className="site flex min-h-screen flex-col bg-[color:var(--background)] text-[color:var(--foreground)]">
       <AnnouncementBar event={alertEvent ? toPlain(alertEvent) : null} />
       <SiteHeader />
       <main id="contenido" className="flex-1">

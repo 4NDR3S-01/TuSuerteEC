@@ -76,7 +76,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
       <Card className="space-y-6 p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[color:var(--muted-foreground)]">{legalName ?? SITE.name}</p>
+            <p className="text-sm font-semibold text-[color:var(--muted-foreground)]">{legalName ?? SITE.name}</p>
             <h1 className="mt-1 text-2xl font-extrabold">
               {payment.status === 'approved' && !payment.refund ? 'Comprobante de participación' : 'Detalle del pago'}
             </h1>
