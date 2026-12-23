@@ -2,7 +2,7 @@
 
 Plataforma de sorteos en línea para Ecuador hecha con Next.js 15, PostgreSQL (Prisma) y Auth.js.
 Los pagos son manuales (transferencia o código QR): el participante sube su comprobante y el equipo lo verifica.
-Los ganadores se eligen con un algoritmo publicado y verificable desde el navegador.
+Un proceso automático cierra, posterga, cancela y realiza los sorteos a su hora. Los ganadores se eligen con un algoritmo publicado y verificable desde el navegador.
 
 ## Requisitos
 
@@ -19,8 +19,8 @@ Los ganadores se eligen con un algoritmo publicado y verificable desde el navega
    sudo -u postgres psql -c "CREATE DATABASE tusuerte OWNER tusuerte;"
    ```
 
-2. **Variables de entorno:** copia `.env.example` a `.env` y completa al menos `AUTH_SECRET`
-   (`openssl rand -base64 32`). Los datos de contacto y del organizador son opcionales: lo que esté vacío no se muestra.
+2. **Variables de entorno:** copia `.env.example` a `.env` y completa al menos `AUTH_SECRET` y
+   `DATA_ENCRYPTION_KEY` (genera cada una con `openssl rand -base64 32`). Los datos de contacto y del organizador son opcionales: lo que esté vacío no se muestra.
 
 3. **Instalar, migrar y cargar datos iniciales:**
 
@@ -35,12 +35,16 @@ Los ganadores se eligen con un algoritmo publicado y verificable desde el navega
 
 4. **Levantar el servidor:** `npm run dev` y abre <http://localhost:3000>.
 
+5. **Levantar el proceso automático**, en otra terminal: `npm run worker`. Sin él, ningún sorteo cierra ni se realiza y no salen correos;
+   el panel de administración avisa si está detenido.
+
 ## Scripts
 
 | Comando | Qué hace |
 | --- | --- |
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` / `npm start` | Build y servidor de producción |
+| `npm run worker` | Proceso automático: sorteos, premios, devoluciones, planes y correo |
 | `npm run typecheck` | Verificación de tipos |
 | `npm run lint` | ESLint (configuración oficial de Next) |
 | `npm test` | Pruebas unitarias y de integración (Vitest) |
@@ -60,8 +64,9 @@ La matriz vive en `src/lib/auth/roles.ts` y el servidor la verifica en **cada** 
 | Gestionar ganadores (contacto, entrega, foto, testimonio) | | ✓ | ✓ |
 | Gestionar eventos en vivo | | ✓ | ✓ |
 | Consultar todos los sorteos | | ✓ | ✓ |
-| Crear/editar/publicar/cerrar sorteos | | | ✓ |
-| Ejecutar sorteos | | | ✓ |
+| Crear, editar, publicar, pausar y cancelar sorteos | | | ✓ |
+| Ejecutar un sorteo atrasado y descalificar ganadores | | | ✓ |
+| Devoluciones y configuración | | | ✓ |
 | Planes, métodos de pago, descuentos y referidos | | | ✓ |
 | Usuarios (roles, suspensión), reportes y auditoría | | | ✓ |
 
@@ -73,10 +78,13 @@ administrador. Se genera una contraseña temporal que se muestra una sola vez; l
 
 ## Integridad de los sorteos
 
-- **Estados:** Borrador → Abierto → Cerrado → Sorteado → Finalizado. No se puede saltar a “Sorteado” ni reabrir un sorteo cerrado.
+- **Estados:** Borrador → Abierto → En revisión → Cerrado → Sorteado → Finalizado, o Cancelado. Una persona publica; desde ahí avanza el proceso automático.
 - **Condiciones protegidas:** con participantes o pagos no se puede cambiar el premio, el precio ni la modalidad, reducir ganadores o límites, ni adelantar fechas.
-- **Cierre:** fija la lista de boletos y publica `SHA-256(semilla)` (compromiso) y la huella de la lista. La semilla se guarda aparte (`raffle_draw_secrets`).
-- **Ejecución:** revela la semilla y calcula los ganadores con `sha256-v1` (`src/lib/raffle/draw-algorithm.ts`, sin sesgo de módulo). Si la lista de boletos cambió desde el cierre, el sorteo se detiene y queda registrado.
+- **Meta:** `min_tickets` cuenta boletos pagados y aprobados. Si no se alcanza, el sorteo se posterga una vez; si vuelve a fallar, se cancela y se crean las devoluciones. El público solo ve el porcentaje.
+- **Cierre:** al terminar la revisión de pagos, fija la lista de boletos y publica `SHA-256(semilla)` (compromiso) y la huella de la lista. La semilla se guarda aparte (`raffle_draw_secrets`).
+- **Ejecución:** a la hora del sorteo (al menos una hora después del cierre), revela la semilla y calcula los ganadores con `sha256-v1` (`src/lib/raffle/draw-algorithm.ts`, sin sesgo de módulo). Si la lista de boletos cambió desde el cierre, el sorteo se detiene y queda registrado. Si el proceso lleva 10 minutos de atraso, un administrador puede iniciarla.
+- **Suplentes:** si el ganador no acepta a tiempo, renuncia o es descalificado, sigue el próximo boleto del mismo cálculo.
+- **Límite conocido:** el público puede comprobar que la semilla no cambió después de publicar su compromiso, pero no cómo se eligió antes. No afirmes que manipular es imposible.
 - **Verificación:** `/resultados/[id]` repite el cálculo en el navegador del visitante.
 - Boletos, aprobaciones y ejecuciones usan transacciones y bloqueos de fila: no hay números duplicados, dobles aprobaciones ni sorteos ejecutados dos veces.
 
@@ -85,9 +93,25 @@ administrador. Se genera una contraseña temporal que se muestra una sola vez; l
 1. El participante elige cantidad (y un código de descuento opcional); el **servidor** calcula el total.
 2. Ve los datos de pago con el monto exacto, paga y sube el comprobante (se valida su tipo real por la firma del archivo).
 3. Staff o admin lo revisan. Un mismo número de comprobante no puede usarse dos veces por método.
-4. Al aprobar se emiten los boletos (o se activa/renueva el plan) y se avisa al participante; al rechazar se libera el código de descuento.
+4. El sistema nunca aprueba ni rechaza pagos: si quedan pagos por revisar, el sorteo espera y alerta al equipo.
+5. Al aprobar se emiten los boletos (o se activa/renueva el plan) y se avisa al participante; al rechazar se libera el código de descuento. Si el dinero sí llegó, se crea una devolución.
+
+**Devoluciones:** el participante indica su cuenta (cifrada con `DATA_ENCRYPTION_KEY`) y el admin transfiere desde su banco y registra la referencia y el comprobante en *Administración → Devoluciones*.
 
 Los comprobantes son privados: solo los ven su dueño y quien revisa pagos.
+
+## Proceso automático
+
+`npm run worker` revisa cada minuto (y justo a la hora de cada sorteo) y retoma lo pendiente si estuvo apagado:
+
+- cierra la venta, espera la revisión de pagos, evalúa la meta, cierra y realiza los sorteos;
+- recuerda los plazos de los premios y pasa al suplente;
+- recuerda las cuentas bancarias que faltan para devolver dinero;
+- avisa de planes por vencer, los vence e inscribe a los suscriptores con cupo libre;
+- envía los correos pendientes y reintenta los fallidos.
+
+Puede haber más de uno encendido: un bloqueo en la base impide que trabajen a la vez. Los plazos se cambian en
+*Administración → Configuración* y cada sorteo conserva los que tenía al publicarse. El código está en `src/worker/`.
 
 ## Marketing
 
@@ -109,11 +133,13 @@ DATABASE_URL=$TEST_DATABASE_URL npx tsx tests/e2e/create-users.ts
 npm run build
 DATABASE_URL=$TEST_DATABASE_URL NEXT_PUBLIC_APP_URL=http://localhost:3100 npx next start -p 3100 &
 BASE_URL=http://localhost:3100 node tests/e2e/permissions.mjs   # matriz de permisos por HTTP
-BASE_URL=http://localhost:3100 node tests/e2e/flow.mjs          # flujo completo en Chromium
+BASE_URL=http://localhost:3100 node tests/e2e/flow.mjs          # registro, compra y aprobación en Chromium
+# Sorteo automático de principio a fin y sorteo cancelado con devolución. Inicia el proceso automático por su cuenta,
+# necesita DATABASE_URL y DATA_ENCRYPTION_KEY iguales a los del servidor, y muestra al final los IDs para la revisión visual.
+DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 node tests/e2e/automation.mjs
 # Revisión visual: todas las páginas por rol, en tema claro y oscuro, móvil (390 px) y escritorio;
-# falla si hay desplazamiento horizontal o errores de JavaScript. Necesita IDs de un sorteo abierto,
-# uno sorteado y un pago del participante de prueba.
-BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN_RAFFLE_ID=… PAYMENT_ID=… node tests/e2e/visual-review.mjs
+# falla si hay desplazamiento horizontal o errores de JavaScript. Necesita los IDs que muestra automation.mjs.
+BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN_RAFFLE_ID=… CANCELED_RAFFLE_ID=… LIVE_RAFFLE_ID=… PAYMENT_ID=… node tests/e2e/visual-review.mjs
 ```
 
 `npm test` vacía la base `tusuerte_test`: vuelve a cargar el seed y `tests/e2e/create-users.ts` antes de las pruebas de extremo a extremo.
@@ -122,10 +148,12 @@ BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN
 
 - Sirve el sitio por **HTTPS** y define `NEXT_PUBLIC_APP_URL=https://…` (activa HSTS).
 - `AUTH_SECRET` único y secreto; nunca subas `.env` al repositorio.
-- Configura SMTP para que la recuperación de contraseña funcione.
+- Guarda una copia de `DATA_ENCRYPTION_KEY` fuera del servidor: sin ella no se pueden leer las cuentas de las devoluciones.
+- Configura SMTP para enviar los avisos y la recuperación de contraseña. Pruébalo en *Administración → Configuración*.
+- Deja siempre encendido el proceso automático. `deploy/tusuerte-worker.service` es un ejemplo para `systemd`: ajusta el usuario y la carpeta, cópialo a `/etc/systemd/system/` y ejecuta `sudo systemctl enable --now tusuerte-worker`.
 - Respalda la base de datos y la carpeta `uploads/` (comprobantes e imágenes); si usas varias instancias, mueve `uploads/` a un almacenamiento compartido y el limitador de solicitudes (`src/lib/security/rate-limit.ts`) a Redis.
 - Ejecuta `npm run db:deploy` en cada despliegue.
-- Revisa con un abogado los textos de `/terminos`, `/bases`, `/privacidad` y `/reembolsos` y luego define `NEXT_PUBLIC_LEGAL_REVIEWED=true`.
+- Revisa con un abogado los permisos que exige Ecuador para estos sorteos y los textos de `/terminos`, `/bases`, `/privacidad` y `/reembolsos` y luego define `NEXT_PUBLIC_LEGAL_REVIEWED=true`.
 
 ## Estructura
 
@@ -135,6 +163,8 @@ BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN
 - `src/lib/actions/` — acciones de servidor (auth, perfil, admin, marketing, notificaciones)
 - `src/lib/payments/` — solicitudes, precios y revisión de pagos
 - `src/lib/raffle/` — boletos, ciclo de vida y algoritmo verificable
+- `src/worker/` — proceso automático
+- `src/lib/refunds/`, `src/lib/subscriptions/` — devoluciones y vencimiento de planes
 - `src/lib/marketing/` — descuentos, referidos y favoritos
 - `src/lib/audit.ts` — registro de auditoría
 - `src/components/ui/kit.tsx` — componentes base del sistema de diseño

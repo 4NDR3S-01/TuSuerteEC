@@ -17,6 +17,7 @@ export default function PrivacyPage() {
       <ul>
         <li><strong>Identificación y contacto:</strong> nombre, cédula, correo, teléfono, ciudad, parroquia y dirección.</li>
         <li><strong>Participación:</strong> boletos, sorteos, planes, pagos, comprobantes y referencias de transacción.</li>
+        <li><strong>Devoluciones:</strong> banco, tipo y número de cuenta, solo si tenemos que devolverte dinero. El número se guarda cifrado.</li>
         <li><strong>Seguridad:</strong> registros de acceso y de acciones sensibles (por ejemplo, dirección IP al iniciar sesión).</li>
       </ul>
       <p>No almacenamos datos de tarjetas: los pagos se hacen por transferencia o QR fuera de la plataforma.</p>
@@ -25,12 +26,13 @@ export default function PrivacyPage() {
       <ul>
         <li>Gestionar tu cuenta, tus participaciones y la entrega de premios (ejecución del contrato).</li>
         <li>Verificar pagos y prevenir fraude, incluida la identificación con cédula (interés legítimo y obligación legal).</li>
+        <li>Transferirte las devoluciones que correspondan (ejecución del contrato).</li>
         <li>Publicar resultados con tu nombre abreviado y número de boleto (ejecución de las bases y transparencia del sorteo).</li>
-        <li>Enviarte avisos dentro de la app sobre tus pagos y sorteos (ejecución del contrato). Las comunicaciones promocionales solo con tu consentimiento, que puedes retirar en Configuración.</li>
+        <li>Enviarte avisos dentro de la app y por correo sobre tus pagos, premios, devoluciones y sorteos (ejecución del contrato). Puedes elegir en Configuración qué correos no esenciales recibir. Las comunicaciones promocionales solo con tu consentimiento, que puedes retirar en Configuración.</li>
       </ul>
 
       <h2>4. Quién accede a tus datos</h2>
-      <p>Solo el personal autorizado: el equipo de pagos ve tus comprobantes y el equipo de premios tus datos de contacto si ganas. No vendemos tus datos. Podemos compartirlos con autoridades cuando la ley lo exija.</p>
+      <p>Solo el personal autorizado: el equipo de pagos ve tus comprobantes y el equipo de premios tus datos de contacto si ganas. Solo los administradores ven la cuenta bancaria de una devolución, y cada consulta queda registrada. No vendemos tus datos. Podemos compartirlos con autoridades cuando la ley lo exija.</p>
 
       <h2>5. Conservación</h2>
       <p>Conservamos los datos mientras tu cuenta exista y, después, el tiempo necesario para cumplir obligaciones legales, contables y de auditoría de los sorteos.</p>

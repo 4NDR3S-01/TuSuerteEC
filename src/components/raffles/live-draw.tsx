@@ -99,7 +99,7 @@ export function LiveDraw({ raffleId, initial, streamUrl }: Props) {
             )}
             <p className="mt-4 text-sm text-[color:var(--muted-foreground)]">
               Sorteo: {formatDateTime(state.drawDate)} (hora de Ecuador)
-              {state.ticketCount !== null && ` · ${state.ticketCount} boletos participan`}
+              {state.ticketCount !== null && ` · ${state.ticketCount} ${state.ticketCount === 1 ? 'boleto participa' : 'boletos participan'}`}
             </p>
             {streamUrl && (
               <ButtonLink href={streamUrl} target="_blank" rel="noopener noreferrer" variant="secondary" className="mt-6">

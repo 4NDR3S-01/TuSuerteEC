@@ -1,7 +1,7 @@
 /**
  * Flujo completo en un navegador real (Chromium del sistema) contra un servidor en ejecución:
- * registro → compra de boletos con comprobante → aprobación del staff → cierre y ejecución del
- * sorteo por el admin → verificación pública del resultado en el navegador.
+ * registro → compra de boletos con comprobante → aprobación del staff → boletos emitidos.
+ * El resto del ciclo (cierre, sorteo, premio y devoluciones) está en automation.mjs.
  *
  *   BASE_URL=http://localhost:3100 CHROMIUM_PATH=/usr/bin/chromium node tests/e2e/flow.mjs
  *
@@ -73,8 +73,6 @@ async function main() {
   await page.goto(`${BASE}/app/sorteos`);
   await page.getByRole('link', { name: /iPhone/ }).first().click();
   await page.waitForURL(/\/app\/sorteos\//);
-  const raffleUrl = page.url();
-  const raffleId = raffleUrl.split('/').pop();
   await page.getByRole('button', { name: 'Agregar un boleto' }).click();
   await page.getByRole('button', { name: 'Agregar un boleto' }).click();
   await page.getByText('Total a pagar').waitFor();
@@ -114,37 +112,12 @@ async function main() {
   await shot(page, 'mis-boletos');
   console.log('✔ el participante ve sus 3 boletos');
 
-  // 5. El admin cierra y ejecuta el sorteo
-  const adminContext = await newContext({ viewport: { width: 1366, height: 900 } });
-  const admin = await adminContext.newPage();
-  await login(admin, 'admin@tusuerte.local', process.env.ADMIN_PASSWORD ?? 'Admin12345');
-  await admin.goto(`${BASE}/administrador/sorteos`);
-  await shot(admin, 'admin-sorteos');
-  const row = admin.locator('div', { hasText: 'iPhone' }).filter({ has: admin.getByRole('button', { name: 'Cerrar' }) }).last();
-  await row.getByRole('button', { name: 'Cerrar' }).click();
-  await admin.getByRole('button', { name: 'Cerrar participación' }).click();
-  await admin.getByRole('link', { name: 'Ejecutar sorteo' }).first().waitFor({ timeout: 15000 });
-  await admin.goto(`${BASE}/sorteo/${raffleId}/ejecutar`);
-  await admin.getByRole('button', { name: 'Iniciar sorteo' }).click();
-  await admin.getByRole('link', { name: /verificación/ }).waitFor({ timeout: 30000 });
-  await admin.waitForTimeout(3000);
-  await shot(admin, 'ejecucion');
-  console.log('✔ sorteo cerrado y ejecutado');
-
-  // 6. Verificación pública (sin sesión)
-  const visitor = await (await newContext()).newPage();
-  await visitor.goto(`${BASE}/resultados/${raffleId}`);
-  await visitor.getByRole('button', { name: 'Verificar en mi navegador' }).click();
-  await visitor.getByText('Resultado verificado').waitFor({ timeout: 15000 });
-  await shot(visitor, 'resultado-verificado');
-  console.log('✔ el resultado se verifica en el navegador');
-
   await browser.close();
   if (consoleErrors.length) {
     console.log('Errores de JavaScript en las páginas:', consoleErrors);
     process.exit(1);
   }
-  console.log('Flujo completo correcto');
+  console.log('Registro y compra correctos');
 }
 
 main().catch((error) => {

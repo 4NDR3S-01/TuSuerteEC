@@ -186,7 +186,7 @@ export default async function RaffleResultPage({ params }: PageProps) {
         <details className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-5">
           <summary className="cursor-pointer font-semibold">Cómo funciona el algoritmo</summary>
           <ol className="prose-legal mt-4 space-y-2">
-            <li>Al cerrar, el sistema genera una semilla aleatoria de 256 bits y publica su huella SHA-256 (el compromiso). Así no puede cambiarla después.</li>
+            <li>Al cerrar, el sistema genera una semilla aleatoria de 256 bits y publica su huella SHA-256 (el compromiso). Así cualquiera puede comprobar que no se cambió después de publicarla.</li>
             <li>También publica la huella de la lista de boletos participantes, ordenada y separada por saltos de línea.</li>
             <li>Al sortear, para cada puesto se calcula SHA-256(&quot;semilla:huella:puesto:intento&quot;). Los primeros 4 bytes forman un número; si cae en el rango sin sesgo, el ganador es el boleto en la posición (número mod boletos restantes).</li>
             <li>El boleto elegido sale de la lista y se repite para el siguiente puesto.</li>

@@ -27,10 +27,12 @@ export default function TermsPage() {
         <li>Antes de pagar ves el total exacto. Los boletos se emiten cuando nuestro equipo verifica el comprobante; hasta entonces el pago queda &quot;en revisión&quot;.</li>
         <li>Un comprobante solo puede usarse una vez. Enviar comprobantes falsos, alterados o ajenos causa el rechazo del pago y puede llevar a la suspensión de la cuenta.</li>
         <li>Las condiciones de cada sorteo (precio, fechas, ganadores, máximo por persona) se publican en su página y no cambian en perjuicio de quienes ya participan.</li>
+        <li>Un sorteo puede postergarse una vez o cancelarse si no alcanza su meta mínima, como explican las <Link href="/bases">bases</Link>. Si se cancela, devolvemos el dinero de los boletos.</li>
       </ul>
 
       <h2>4. Planes de suscripción</h2>
-      <p>Los planes se pagan por período (mes o año) de forma manual y dan participación automática en los sorteos para suscriptores durante su vigencia. No hay renovación ni cobro automático.</p>
+      <p>Los planes se pagan por período (mes o año) de forma manual y dan participación automática en los sorteos para suscriptores durante su vigencia. No hay renovación ni cobro automático. Al vencer, conservas las participaciones que ya tenías.</p>
+      <p>Si renuevas el mismo plan, el nuevo período empieza al terminar el actual. Si cambias a otro plan antes de que venza el actual, pierdes los días restantes; te mostraremos cuántos son antes de pagar.</p>
 
       <h2>5. Códigos de descuento y referidos</h2>
       <p>Los códigos tienen vigencia, alcance y límite de usos indicados al aplicarlos. Los códigos de referidos son personales e intransferibles y se entregan cuando la persona invitada completa su primer pago aprobado. Podemos anular códigos obtenidos de forma fraudulenta.</p>

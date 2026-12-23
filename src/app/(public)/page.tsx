@@ -50,7 +50,7 @@ const TRUST_POINTS = [
   {
     icon: Fingerprint,
     title: "Compromiso antes del sorteo",
-    text: "Al cerrar publicamos la huella de una semilla secreta y de la lista de boletos. Después ya no se pueden cambiar.",
+    text: "Al cerrar publicamos la huella de una semilla secreta y de la lista de boletos. Así cualquiera puede comprobar que no cambiaron después.",
   },
   {
     icon: Eye,

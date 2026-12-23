@@ -112,6 +112,8 @@ const PAGES = {
   '/administrador/marketing': ['admin'],
   '/administrador/auditoria': ['admin'],
   '/administrador/reportes': ['admin'],
+  '/administrador/devoluciones': ['admin'],
+  '/administrador/configuracion': ['admin'],
 };
 
 async function main() {
@@ -162,6 +164,15 @@ async function main() {
   const adminOnly = [
     ['createRaffle', raffleInput],
     ['setRaffleStatus', fakeId, 'active'],
+    ['cancelRaffleAction', fakeId, { reason: 'Motivo de prueba', confirmTitle: 'X' }],
+    ['pauseRaffle', fakeId, 'Motivo de prueba'],
+    ['resumeRaffle', fakeId],
+    ['revealRefundAccount', fakeId],
+    ['markRefundPaid', fakeId, { reference: 'HACK-1', receiptUrl: '/x' }],
+    ['dismissRefund', fakeId, 'Motivo de prueba'],
+    ['disqualifyWinner', fakeId, 'Motivo de prueba'],
+    ['updateSettings', 'raffles', { reviewHours: 1, postponeDays: 1, claimDays: 1 }],
+    ['sendTestMail'],
     ['updateUserRole', fakeId, 'admin'],
     ['suspendUser', fakeId, 'x'],
     ['createPlan', { name: 'P', description: null, price: 1, currency: 'USD', interval: 'month', benefits: null, max_concurrent_raffles: null, is_active: true }],
@@ -178,12 +189,13 @@ async function main() {
   }
   for (const role of ['anon', 'participant']) {
     for (const name of ['approveManualPayment', 'rejectManualPayment']) {
-      const result = await clients[role].action(name, { transactionId: fakeId, rejectionReason: 'xxx' });
+      const result = await clients[role].action(name, { transactionId: fakeId, rejectionReason: 'xxx', moneyReceived: false });
       // El middleware ya bloquea la ruta (redirección) y, si no, la acción responde sin permiso
       check(denied(result) && !/no encontrada/i.test(result?.error ?? ''), `${role} ${name} debe ser rechazada por permiso (${JSON.stringify(result).slice(0, 120)})`);
     }
     const result = await clients[role].action('markWinnerContacted', fakeId, null);
     check(denied(result), `${role} markWinnerContacted debe ser rechazada`);
+    check(denied(await clients[role].action('registerAcceptance', fakeId, 'Aceptó por teléfono')), `${role} registerAcceptance debe ser rechazada`);
   }
   {
     // Staff sí tiene permiso de revisar: el error debe ser "no encontrada", no de permiso

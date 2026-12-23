@@ -3,7 +3,8 @@
  * Guarda capturas y falla si alguna página tiene desplazamiento horizontal (contenido más ancho que la pantalla)
  * o errores de JavaScript.
  *
- *   BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN_RAFFLE_ID=… PAYMENT_ID=… \
+ *   BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN_RAFFLE_ID=… \
+ *     CANCELED_RAFFLE_ID=… LIVE_RAFFLE_ID=… PAYMENT_ID=… \
  *     node tests/e2e/visual-review.mjs
  */
 import { mkdirSync } from 'node:fs';
@@ -11,14 +12,15 @@ import { chromium } from 'playwright-core';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3100';
 const OUT = process.env.SCREENSHOTS_DIR ?? null;
+// ROLE=staff limita la revisión a un rol, para repartirla entre varios procesos
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
-const { RAFFLE_ID, DRAWN_RAFFLE_ID, PAYMENT_ID } = process.env;
+const { RAFFLE_ID, DRAWN_RAFFLE_ID, CANCELED_RAFFLE_ID, LIVE_RAFFLE_ID, PAYMENT_ID } = process.env;
 
 const ROUTES = {
-  anon: ['/', '/sorteos', `/sorteos/${RAFFLE_ID}`, '/resultados', `/resultados/${DRAWN_RAFFLE_ID}`, '/ayuda', '/sobre-nosotros', '/terminos', '/bases', '/privacidad', '/reembolsos', '/iniciar-sesion', '/registro', '/recuperar', '/restablecer-clave', '/no-existe-404'],
+  anon: ['/', '/sorteos', `/sorteos/${RAFFLE_ID}`, `/sorteos/${CANCELED_RAFFLE_ID}`, `/sorteos/${LIVE_RAFFLE_ID}`, `/sorteos/${LIVE_RAFFLE_ID}/en-vivo`, `/sorteos/${DRAWN_RAFFLE_ID}/en-vivo`, '/resultados', `/resultados/${DRAWN_RAFFLE_ID}`, '/ayuda', '/sobre-nosotros', '/terminos', '/bases', '/privacidad', '/reembolsos', '/iniciar-sesion', '/registro', '/recuperar', '/restablecer-clave', '/no-existe-404'],
   participant: ['/app', '/app/sorteos', `/app/sorteos/${RAFFLE_ID}`, '/app/boletos', '/app/boletos?vista=pagos', `/app/pagos/${PAYMENT_ID}`, '/app/planes', '/app/referidos', '/app/settings'],
   staff: ['/staff', '/staff/pagos', '/staff/ganadores', '/staff/eventos-vivo', '/staff/sorteos', '/staff/cuenta'],
-  admin: ['/administrador', '/administrador/sorteos', '/administrador/sorteos/calendario', '/administrador/ganadores', '/administrador/eventos-vivo', '/administrador/pagos/transacciones', '/administrador/pagos/metodos', '/administrador/planes', '/administrador/marketing', '/administrador/reportes', '/administrador/usuarios', '/administrador/auditoria', '/administrador/cuenta', `/sorteo/${DRAWN_RAFFLE_ID}/ejecutar`],
+  admin: ['/administrador', '/administrador/sorteos', '/administrador/sorteos/calendario', '/administrador/ganadores', '/administrador/eventos-vivo', '/administrador/pagos/transacciones', '/administrador/pagos/metodos', '/administrador/planes', '/administrador/marketing', '/administrador/reportes', '/administrador/devoluciones', '/administrador/configuracion', '/administrador/usuarios', '/administrador/auditoria', '/administrador/cuenta', `/sorteo/${DRAWN_RAFFLE_ID}/ejecutar`],
 };
 
 const ACCOUNTS = {
@@ -51,6 +53,7 @@ async function main() {
   if (OUT) mkdirSync(OUT, { recursive: true });
 
   for (const [role, routes] of Object.entries(ROUTES)) {
+    if (process.env.ROLE && process.env.ROLE !== role) continue;
     for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
       for (const theme of THEMES) {
         const context = await browser.newContext({ viewport, colorScheme: theme, locale: 'es-EC' });

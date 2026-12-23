@@ -1,0 +1,20 @@
+# Proceso automático de TuSuerte (sorteos, premios, devoluciones, planes y correo).
+# Ajusta User y WorkingDirectory. La carpeta debe contener .env y node_modules.
+[Unit]
+Description=TuSuerte: proceso automático
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tusuerte
+WorkingDirectory=/opt/tusuerte
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --conditions=react-server --import tsx src/worker/index.ts
+Restart=always
+RestartSec=5
+# Al detenerlo, termina el ciclo en curso (dura como máximo 5 minutos)
+TimeoutStopSec=330
+
+[Install]
+WantedBy=multi-user.target
