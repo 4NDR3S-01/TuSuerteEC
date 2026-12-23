@@ -75,39 +75,25 @@ function SettingsCard({ group, title, description, fields, initial, children }: 
   );
 }
 
-type OutboxStatus = { configured: boolean; pending: number; failed: number };
-type Props = { raffles: RaffleSettings; organizer: OrganizerSettings; contact: ContactSettings; mail: MailSettings; outbox: OutboxStatus };
-
-function TestMailButton() {
-  const { showToast } = useToast();
-  const [sending, setSending] = useState(false);
-  const send = async () => {
-    setSending(true);
-    const result = await sendTestMail();
-    setSending(false);
-    showToast(result.success ? { type: 'success', description: 'Correo enviado. Revisa tu bandeja.' } : { type: 'error', description: result.error ?? 'No se pudo enviar.' });
-  };
+export function RaffleTermsForm({ raffles }: { raffles: RaffleSettings }) {
   return (
-    <Button variant="secondary" disabled={sending} onClick={() => void send()}>
-      {sending && <Loader2 className="animate-spin" aria-hidden />} Enviarme una prueba
-    </Button>
+    <SettingsCard
+      group="raffles"
+      title="Plazos de los sorteos"
+      description="Se aplican a los sorteos que publiques desde ahora. Los ya publicados conservan los suyos."
+      initial={raffles}
+      fields={[
+        { name: 'reviewHours', label: 'Revisión de pagos (horas)', type: 'number', min: 1, max: 168, hint: 'Tiempo para revisar los pagos enviados antes del cierre.' },
+        { name: 'postponeDays', label: 'Postergación (días)', type: 'number', min: 1, max: 60, hint: 'Se aplica una sola vez si no se alcanza la meta.' },
+        { name: 'claimDays', label: 'Plazo del ganador (días)', type: 'number', min: 1, max: 60, hint: 'Si no acepta el premio, pasa al suplente.' },
+      ]}
+    />
   );
 }
 
-export function SettingsForm({ raffles, organizer, contact, mail, outbox }: Props) {
+export function BusinessForm({ organizer, contact }: { organizer: OrganizerSettings; contact: ContactSettings }) {
   return (
     <div className="grid items-start gap-6 xl:grid-cols-2">
-      <SettingsCard
-        group="raffles"
-        title="Plazos de los sorteos"
-        description="Se aplican a los sorteos que publiques desde ahora. Los ya publicados conservan los suyos."
-        initial={raffles}
-        fields={[
-          { name: 'reviewHours', label: 'Revisión de pagos (horas)', type: 'number', min: 1, max: 168, hint: 'Tiempo para revisar los pagos enviados antes del cierre.' },
-          { name: 'postponeDays', label: 'Postergación (días)', type: 'number', min: 1, max: 60, hint: 'Se aplica una sola vez si no se alcanza la meta.' },
-          { name: 'claimDays', label: 'Plazo del ganador (días)', type: 'number', min: 1, max: 60, hint: 'Si no acepta el premio, pasa al suplente.' },
-        ]}
-      />
       <SettingsCard
         group="organizer"
         title="Organizador"
@@ -133,18 +119,39 @@ export function SettingsForm({ raffles, organizer, contact, mail, outbox }: Prop
           { name: 'hours', label: 'Horario de atención' },
         ]}
       />
-      <SettingsCard
-        group="mail"
-        title="Correo"
-        description="Nombre que verán los participantes al recibir un aviso."
-        initial={mail}
-        fields={[{ name: 'senderName', label: 'Remitente' }]}
-      >
-        <p className="mr-auto text-sm text-[color:var(--muted-foreground)]">
-          {outbox.configured ? 'Servidor de correo configurado' : 'Servidor de correo sin configurar'} · {outbox.pending} en espera · {outbox.failed} fallidos
-        </p>
-        <TestMailButton />
-      </SettingsCard>
     </div>
+  );
+}
+
+function TestMailButton() {
+  const { showToast } = useToast();
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    setSending(true);
+    const result = await sendTestMail();
+    setSending(false);
+    showToast(result.success ? { type: 'success', description: 'Correo enviado. Revisa tu bandeja.' } : { type: 'error', description: result.error ?? 'No se pudo enviar.' });
+  };
+  return (
+    <Button variant="secondary" disabled={sending} onClick={() => void send()}>
+      {sending && <Loader2 className="animate-spin" aria-hidden />} Enviarme una prueba
+    </Button>
+  );
+}
+
+export function MailForm({ mail, outbox }: { mail: MailSettings; outbox: { configured: boolean; pending: number; failed: number } }) {
+  return (
+    <SettingsCard
+      group="mail"
+      title="Correo"
+      description="Nombre que verán los participantes al recibir un aviso."
+      initial={mail}
+      fields={[{ name: 'senderName', label: 'Remitente' }]}
+    >
+      <p className="mr-auto text-sm text-[color:var(--muted-foreground)]">
+        {outbox.configured ? 'Servidor de correo configurado' : 'Servidor de correo sin configurar'} · {outbox.pending} en espera · {outbox.failed} fallidos
+      </p>
+      <TestMailButton />
+    </SettingsCard>
   );
 }

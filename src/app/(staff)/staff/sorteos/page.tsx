@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { requirePagePermission } from '../../../../lib/auth/get-user';
-import { prisma } from '../../../../lib/db';
-import { ENTRY_MODES, RAFFLE_STATUS, formatDateTime, formatPrice } from '../../../../lib/raffle/labels';
-import { Badge, Card, SectionHeader } from '../../../../components/ui/kit';
+import { requirePagePermission } from '@/lib/auth/get-user';
+import { prisma } from '@/lib/db';
+import { ENTRY_MODES, RAFFLE_STATUS, formatDateTime, formatPrice } from '@/lib/raffle/labels';
+import { Badge, Card, SectionHeader } from '@/components/ui/kit';
 
 export const dynamic = 'force-dynamic';
 

@@ -31,7 +31,7 @@ function textBetween(value: unknown, min: number, max: number, message: string):
 async function toResult<T extends object>(fn: () => Promise<T | void>): Promise<ActionResult & Partial<T>> {
   try {
     const data = await fn();
-    revalidatePath('/administrador/devoluciones');
+    revalidatePath('/administrador', 'layout');
     revalidatePath('/app/pagos/[id]', 'page');
     return { success: true, ...(data ?? {}) } as ActionResult & Partial<T>;
   } catch (error) {
@@ -75,7 +75,7 @@ export async function submitRefundAccount(
         message: correction
           ? 'Un participante corrigió su cuenta bancaria. Vuelve a consultarla antes de transferir.'
           : 'Un participante indicó su cuenta bancaria. Revisa el detalle y haz la transferencia.',
-        actionUrl: '/administrador/devoluciones',
+        actionUrl: '/administrador/dinero/devoluciones',
         // Las correcciones avisan solo en la app: pueden repetirse
         email: correction ? 'none' : 'essential',
         dedupeKey: correction ? `refund-ready:${id}:${readyAt.toISOString()}` : `refund-ready:${id}`,

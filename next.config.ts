@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { REDIRECTS } from "./src/lib/routes";
 
 const isDev = process.env.NODE_ENV !== "production";
 // HSTS y la mejora a HTTPS solo tienen sentido cuando el sitio se sirve por HTTPS
@@ -37,6 +38,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
+  },
+  async redirects() {
+    return [...REDIRECTS];
   },
   experimental: {
     serverActions: {

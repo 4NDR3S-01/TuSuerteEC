@@ -45,9 +45,9 @@ export default async function ParticipantHomePage() {
   const firstName = user.fullName.split(' ')[0];
 
   const stats = [
-    { label: 'Boletos en juego', value: String(activeTickets), icon: Ticket, href: '/app/boletos' },
-    { label: 'Pagos en revisión', value: String(pendingPayments), icon: Clock, href: '/app/boletos?vista=pagos' },
-    { label: 'Premios ganados', value: String(wins.length), icon: Trophy, href: '/app/boletos' },
+    { label: 'Boletos en juego', value: String(activeTickets), icon: Ticket, href: '/app/participaciones' },
+    { label: 'Pagos en revisión', value: String(pendingPayments), icon: Clock, href: '/app/participaciones?vista=pagos' },
+    { label: 'Premios ganados', value: String(wins.length), icon: Trophy, href: '/app/participaciones' },
     {
       label: subscription ? `Plan ${subscription.plans?.name ?? ''}` : 'Sin plan activo',
       value: subscription ? `Hasta ${formatDate(subscription.current_period_end)}` : 'Ver planes',

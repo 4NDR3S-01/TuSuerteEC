@@ -104,7 +104,7 @@ async function main() {
   console.log('✔ staff aprobó el pago');
 
   // 4. El participante ve sus boletos
-  await page.goto(`${BASE}/app/boletos`);
+  await page.goto(`${BASE}/app/participaciones`);
   // La página se transmite por partes (loading.tsx): esperar a que aparezca la lista
   await page.locator('[aria-label="Números de boleto"] li').first().waitFor({ timeout: 15000 });
   const tickets = await page.locator('[aria-label="Números de boleto"] li').count();

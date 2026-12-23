@@ -81,10 +81,9 @@ async function lockPendingTransaction(tx: Tx, transactionId: string, reviewer: U
 }
 
 function revalidatePayments(raffleId?: string | null) {
-  revalidatePath('/administrador/pagos/transacciones');
-  revalidatePath('/staff/pagos');
-  revalidatePath('/app');
-  revalidatePath('/app/boletos');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/staff', 'layout');
+  revalidatePath('/app', 'layout');
   if (raffleId) revalidatePath(`/app/sorteos/${raffleId}`);
 }
 
@@ -179,7 +178,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
               ? `Tu pago para "${raffle.title}" fue verificado. Tu boleto es el ${numbers[0]}.`
               : `Tu pago para "${raffle.title}" fue verificado. Tus ${tickets} boletos: ${numbers.slice(0, 10).join(', ')}${numbers.length > 10 ? '…' : ''}.`,
           type: 'success',
-          actionUrl: '/app/boletos',
+          actionUrl: '/app/participaciones',
           email: 'essential',
           dedupeKey: `payment-approved:${transaction.id}`,
         });
@@ -261,7 +260,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
 
   if (outcome.kind === 'subscription') {
     await enrollSubscriptionInActiveRaffles(outcome.subscription.id);
-    revalidatePath('/app/planes');
+    revalidatePath('/app', 'layout');
   }
 
   if (outcome.kind !== 'refund') await grantReferralRewardIfEligible(outcome.transaction.user_id, outcome.transaction.id);

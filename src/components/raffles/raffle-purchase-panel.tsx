@@ -86,7 +86,7 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
             {done.tickets} boleto(s) por {formatPrice(done.amount)}. Te avisaremos cuando verifiquemos el pago; tus números aparecerán en &quot;Mis boletos&quot;.
           </p>
         </div>
-        <ButtonLink href="/app/boletos" block>Ver mis boletos y pagos</ButtonLink>
+        <ButtonLink href="/app/participaciones" block>Ver mis boletos y pagos</ButtonLink>
       </div>
     );
   }

@@ -41,10 +41,10 @@ export async function createManualTransferPayment(raffleId: string, payload: Man
     const result = await createRafflePaymentRequest(user, raffleId, payload);
     const config = result.method.config ?? {};
 
-    revalidatePath('/administrador/pagos/transacciones');
-    revalidatePath('/staff/pagos');
+    revalidatePath('/administrador', 'layout');
+    revalidatePath('/staff', 'layout');
     revalidatePath(`/app/sorteos/${raffleId}`);
-    revalidatePath('/app/boletos');
+    revalidatePath('/app', 'layout');
 
     return {
       success: true,

@@ -96,24 +96,32 @@ const denied = (result) =>
 
 const PAGES = {
   '/app': ['participant', 'staff', 'admin'],
-  '/app/boletos': ['participant', 'staff', 'admin'],
+  '/app/participaciones': ['participant', 'staff', 'admin'],
   '/staff': ['staff', 'admin'],
   '/staff/pagos': ['staff', 'admin'],
   '/staff/ganadores': ['staff', 'admin'],
-  '/staff/eventos-vivo': ['staff', 'admin'],
+  '/staff/sorteos/transmisiones': ['staff', 'admin'],
   '/staff/sorteos': ['staff', 'admin'],
   '/staff/cuenta': ['staff', 'admin'],
-  '/administrador/cuenta': ['admin'],
+  '/administrador/ajustes/cuenta': ['admin'],
   '/administrador': ['admin'],
-  '/administrador/usuarios': ['admin'],
+  '/administrador/personas/participantes': ['admin'],
   '/administrador/sorteos': ['admin'],
-  '/administrador/pagos/transacciones': ['admin'],
-  '/administrador/pagos/metodos': ['admin'],
-  '/administrador/marketing': ['admin'],
-  '/administrador/auditoria': ['admin'],
-  '/administrador/reportes': ['admin'],
-  '/administrador/devoluciones': ['admin'],
-  '/administrador/configuracion': ['admin'],
+  '/administrador/dinero/pagos': ['admin'],
+  '/administrador/ajustes/cobros': ['admin'],
+  '/administrador/promocion/descuentos': ['admin'],
+  '/administrador/ajustes/registro': ['admin'],
+  '/administrador/dinero/ingresos': ['admin'],
+  '/administrador/dinero/devoluciones': ['admin'],
+  '/administrador/sorteos/calendario': ['admin'],
+  '/administrador/sorteos/transmisiones': ['admin'],
+  '/administrador/personas/ganadores': ['admin'],
+  '/administrador/personas/equipo': ['admin'],
+  '/administrador/promocion/referidos': ['admin'],
+  '/administrador/promocion/planes': ['admin'],
+  '/administrador/ajustes/negocio': ['admin'],
+  '/administrador/ajustes/correo': ['admin'],
+  '/administrador/ajustes/plazos': ['admin'],
 };
 
 async function main() {
@@ -141,6 +149,12 @@ async function main() {
       const ok = response.status === 200;
       check(ok === allowed.includes(role), `${role} ${path} → ${response.status} ${response.headers.get('location') ?? ''}`);
     }
+  }
+
+  console.log('Direcciones anteriores (correos y avisos ya enviados)');
+  for (const [old, current] of [['/administrador/devoluciones?x=1', '/administrador/dinero/devoluciones?x=1'], ['/staff/eventos-vivo', '/staff/sorteos/transmisiones'], ['/app/boletos?vista=pagos', '/app/participaciones?vista=pagos']]) {
+    const response = await clients.admin.get(old);
+    check(response.status === 307 && response.headers.get('location')?.endsWith(current), `${old} → ${response.status} ${response.headers.get('location')}`);
   }
 
   console.log('Escalada de rol modificando la sesión desde el cliente');

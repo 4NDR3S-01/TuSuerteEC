@@ -221,7 +221,7 @@ async function main() {
   const stored = await prisma.refunds.findFirstOrThrow({ where: { transaction_id: payment.id } });
   assert(!JSON.stringify(stored).includes('2201234567'), 'El número de cuenta debe guardarse cifrado');
 
-  await admin.goto(`${BASE}/administrador/devoluciones`);
+  await admin.goto(`${BASE}/administrador/dinero/devoluciones`);
   assert(!(await admin.locator('main').innerText()).includes('2201234567'), 'El número completo no debe mostrarse sin pedirlo');
   const card = admin.locator('div', { hasText: `Bicicleta cancelada ${suffix}` }).filter({ has: admin.getByRole('button', { name: 'Registrar transferencia' }) }).last();
   await card.getByRole('button', { name: 'Ver número' }).click();

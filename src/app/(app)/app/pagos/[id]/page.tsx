@@ -63,7 +63,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6">
       <div className="flex items-center justify-between print:hidden">
-        <Link href="/app/boletos?vista=pagos" className="inline-flex items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]">
+        <Link href="/app/participaciones?vista=pagos" className="inline-flex items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]">
           <ArrowLeft className="size-4" aria-hidden /> Mis pagos
         </Link>
         {payment.status === 'approved' && <PrintButton />}

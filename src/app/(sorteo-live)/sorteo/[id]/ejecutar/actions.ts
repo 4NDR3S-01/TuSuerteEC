@@ -9,7 +9,7 @@ export async function executeRaffleDrawAction(raffleId: string) {
     const actor = await requirePermission('raffles.draw');
     const result = await executeRaffleDraw(String(raffleId), actor);
 
-    revalidatePath('/administrador/sorteos');
+    revalidatePath('/administrador', 'layout');
     revalidatePath(`/resultados/${raffleId}`);
     revalidatePath('/');
 

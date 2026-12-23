@@ -66,7 +66,7 @@ async function recordFailure(mail: { id: string; attempts: number; subject: stri
     await notifyTeam(tx, 'settings.manage', {
       title: 'Hay correos que no se pudieron enviar',
       message: `Falló el envío de "${mail.subject}" después de ${attempts} intentos. Revisa la configuración de correo.`,
-      actionUrl: '/administrador/configuracion',
+      actionUrl: '/administrador/ajustes/correo',
       dedupeKey: `mail-failed:${now.toISOString().slice(0, 10)}`,
       email: 'none',
     });

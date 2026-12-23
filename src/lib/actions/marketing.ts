@@ -28,7 +28,7 @@ export async function toggleFavoriteRaffle(raffleId: string): Promise<ActionResu
     await prisma.raffle_favorites.create({ data: { user_id: user.id, raffle_id: raffle.id } }).catch(() => undefined);
   }
 
-  revalidatePath('/app/sorteos');
+  revalidatePath('/app', 'layout');
   revalidatePath(`/app/sorteos/${raffle.id}`);
   return { success: true, favorite: !existing };
 }

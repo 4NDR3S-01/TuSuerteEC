@@ -42,3 +42,11 @@ export function formatPrice(value: number | null | undefined, currency = 'USD') 
   const symbol = currency === 'USD' ? '$' : `${currency} `;
   return `${value < 0 ? '-' : ''}${symbol}${grouped},${decimals}`;
 }
+
+/** Tiempo transcurrido en palabras: "hace 3 horas" */
+export function timeAgo(value: string | Date, now: Date): string {
+  const minutes = Math.floor((now.getTime() - new Date(value).getTime()) / 60_000);
+  if (minutes < 1) return 'ahora';
+  const [amount, one, many] = minutes < 60 ? [minutes, 'minuto', 'minutos'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hora', 'horas'] : [Math.floor(minutes / 1440), 'día', 'días'];
+  return `hace ${amount} ${amount === 1 ? one : many}`;
+}

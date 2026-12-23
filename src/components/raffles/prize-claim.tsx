@@ -43,7 +43,7 @@ export function PrizeClaim({ prize, contact }: Props) {
       <p className="text-sm">
         {accepted ? 'Te contactaremos para coordinar la entrega al ' : 'Al aceptar, te contactaremos para coordinar la entrega al '}
         <strong>{contact.phone ?? 'teléfono de tu cuenta'}</strong> o a <strong className="break-all">{contact.email}</strong>.{' '}
-        <Link href="/app/settings" className="font-semibold underline">Actualizar mis datos</Link>
+        <Link href="/app/cuenta" className="font-semibold underline">Actualizar mis datos</Link>
       </p>
       {!accepted && (
         <>

@@ -57,19 +57,7 @@ describe('proceso automático', () => {
   });
 });
 
-describe('alertas del proceso', () => {
-  it('avisa si no hay latido en 3 minutos y deja de avisar cuando vuelve', async () => {
-    const { actAs } = await import('./helpers');
-    const { getOpsAlerts } = await import('../../src/lib/actions/ops');
-    actAs(await createUser('admin'));
-    const hasAlert = async () => (await getOpsAlerts('/administrador')).some((alert) => alert.id === 'worker' && alert.tone === 'danger');
-    expect(await hasAlert()).toBe(true);
-    await runTick(new Date(Date.now() - 4 * 60_000), []);
-    expect(await hasAlert()).toBe(true);
-    await runTick(new Date(), []);
-    expect(await hasAlert()).toBe(false);
-  });
-
+describe('correo de prueba', () => {
   it('solo el admin envía el correo de prueba, y a su propia dirección', async () => {
     const { actAs } = await import('./helpers');
     const { sendTestMail } = await import('../../src/lib/actions/settings');

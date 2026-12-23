@@ -91,7 +91,7 @@ export async function createDiscountCode(input: DiscountCodeInput): Promise<Acti
     const data = discountData(input);
     const created = await prisma.discount_codes.create({ data: { ...data, source: 'admin', created_by: admin.id } });
     await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'discount.create', entityType: 'discount_code', entityId: created.id, data });
-    revalidatePath('/administrador/marketing');
+    revalidatePath('/administrador', 'layout');
     return { success: true };
   } catch (error) {
     return fail(error, 'No se pudo crear el código.');
@@ -103,7 +103,7 @@ export async function setDiscountCodeActive(codeId: string, isActive: boolean): 
     const admin = await requirePermission('discounts.manage');
     await prisma.discount_codes.update({ where: { id: String(codeId) }, data: { is_active: Boolean(isActive) } });
     await recordAudit({ actorId: admin.id, actorRole: admin.role, action: isActive ? 'discount.activate' : 'discount.deactivate', entityType: 'discount_code', entityId: codeId });
-    revalidatePath('/administrador/marketing');
+    revalidatePath('/administrador', 'layout');
     return { success: true };
   } catch (error) {
     return fail(error, 'No se pudo actualizar el código.');
@@ -118,7 +118,7 @@ export async function deleteDiscountCode(codeId: string): Promise<ActionResult> 
     if (uses > 0) return { success: false, error: 'Este código ya fue usado. Desactívalo en lugar de eliminarlo.' };
     await prisma.discount_codes.delete({ where: { id: codeId } });
     await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'discount.delete', entityType: 'discount_code', entityId: codeId });
-    revalidatePath('/administrador/marketing');
+    revalidatePath('/administrador', 'layout');
     return { success: true };
   } catch (error) {
     return fail(error, 'No se pudo eliminar el código.');
@@ -136,7 +136,7 @@ export async function updateReferralSettings(input: ReferralSettings): Promise<A
     const settings = { enabled: Boolean(input.enabled), percent: Math.round(percent * 100) / 100, validityDays };
     await saveReferralSettings(settings, admin.id);
     await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'settings.referral_update', entityType: 'settings', entityId: 'referral_program', data: settings });
-    revalidatePath('/administrador/marketing');
+    revalidatePath('/administrador', 'layout');
     return { success: true };
   } catch (error) {
     return fail(error, 'No se pudo guardar la configuración.');

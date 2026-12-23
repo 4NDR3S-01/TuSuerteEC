@@ -85,7 +85,7 @@ export async function remindMissingAccounts(now: Date): Promise<void> {
         await notifyTeam(tx, 'refunds.manage', {
           title: 'Devolución sin datos bancarios',
           message: `Un participante no ha indicado su cuenta para devolverle ${amount}. Contáctalo.`,
-          actionUrl: '/administrador/devoluciones',
+          actionUrl: '/administrador/dinero/devoluciones',
           dedupeKey: `refund-account:${refund.id}:${stage}`,
         });
       }

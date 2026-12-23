@@ -1,6 +1,6 @@
-import { requirePagePermission } from '../../../../lib/auth/get-user';
-import { loadWinners } from '../../../../lib/queries/operations';
-import { WinnersTable } from '../../../../components/admin/winners-table';
+import { requirePagePermission } from '@/lib/auth/get-user';
+import { loadWinners } from '@/lib/queries/operations';
+import { WinnersTable } from '@/components/admin/winners-table';
 
 export const dynamic = 'force-dynamic';
 

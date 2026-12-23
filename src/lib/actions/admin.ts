@@ -135,7 +135,7 @@ export async function createTeamMember(input: TeamMemberInput): Promise<Mutation
     await audit(admin, 'user.create_team_member', 'user', created.id, { email, role: input.role });
     return { email, temporaryPassword: password };
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result;
 }
 
@@ -162,7 +162,7 @@ export async function updateUserRole(userId: string, role: string): Promise<Acti
     ]);
     await audit(admin, 'user.role_change', 'user', userId, { from: target.role, to: role });
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
 }
 
@@ -182,7 +182,7 @@ export async function suspendUser(userId: string, reason: string): Promise<Actio
     });
     await audit(admin, 'user.suspend', 'user', userId, { reason: cleanReason });
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
 }
 
@@ -191,7 +191,7 @@ export async function reactivateUser(userId: string): Promise<ActionResult> {
     await prisma.users.update({ where: { id: String(userId) }, data: { suspended_at: null, suspension_reason: null } });
     await audit(admin, 'user.reactivate', 'user', userId);
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
 }
 
@@ -217,7 +217,7 @@ export async function deleteUser(userId: string): Promise<ActionResult> {
     await prisma.users.delete({ where: { id: userId } });
     await audit(admin, 'user.delete', 'user', userId, { email: profile.email });
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
 }
 
@@ -279,8 +279,8 @@ function planData(input: PlanInput) {
 }
 
 function revalidatePlans() {
-  revalidatePath('/administrador/planes');
-  revalidatePath('/app/planes');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/app', 'layout');
   revalidatePath('/');
 }
 
@@ -370,8 +370,8 @@ export async function deletePlan(planId: string): Promise<MutationResult> {
 // ---------------------------------------------------------------------------
 
 function revalidateWinners() {
-  revalidatePath('/administrador/ganadores');
-  revalidatePath('/staff/ganadores');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/staff', 'layout');
   revalidatePath('/');
 }
 
@@ -601,10 +601,9 @@ function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after:
 }
 
 function revalidateRaffles(raffleId?: string) {
-  revalidatePath('/administrador/sorteos');
-  revalidatePath('/app/sorteos');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/app', 'layout');
   revalidatePath('/sorteos');
-  revalidatePath('/app');
   revalidatePath('/');
   if (raffleId) {
     revalidatePath(`/app/sorteos/${raffleId}`);
@@ -767,8 +766,8 @@ function liveEventData(input: LiveEventInput) {
 }
 
 function revalidateLiveEvents() {
-  revalidatePath('/administrador/eventos-vivo');
-  revalidatePath('/staff/eventos-vivo');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/staff', 'layout');
   revalidatePath('/', 'layout');
 }
 
@@ -911,8 +910,8 @@ function paymentMethodData(input: PaymentMethodInput) {
 }
 
 function revalidatePaymentMethods() {
-  revalidatePath('/administrador/pagos/metodos');
-  revalidatePath('/app/planes');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/app', 'layout');
 }
 
 export async function createPaymentMethod(input: PaymentMethodInput) {

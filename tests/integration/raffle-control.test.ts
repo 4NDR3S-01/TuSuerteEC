@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
 import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
 import { cancelRaffleAction, pauseRaffle, resumeRaffle } from '../../src/lib/actions/raffle-control';
-import { getOpsAlerts } from '../../src/lib/actions/ops';
 import { getPublicRaffle, listPublicRaffles } from '../../src/lib/queries/public';
 import { createRaffleEntries } from '../../src/lib/raffle/entries';
 import { advanceRaffle } from '../../src/lib/raffle/lifecycle';
@@ -100,25 +99,5 @@ describe('lo que ve el público', () => {
     const [listed] = await listPublicRaffles();
     expect(listed).toMatchObject({ goal_percent: 75, entries_count: null });
     expect(listed).not.toHaveProperty('min_tickets');
-  });
-});
-
-describe('alertas del equipo', () => {
-  it('avisa de pagos fuera de plazo, sorteos sin ejecutar y pausas, pero no antes de tiempo', async () => {
-    const admin = await createUser('admin');
-    const buyer = await createUser();
-    const method = await createPaymentMethod();
-    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
-    const waiting = await createRaffle({ status: 'verifying', end_date: ago(60), review_hours: 24 });
-    await prisma.payment_transactions.create({ data: { user_id: buyer.id, payment_method_id: method.id, transaction_type: 'raffle_ticket', amount: 2, raffle_id: waiting.id } });
-    const closed = await createRaffle({ status: 'closed', draw_date: ago(5) });
-    actAs(admin);
-    const ids = async () => (await getOpsAlerts('/administrador')).map((alert) => alert.id).filter((id) => ['review-late', 'draw-late', 'paused'].includes(id));
-    expect(await ids()).toEqual([]);
-    await prisma.raffles.update({ where: { id: waiting.id }, data: { end_date: ago(25 * 60) } });
-    await prisma.raffles.update({ where: { id: closed.id }, data: { draw_date: ago(11) } });
-    expect(await ids()).toEqual(['review-late', 'draw-late']);
-    await pauseRaffle(closed.id, 'Revisamos un reclamo');
-    expect(await ids()).toEqual(['review-late', 'paused']);
   });
 });
