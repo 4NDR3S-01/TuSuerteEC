@@ -148,7 +148,14 @@ export default async function PublicRaffleDetailPage({ params }: PageProps) {
                 Ver resultados y verificar
               </ButtonLink>
             ) : (
-              <RaffleStateNotice raffle={raffle} />
+              <div className="space-y-3">
+                <RaffleStateNotice raffle={raffle} />
+                {["verifying", "closed"].includes(raffle.status) && (
+                  <ButtonLink href={`/sorteos/${raffle.id}/en-vivo`} size="lg" block>
+                    Seguir el sorteo en vivo <ArrowRight aria-hidden />
+                  </ButtonLink>
+                )}
+              </div>
             )}
 
             <div className="flex items-center justify-between gap-3 border-t border-[color:var(--border)] pt-5">

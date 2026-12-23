@@ -3,6 +3,8 @@ import 'server-only';
 import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
 import { goalPercent } from '../raffle/goal';
+import { abbreviateName } from '../raffle/labels';
+import type { LiveState } from '../raffle/live';
 import { getRaffleSettings } from '../settings';
 
 /** Campos públicos de un sorteo (nunca incluye semillas secretas ni datos internos) */
@@ -116,6 +118,35 @@ export async function getPublicRaffle(id: string) {
   const raffle = await prisma.raffles.findFirst({ where: { id, status: { in: PUBLIC_STATUSES } }, select: QUERY_SELECT });
   if (!raffle) return null;
   return (await toPublic([raffle]))[0];
+}
+
+/** Estado para la página en vivo; los ganadores solo existen en la base después del sorteo */
+export async function loadLiveState(raffleId: string, now: Date): Promise<LiveState | null> {
+  const raffle = await getPublicRaffle(raffleId);
+  if (!raffle) return null;
+
+  const drawn = ['drawn', 'completed'].includes(raffle.status);
+  const winners = drawn
+    ? await prisma.winners.findMany({
+        where: { raffle_id: raffleId, status: { not: 'forfeited' } },
+        orderBy: { prize_position: 'asc' },
+        select: { prize_position: true, raffle_entries: { select: { ticket_number: true } }, profiles: { select: { full_name: true } } },
+      })
+    : [];
+
+  return {
+    status: raffle.status,
+    serverNow: now.toISOString(),
+    drawDate: raffle.draw_date,
+    commitment: raffle.draw_commitment,
+    paused: Boolean(raffle.automation_paused_at),
+    ticketCount: raffle.entries_count,
+    winners: winners.map((winner) => ({
+      position: winner.prize_position ?? 1,
+      ticket: winner.raffle_entries?.ticket_number ?? '',
+      name: abbreviateName(winner.profiles.full_name),
+    })),
+  };
 }
 
 /** Indicadores reales para la portada (solo se muestran si son mayores que cero) */

@@ -56,7 +56,7 @@ export default async function ExecuteRafflePage({ params }: PageProps) {
   // Solo cuentan los boletos de la lista fijada al cierre
   const [totalEntries, totalWinners, existingWinners] = await Promise.all([
     prisma.raffle_entries.count({ where: eligibleEntriesWhere(id) }),
-    prisma.winners.count({ where: { raffle_id: id } }),
+    prisma.winners.count({ where: { raffle_id: id, status: { not: 'forfeited' } } }),
     prisma.winners.findMany({
       where: { raffle_id: id, status: { not: 'forfeited' } },
       include: {
