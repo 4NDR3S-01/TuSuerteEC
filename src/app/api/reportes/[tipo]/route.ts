@@ -2,16 +2,32 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser } from '../../../../lib/auth/get-user';
 import { can, type Permission } from '../../../../lib/auth/roles';
 import { toCsv } from '../../../../lib/csv';
-import { formatDateTime } from '../../../../lib/format';
+import { formatDate, formatDateTime } from '../../../../lib/format';
 import { WINNER_FILTERS, loadWinnersForExport, type WinnerFilter } from '../../../../lib/queries/operations';
-import { isUuid } from '../../../../lib/queries/page';
-import { WINNER_STATUS } from '../../../../lib/raffle/labels';
+import { isUuid, oneOf } from '../../../../lib/queries/page';
+import { PEOPLE_STATES, loadPeopleForExport } from '../../../../lib/queries/people';
+import { loadMonthlyReport, monthlyCsv } from '../../../../lib/queries/reports';
+import { ROLE_LABELS, WINNER_STATUS } from '../../../../lib/raffle/labels';
 
 export const runtime = 'nodejs';
 
 type Report = { permission: Permission; build: (query: URLSearchParams) => Promise<string> };
 
+const people = (team: boolean): Report => ({
+  permission: 'users.manage',
+  build: async (query) => {
+    const rows = await loadPeopleForExport({ team, state: oneOf(query.get('estado') ?? undefined, PEOPLE_STATES), q: query.get('q') ?? undefined });
+    return toCsv(
+      ['Nombre', 'Correo', 'Cédula', 'Rol', 'Teléfono', 'Ciudad', 'Dirección', 'Registro', 'Estado'],
+      rows.map((row) => [row.full_name, row.email, row.id_number, ROLE_LABELS[row.role] ?? row.role, row.phone_number, row.city, row.address, formatDate(row.created_at), row.suspended_at ? 'Suspendida' : 'Activa']),
+    );
+  },
+});
+
 const REPORTS: Record<string, Report> = {
+  participantes: people(false),
+  equipo: people(true),
+  ingresos: { permission: 'reports.view', build: async () => monthlyCsv(await loadMonthlyReport()) },
   ganadores: {
     permission: 'winners.manage',
     build: async (query) => {

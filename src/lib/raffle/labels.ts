@@ -67,6 +67,8 @@ export const REFUND_STATUS: Record<string, { label: string; tone: 'neutral' | 's
   dismissed: { label: 'Cerrada', tone: 'neutral' },
 };
 
+export const ROLE_LABELS: Record<string, string> = { admin: 'Administrador', staff: 'Staff', participant: 'Participante' };
+
 export const ACCOUNT_TYPES: Record<string, string> = { savings: 'Ahorros', checking: 'Corriente' };
 
 /** Lo que ve el público: no revela cómo va el contacto con el ganador */

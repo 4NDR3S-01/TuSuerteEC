@@ -1,49 +1,17 @@
 import { requirePagePermission } from '@/lib/auth/get-user';
-import { prisma, toPlain } from '@/lib/db';
-import { UsersTable } from '@/components/admin/users-table';
+import { readParams, type SearchParams } from '@/lib/queries/page';
+import { PeopleListView } from '@/components/admin/people/list';
 import { SectionHeader } from '@/components/ui/kit';
 import { TeamMemberDialog } from '@/components/admin/team-member-dialog';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminTeamPage() {
+export default async function AdminTeamPage({ searchParams }: { searchParams?: SearchParams }) {
   const admin = await requirePagePermission('users.manage', '/administrador/personas/equipo');
-
-  const profiles = await prisma.profiles.findMany({
-    where: { role: { not: 'participant' } },
-    select: {
-      id: true,
-      full_name: true,
-      email: true,
-      role: true,
-      phone_number: true,
-      id_number: true,
-      address: true,
-      created_at: true,
-      user: { select: { suspended_at: true, suspension_reason: true } },
-      cities: { select: { name: true } },
-      _count: { select: { payment_transactions: true, raffle_entries: true, winners: true } },
-    },
-    orderBy: { created_at: 'desc' },
-  });
-
-  const users = toPlain(profiles).map(({ user, cities, _count, ...profile }) => ({
-    ...profile,
-    city: cities?.name ?? null,
-    suspended_at: user.suspended_at,
-    suspension_reason: user.suspension_reason,
-    history: _count.payment_transactions + _count.raffle_entries + _count.winners,
-  }));
-
   return (
     <div className="space-y-6">
-      <SectionHeader
-        as="h1"
-        title="Equipo"
-        description="Cuentas de staff y administradores: quién entra a los paneles y con qué rol."
-        action={<TeamMemberDialog />}
-      />
-      <UsersTable initialUsers={users} currentUserId={admin.id} />
+      <SectionHeader as="h1" title="Equipo" description="Cuentas de staff y administradores: quién entra a los paneles y con qué rol." action={<TeamMemberDialog />} />
+      <PeopleListView team={true} query={await readParams(searchParams)} currentUserId={admin.id} />
     </div>
   );
 }

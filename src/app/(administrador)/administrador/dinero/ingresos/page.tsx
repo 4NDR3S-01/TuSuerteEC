@@ -1,9 +1,10 @@
 import Link from 'next/link';
+import { Download } from 'lucide-react';
 import { requirePagePermission } from '@/lib/auth/get-user';
 import { prisma } from '@/lib/db';
 import { loadMonthlyReport } from '@/lib/queries/reports';
 import { formatPrice } from '@/lib/raffle/labels';
-import { Card, SectionHeader } from '@/components/ui/kit';
+import { Card, SectionHeader, buttonStyles } from '@/components/ui/kit';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,11 +35,12 @@ export default async function AdminReportsPage() {
   const byStatus = Object.fromEntries(funnel.map((row) => [row.status, row]));
   const reviewed = (byStatus.approved?._count ?? 0) + (byStatus.completed?._count ?? 0) + (byStatus.rejected?._count ?? 0);
   const approvalRate = reviewed ? Math.round((((byStatus.approved?._count ?? 0) + (byStatus.completed?._count ?? 0)) / reviewed) * 100) : null;
-  const maxRevenue = Math.max(1, ...months.map((row) => row.received));
+  const highest = Math.max(1, ...months.flatMap((row) => [row.received, row.refunded]));
+  const barHeight = (value: number) => (value > 0 ? `${Math.max(2, (value / highest) * 100)}%` : '0');
 
   return (
     <div className="space-y-8">
-      <SectionHeader as="h1" title="Reportes" description="Datos agregados de los últimos seis meses. El dinero recibido incluye pagos verificados y los que llegaron pero se van a devolver." />
+      <SectionHeader as="h1" title="Ingresos" action={<a href="/api/reportes/ingresos" download className={buttonStyles({ variant: 'secondary' })}><Download aria-hidden /> Descargar en CSV</a>} description="Últimos seis meses. El dinero recibido incluye pagos verificados y los que llegaron pero se van a devolver." />
 
       <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {[
@@ -55,43 +57,53 @@ export default async function AdminReportsPage() {
         ))}
       </dl>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold">Evolución mensual</h2>
-        <Card className="overflow-x-auto p-5">
-          <table className="w-full min-w-[820px] text-sm">
-            <thead className="text-left text-xs uppercase tracking-wider text-[color:var(--muted-foreground)]">
+      <section className="space-y-5">
+        <h2 className="text-lg font-bold">Mes a mes</h2>
+        {/* La tabla de abajo tiene los mismos datos para lectores de pantalla */}
+        <div aria-hidden className="space-y-3">
+          <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[color:var(--muted-foreground)]">
+            <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[color:var(--success)]" /> Recibido</span>
+            <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[color:var(--border-strong)]" /> Devuelto</span>
+          </p>
+          <div className="grid grid-cols-6 items-end gap-2 border-b border-[color:var(--border-strong)] sm:gap-6">
+            {months.map((row) => (
+              <div key={row.month.toISOString()} className="space-y-1 text-center">
+                <p className="truncate text-[0.6875rem] font-semibold tabular-nums sm:text-sm">{row.received > 0 ? `$${Math.round(row.received).toLocaleString('es-EC')}` : ''}</p>
+                <div className="flex h-40 items-end justify-center gap-1">
+                  <span className="w-1/3 max-w-10 rounded-t bg-[color:var(--success)]" style={{ height: barHeight(row.received) }} />
+                  <span className="w-1/3 max-w-10 rounded-t bg-[color:var(--border-strong)]" style={{ height: barHeight(row.refunded) }} />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-6 gap-2 text-center text-xs capitalize text-[color:var(--muted-foreground)] sm:gap-6">
+            {months.map((row) => <span key={row.month.toISOString()}>{row.month.toLocaleDateString('es-EC', { month: 'short', timeZone: 'UTC' })}</span>)}
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-sm">
+            <caption className="sr-only">Ingresos de los últimos seis meses</caption>
+            <thead className="border-b border-[color:var(--border-strong)] text-left text-[color:var(--muted-foreground)]">
               <tr>
-                <th scope="col" className="pb-3">Mes</th>
-                <th scope="col" className="pb-3">Dinero recibido</th>
-                <th scope="col" className="pb-3 text-right">Devuelto</th>
-                <th scope="col" className="pb-3 text-right">Neto</th>
-                <th scope="col" className="pb-3 text-right">Pagos aprobados</th>
-                <th scope="col" className="pb-3 text-right">Boletos emitidos</th>
-                <th scope="col" className="pb-3 text-right">Registros</th>
+                <th scope="col" className="py-2 font-medium">Mes</th>
+                {['Recibido', 'Devuelto', 'Neto', 'Pagos aprobados', 'Boletos', 'Registros'].map((label) => <th key={label} scope="col" className="py-2 text-right font-medium">{label}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-[color:var(--border)]">
-              {months.map((row) => (
-                  <tr key={row.month.toISOString()}>
-                    <td className="py-3 font-medium capitalize">{row.month.toLocaleDateString('es-EC', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</td>
-                    <td className="py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="h-2 w-40 overflow-hidden rounded-full bg-[color:var(--muted)]" aria-hidden>
-                          <div className="h-full rounded-full bg-[color:var(--accent)]" style={{ width: `${(row.received / maxRevenue) * 100}%` }} />
-                        </div>
-                        <span className="tabular-nums">{formatPrice(row.received)}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 text-right tabular-nums">{formatPrice(row.refunded)}</td>
-                    <td className="py-3 text-right font-semibold tabular-nums">{formatPrice(row.net)}</td>
-                    <td className="py-3 text-right tabular-nums">{row.approved}</td>
-                    <td className="py-3 text-right tabular-nums">{row.tickets}</td>
-                    <td className="py-3 text-right tabular-nums">{row.signups}</td>
-                  </tr>
+              {[...months].reverse().map((row) => (
+                <tr key={row.month.toISOString()}>
+                  <th scope="row" className="py-3 text-left font-medium first-letter:uppercase">{row.month.toLocaleDateString('es-EC', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</th>
+                  <td className="py-3 text-right tabular-nums">{formatPrice(row.received)}</td>
+                  <td className="py-3 text-right tabular-nums">{formatPrice(row.refunded)}</td>
+                  <td className="py-3 text-right font-semibold tabular-nums">{formatPrice(row.net)}</td>
+                  <td className="py-3 text-right tabular-nums">{row.approved}</td>
+                  <td className="py-3 text-right tabular-nums">{row.tickets}</td>
+                  <td className="py-3 text-right tabular-nums">{row.signups}</td>
+                </tr>
               ))}
             </tbody>
           </table>
-        </Card>
+        </div>
       </section>
 
       <section className="space-y-3">
@@ -100,7 +112,7 @@ export default async function AdminReportsPage() {
           {topRaffles.length === 0 && <p className="p-4 text-sm text-[color:var(--muted-foreground)]">Aún no hay sorteos publicados.</p>}
           {topRaffles.map((raffle) => (
             <div key={raffle.id} className="flex items-center justify-between gap-3 p-4 text-sm">
-              <Link href={`/sorteos/${raffle.id}`} className="truncate font-semibold hover:text-[color:var(--accent)]">{raffle.title}</Link>
+              <Link href={`/administrador/sorteos/${raffle.id}`} className="truncate font-semibold hover:text-[color:var(--accent)]">{raffle.title}</Link>
               <span className="shrink-0 text-[color:var(--muted-foreground)]">
                 {raffle._count.raffle_entries} boletos · {formatPrice(raffle.payment_transactions.reduce((sum, payment) => sum + (payment.refund?.status === 'paid' ? 0 : payment.amount), 0))}
               </span>

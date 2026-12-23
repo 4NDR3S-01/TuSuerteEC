@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Plus, Power, Tag, Trash2 } from 'lucide-react';
 import { createDiscountCode, deleteDiscountCode, setDiscountCodeActive, updateReferralSettings, type DiscountCodeInput } from '../../lib/actions/admin-marketing';
+import { fromLocalInput } from '../../lib/datetime-input';
 import { useToast } from '../../hooks/use-toast';
 import { formatDate, formatPrice } from '../../lib/raffle/labels';
 import { Badge, Button, Card, EmptyState, Field, Input, inputStyles } from '../ui/kit';
@@ -47,7 +48,7 @@ function useAction() {
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (key: string, fn: () => Promise<{ success: boolean; error?: string }>, message: string, after?: () => void) => {
     setBusy(key);
-    const result = await fn();
+    const result = await fn().catch(() => ({ success: false, error: 'No hay conexión. Vuelve a intentarlo.' }));
     setBusy(null);
     if (!result.success) return showToast({ type: 'error', description: result.error ?? 'No se pudo completar.' });
     showToast({ type: 'success', description: message });
@@ -105,10 +106,10 @@ export function DiscountCodes({ codes, raffles }: { codes: Code[]; raffles: Arra
             <Field label="Usos por persona" htmlFor="dc-per-user">
               <Input id="dc-per-user" type="number" min={1} value={form.max_uses_per_user} onChange={(event) => set('max_uses_per_user', Number(event.target.value))} />
             </Field>
-            <Field label="Válido desde" htmlFor="dc-from">
+            <Field label="Válido desde" htmlFor="dc-from" hint="Hora de Ecuador">
               <Input id="dc-from" type="datetime-local" value={form.valid_from ?? ''} onChange={(event) => set('valid_from', event.target.value || null)} />
             </Field>
-            <Field label="Válido hasta" htmlFor="dc-until">
+            <Field label="Válido hasta" htmlFor="dc-until" hint="Hora de Ecuador">
               <Input id="dc-until" type="datetime-local" value={form.valid_until ?? ''} onChange={(event) => set('valid_until', event.target.value || null)} />
             </Field>
           </div>
@@ -121,8 +122,8 @@ export function DiscountCodes({ codes, raffles }: { codes: Code[]; raffles: Arra
                   'create',
                   () => createDiscountCode({
                     ...form,
-                    valid_from: form.valid_from ? new Date(form.valid_from).toISOString() : null,
-                    valid_until: form.valid_until ? new Date(form.valid_until).toISOString() : null,
+                    valid_from: fromLocalInput(form.valid_from ?? ''),
+                    valid_until: fromLocalInput(form.valid_until ?? ''),
                   }),
                   'Código creado.',
                   () => { setShowForm(false); setForm(EMPTY); },

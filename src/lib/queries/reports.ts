@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { toCsv } from '../csv';
 import { prisma } from '../db';
 
 export type MonthReport = { month: Date; received: number; refunded: number; net: number; approved: number; tickets: number; signups: number };
@@ -25,6 +26,13 @@ export async function loadMonthlyReport(): Promise<MonthReport[]> {
     const refunded = Number(row.refunded ?? 0);
     return { month: row.month, received, refunded, net: received - refunded, approved: Number(row.approved), tickets: Number(row.tickets), signups: Number(row.signups) };
   });
+}
+
+export function monthlyCsv(rows: MonthReport[]): string {
+  return toCsv(
+    ['Mes', 'Recibido', 'Devuelto', 'Neto', 'Pagos aprobados', 'Boletos emitidos', 'Registros'],
+    rows.map((row) => [row.month.toISOString().slice(0, 7), row.received.toFixed(2), row.refunded.toFixed(2), row.net.toFixed(2), row.approved, row.tickets, row.signups]),
+  );
 }
 
 /** Dinero recibido menos devoluciones pagadas, desde una fecha o en todo el historial */
