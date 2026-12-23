@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { LEGAL_NAV_ITEMS } from '../../config/navigation';
 import { SITE } from '../../config/site';
+import { loadContact, loadOrganizer } from '../../lib/queries/site';
 import { formatDate } from '../../lib/raffle/labels';
 import { Notice } from '../ui/kit';
 
@@ -41,18 +42,19 @@ export function LegalPage({ title, intro, current, children }: { title: string; 
 }
 
 /** Identificación del organizador con los datos configurados (o un texto genérico si faltan) */
-export function Organizer() {
+export async function Organizer() {
+  const { legalName, taxId, address } = await loadOrganizer();
   return (
     <>
-      <strong>{SITE.legalName ?? SITE.name}</strong>
-      {SITE.taxId ? `, con RUC ${SITE.taxId}` : ''}
-      {SITE.address ? `, domiciliado en ${SITE.address}` : ''}
+      <strong>{legalName ?? SITE.name}</strong>
+      {taxId ? `, con RUC ${taxId}` : ''}
+      {address ? `, domiciliado en ${address}` : ''}
     </>
   );
 }
 
-export function ContactLine() {
-  const { email, phone, whatsapp } = SITE.contact;
+export async function ContactLine() {
+  const { email, phone, whatsapp } = await loadContact();
   if (!email && !phone && !whatsapp) {
     return <>a través de los canales indicados en el <Link href="/ayuda#contacto">centro de ayuda</Link></>;
   }

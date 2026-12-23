@@ -3,9 +3,10 @@ import { Mail, MessageCircle, Phone, ShieldCheck } from 'lucide-react';
 import { Logo } from '../ui/logo';
 import { LEGAL_NAV_ITEMS } from '../../config/navigation';
 import { SITE, instagramUrl, whatsappUrl } from '../../config/site';
+import { loadContact, loadOrganizer } from '../../lib/queries/site';
 
-export function SiteFooter() {
-  const { contact } = SITE;
+export async function SiteFooter() {
+  const [contact, organizer] = await Promise.all([loadContact(), loadOrganizer()]);
   const year = new Date().getFullYear();
 
   return (
@@ -90,10 +91,10 @@ export function SiteFooter() {
       <div className="border-t border-[color:var(--border)]">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-[color:var(--muted-foreground)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>
-            © {year} {SITE.legalName ?? SITE.name}
-            {SITE.taxId ? ` · RUC ${SITE.taxId}` : ''}. Todos los derechos reservados.
+            © {year} {organizer.legalName ?? SITE.name}
+            {organizer.taxId ? ` · RUC ${organizer.taxId}` : ''}. Todos los derechos reservados.
           </p>
-          {SITE.address && <p>{SITE.address}</p>}
+          {organizer.address && <p>{organizer.address}</p>}
         </div>
       </div>
     </footer>

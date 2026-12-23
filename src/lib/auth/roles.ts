@@ -24,6 +24,7 @@ export const PERMISSIONS = {
   'users.manage': ['admin'],
   'discounts.manage': ['admin'],
   'settings.manage': ['admin'],
+  'refunds.manage': ['admin'],
   'reports.view': ['admin'],
   'audit.view': ['admin'],
 } as const satisfies Record<string, readonly UserRole[]>;

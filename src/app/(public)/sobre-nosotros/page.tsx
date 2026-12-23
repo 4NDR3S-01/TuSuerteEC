@@ -3,6 +3,7 @@ import { Fingerprint, Lock, ReceiptText, Scale, UserCheck, Users } from "lucide-
 
 import { ButtonLink, Card, SectionHeader } from "../../../components/ui/kit";
 import { SITE } from "../../../config/site";
+import { loadOrganizer } from "../../../lib/queries/site";
 
 export const metadata: Metadata = {
   title: "Sobre nosotros",
@@ -19,14 +20,15 @@ const PRINCIPLES = [
   { icon: Users, title: "Registro de auditoría", text: "Aprobaciones, cambios de sorteos y ejecuciones quedan registrados con quién los hizo y cuándo." },
 ] as const;
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const { legalName } = await loadOrganizer();
   return (
     <div className="mx-auto w-full max-w-6xl space-y-16 px-4 py-12 sm:px-6">
       <section className="max-w-3xl space-y-4">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[color:var(--accent)]">Sobre nosotros</p>
         <h1 className="text-3xl font-extrabold sm:text-4xl">Sorteos en línea que puedes comprobar</h1>
         <p className="text-lg text-[color:var(--muted-foreground)]">
-          {SITE.legalName ?? SITE.name} opera una plataforma de sorteos en Ecuador pensada para que participar sea simple y el resultado no dependa de la confianza ciega: las reglas se publican antes y el resultado se puede verificar después.
+          {legalName ?? SITE.name} opera una plataforma de sorteos en Ecuador pensada para que participar sea simple y el resultado no dependa de la confianza ciega: las reglas se publican antes y el resultado se puede verificar después.
         </p>
       </section>
 

@@ -48,8 +48,9 @@ const ADMIN_NAV: OpsNavGroup[] = [
     ],
   },
   {
-    title: 'Seguridad',
+    title: 'Sistema',
     items: [
+      { href: '/administrador/configuracion', label: 'Configuración', icon: Settings },
       { href: '/administrador/usuarios', label: 'Usuarios', icon: Users },
       { href: '/administrador/auditoria', label: 'Auditoría', icon: ScrollText },
       { href: '/administrador/cuenta', label: 'Mi cuenta', icon: KeyRound },

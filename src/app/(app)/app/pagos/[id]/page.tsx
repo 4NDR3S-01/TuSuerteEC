@@ -7,6 +7,7 @@ import { PAYMENT_STATUS, formatDateTime, formatPrice } from '../../../../../lib/
 import { PrintButton } from '../../../../../components/payments/print-button';
 import { Badge, Card, Notice } from '../../../../../components/ui/kit';
 import { SITE } from '../../../../../config/site';
+import { loadOrganizer } from '../../../../../lib/queries/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
     },
   });
   if (!payment) notFound();
+  const { legalName } = await loadOrganizer();
 
   const status = PAYMENT_STATUS[payment.status] ?? PAYMENT_STATUS.pending;
   const metadata = (payment.metadata ?? {}) as { tickets_requested?: number; plan_name?: string; discount_code?: string | null };
@@ -56,7 +58,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
       <Card className="space-y-6 p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[color:var(--muted-foreground)]">{SITE.legalName ?? SITE.name}</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-[color:var(--muted-foreground)]">{legalName ?? SITE.name}</p>
             <h1 className="mt-1 text-2xl font-extrabold">
               {payment.status === 'approved' ? 'Comprobante de participación' : 'Detalle del pago'}
             </h1>

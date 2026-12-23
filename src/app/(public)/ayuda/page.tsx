@@ -5,7 +5,8 @@ import { FileText, Mail, MessageCircle, Phone, Scale, ShieldCheck } from "lucide
 import FaqSearch from "../../../components/help/faq-search";
 import { Card, Notice, SectionHeader } from "../../../components/ui/kit";
 import { FAQS } from "../../../config/help";
-import { SITE, hasAnyContact, instagramUrl, whatsappUrl } from "../../../config/site";
+import { instagramUrl, whatsappUrl } from "../../../config/site";
+import { loadContact } from "../../../lib/queries/site";
 
 export const metadata: Metadata = {
   title: "Centro de ayuda",
@@ -13,13 +14,14 @@ export const metadata: Metadata = {
   alternates: { canonical: "/ayuda" },
 };
 
-export default function HelpPage() {
-  const { contact } = SITE;
+export default async function HelpPage() {
+  const contact = await loadContact();
   const channels = [
     contact.whatsapp && { icon: MessageCircle, title: "WhatsApp", detail: contact.whatsapp, href: whatsappUrl(contact.whatsapp, "Hola, necesito ayuda con TuSuerte"), external: true },
     contact.email && { icon: Mail, title: "Correo", detail: contact.email, href: `mailto:${contact.email}`, external: false },
     contact.phone && { icon: Phone, title: "Teléfono", detail: contact.phone, href: `tel:${contact.phone.replace(/\s/g, "")}`, external: false },
     contact.instagram && { icon: MessageCircle, title: "Instagram", detail: contact.instagram, href: instagramUrl(contact.instagram), external: true },
+    contact.facebook && { icon: MessageCircle, title: "Facebook", detail: contact.facebook.replace("https://", ""), href: contact.facebook, external: true },
   ].filter(Boolean) as Array<{ icon: typeof Mail; title: string; detail: string; href: string; external: boolean }>;
 
   const faqJsonLd = {
@@ -57,7 +59,7 @@ export default function HelpPage() {
 
       <section id="contacto" className="scroll-mt-header space-y-6">
         <SectionHeader eyebrow="Contacto" title="Habla con nosotros" description={contact.hours ? `Horario de atención: ${contact.hours}.` : undefined} />
-        {hasAnyContact() ? (
+        {channels.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {channels.map((channel) => (
               <a
