@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bell, KeyRound, LogOut, Menu, X, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Bell, KeyRound, LogOut, Menu, X, type LucideIcon } from 'lucide-react';
 import { Logo } from '../ui/logo';
 import { ThemeToggle } from '../theme/theme-toggle';
 import { useAuthContext } from '../auth/auth-provider';
@@ -49,6 +49,8 @@ export function OpsShell({ basePath, title, nav, children, mustChangePassword = 
     const interval = setInterval(load, 60_000);
     return () => clearInterval(interval);
   }, [basePath, pathname]);
+
+  const workerAlert = alerts.find((alert) => alert.id === 'worker');
 
   const isActive = (item: OpsNavItem) =>
     item.exact ? pathname === item.href : pathname === item.href || Boolean(pathname?.startsWith(`${item.href}/`));
@@ -166,6 +168,15 @@ export function OpsShell({ basePath, title, nav, children, mustChangePassword = 
           </div>
         </header>
         <main id="contenido" className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          {workerAlert && (
+            <div role="alert" className="mx-auto mb-6 flex max-w-7xl items-start gap-3 rounded-2xl border border-[color:var(--danger)]/30 bg-[color:var(--danger-soft)] p-4 text-sm">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-[color:var(--danger)]" aria-hidden />
+              <span>
+                <span className="block font-semibold">{workerAlert.title}</span>
+                {workerAlert.description}
+              </span>
+            </div>
+          )}
           {mustChangePassword && pathname !== (accountHref ?? `${basePath}/cuenta`).split('?')[0] && (
             <div role="alert" className="mx-auto mb-6 flex max-w-7xl flex-col gap-3 rounded-2xl border border-[color:var(--warning)]/30 bg-[color:var(--warning-soft)] p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
               <span className="flex items-center gap-2 font-medium">

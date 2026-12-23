@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
-import { updateSettings } from '../../lib/actions/settings';
+import { sendTestMail, updateSettings } from '../../lib/actions/settings';
 import type { ContactSettings, MailSettings, OrganizerSettings, RaffleSettings, SettingsGroup } from '../../lib/settings';
 import { useToast } from '../../hooks/use-toast';
 import { Button, Card, Field, Input } from '../ui/kit';
@@ -75,9 +75,26 @@ function SettingsCard({ group, title, description, fields, initial, children }: 
   );
 }
 
-type Props = { raffles: RaffleSettings; organizer: OrganizerSettings; contact: ContactSettings; mail: MailSettings };
+type OutboxStatus = { configured: boolean; pending: number; failed: number };
+type Props = { raffles: RaffleSettings; organizer: OrganizerSettings; contact: ContactSettings; mail: MailSettings; outbox: OutboxStatus };
 
-export function SettingsForm({ raffles, organizer, contact, mail }: Props) {
+function TestMailButton() {
+  const { showToast } = useToast();
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    setSending(true);
+    const result = await sendTestMail();
+    setSending(false);
+    showToast(result.success ? { type: 'success', description: 'Correo enviado. Revisa tu bandeja.' } : { type: 'error', description: result.error ?? 'No se pudo enviar.' });
+  };
+  return (
+    <Button variant="secondary" disabled={sending} onClick={() => void send()}>
+      {sending && <Loader2 className="animate-spin" aria-hidden />} Enviarme una prueba
+    </Button>
+  );
+}
+
+export function SettingsForm({ raffles, organizer, contact, mail, outbox }: Props) {
   return (
     <div className="grid items-start gap-6 xl:grid-cols-2">
       <SettingsCard
@@ -122,7 +139,12 @@ export function SettingsForm({ raffles, organizer, contact, mail }: Props) {
         description="Nombre que verán los participantes al recibir un aviso."
         initial={mail}
         fields={[{ name: 'senderName', label: 'Remitente' }]}
-      />
+      >
+        <p className="mr-auto text-sm text-[color:var(--muted-foreground)]">
+          {outbox.configured ? 'Servidor de correo configurado' : 'Servidor de correo sin configurar'} · {outbox.pending} en espera · {outbox.failed} fallidos
+        </p>
+        <TestMailButton />
+      </SettingsCard>
     </div>
   );
 }
