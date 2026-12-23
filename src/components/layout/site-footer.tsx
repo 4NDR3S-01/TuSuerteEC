@@ -10,8 +10,8 @@ export async function SiteFooter() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="mt-auto border-t border-[color:var(--border)] bg-[color:var(--card)]">
-      <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+    <footer className="site-footer mt-auto">
+      <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-14 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="space-y-4">
           <Logo />
           <p className="max-w-xs text-sm text-[color:var(--muted-foreground)]">{SITE.description}</p>
@@ -89,7 +89,7 @@ export async function SiteFooter() {
       </div>
 
       <div className="border-t border-[color:var(--border)]">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-[color:var(--muted-foreground)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-[color:var(--muted-foreground)] sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <p>
             © {year} {organizer.legalName ?? SITE.name}
             {organizer.taxId ? ` · RUC ${organizer.taxId}` : ''}. Todos los derechos reservados.

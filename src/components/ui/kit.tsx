@@ -14,7 +14,7 @@ export const buttonStyles = cva(
     variants: {
       variant: {
         primary:
-          'bg-[color:var(--accent)] text-[color:var(--accent-foreground)] shadow-[0_8px_20px_-8px_rgba(249,115,22,0.6)] hover:bg-[color:var(--accent-hover)] hover:-translate-y-0.5 active:translate-y-0',
+          'bg-[color:var(--accent)] text-[color:var(--accent-foreground)] hover:bg-[color:var(--accent-hover)] hover:-translate-y-0.5 active:translate-y-0',
         secondary:
           'border border-[color:var(--border-strong)] bg-[color:var(--card)] text-[color:var(--foreground)] hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]',
         ghost: 'text-[color:var(--foreground)] hover:bg-[color:var(--muted)]',

@@ -8,6 +8,8 @@ type LogoProps = {
   className?: string;
   /** Texto claro para fondos oscuros */
   inverted?: boolean;
+  /** Un solo color, el del texto: para fondos de color */
+  mono?: boolean;
 };
 
 const sizes = {
@@ -16,17 +18,17 @@ const sizes = {
   lg: { box: 'size-11', icon: 'size-6', text: 'text-xl' },
 };
 
-export function Logo({ href = '/', size = 'md', showText = true, className = '', inverted = false }: LogoProps) {
+export function Logo({ href = '/', size = 'md', showText = true, className = '', inverted = false, mono = false }: LogoProps) {
   const sizeConfig = sizes[size];
 
   const content = (
     <span className={`flex items-center gap-2.5 ${className}`}>
-      <span className={`flex ${sizeConfig.box} items-center justify-center rounded-xl bg-[color:var(--accent)] text-[color:var(--accent-foreground)] shadow-[0_6px_16px_-6px_rgba(249,115,22,0.7)]`}>
+      <span className={`flex ${sizeConfig.box} items-center justify-center rounded-xl ${mono ? 'site-cta' : 'bg-[color:var(--accent)] text-[color:var(--accent-foreground)]'}`}>
         <Clover className={sizeConfig.icon} strokeWidth={2.4} aria-hidden />
       </span>
       {showText && (
-        <span className={`font-display font-extrabold tracking-tight ${sizeConfig.text} ${inverted ? 'text-white' : 'text-[color:var(--foreground)]'}`}>
-          Tu<span className="text-[color:var(--accent)]">Suerte</span>
+        <span className={`font-display font-extrabold tracking-tight ${sizeConfig.text} ${mono ? '' : inverted ? 'text-white' : 'text-[color:var(--foreground)]'}`}>
+          Tu<span className={mono ? undefined : 'text-[color:var(--accent)]'}>Suerte</span>
         </span>
       )}
     </span>

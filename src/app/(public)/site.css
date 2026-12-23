@@ -1,0 +1,440 @@
+/*
+ * Sitio público. El boleto de papel es el objeto de la marca: se troquela, se sella y se arranca.
+ * Una sola familia (Archivo) usa su eje de ancho: extendida en títulos, condensada en los números.
+ */
+.site {
+  --font-inter: var(--font-archivo);
+  --font-jakarta: var(--font-archivo);
+  --orange: #ff7a1a;
+  --night: #0d1b45;
+  --sky: #cddbff;
+  --paper: #ffffff;
+  --background: #ffffff;
+  --foreground: #0d1b45;
+  --card: #ffffff;
+  --muted: #edf1fb;
+  --muted-foreground: #4a5679;
+  --border: rgba(13, 27, 69, 0.16);
+  --border-strong: rgba(13, 27, 69, 0.34);
+  --accent: #ff7a1a;
+  --accent-hover: #ff9142;
+  --accent-foreground: #0d1b45;
+  --field: var(--paper);
+  --on-field: var(--night);
+  --cta: var(--night);
+  --on-cta: #ffffff;
+  font-family: var(--font-archivo), system-ui, sans-serif;
+}
+[data-theme="dark"] .site {
+  --paper: #0a1230;
+  --night: #050a1f;
+  --sky: #1c2f6e;
+  --background: #0a1230;
+  --foreground: #eef2ff;
+  --card: #121d47;
+  --muted: #17245a;
+  --muted-foreground: #b3bfe3;
+  --border: rgba(205, 219, 255, 0.18);
+  --border-strong: rgba(205, 219, 255, 0.36);
+  --accent-foreground: #0d1b45;
+  --on-field: #eef2ff;
+  --cta: #ff7a1a;
+  --on-cta: #0d1b45;
+}
+.site h1,
+.site h2 {
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-wrap: balance;
+}
+.site .ticket-number {
+  font-stretch: 62%;
+  font-weight: 800;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Color de cada escena. La portada empieza en la 0 aunque todavía no haya cargado el JavaScript. */
+.site:has(.story):not([data-scene]),
+.site[data-scene="0"],
+.site[data-scene="4"] {
+  --field: var(--orange);
+  --on-field: #0d1b45;
+  --cta: #0d1b45;
+  --on-cta: #ffffff;
+}
+.site[data-scene="1"] {
+  --field: var(--sky);
+}
+.site[data-scene="2"] {
+  --field: var(--muted);
+}
+.site[data-scene="3"] {
+  --field: var(--night);
+  --on-field: #ffffff;
+  --cta: var(--orange);
+  --on-cta: #0d1b45;
+}
+
+.site-header,
+.story,
+.story-stage {
+  background: var(--field);
+  color: var(--on-field);
+  transition: background-color 0.55s ease, color 0.35s ease;
+}
+.site-cta {
+  background: var(--cta);
+  color: var(--on-cta);
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+.site-cta:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.site-header :focus-visible,
+.story :focus-visible {
+  outline-color: currentColor;
+}
+
+/* Historia: el texto avanza y el boleto se queda */
+.story-stage {
+  position: sticky;
+  top: 4rem;
+  z-index: 10;
+  height: 38svh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.story-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 58svh;
+  padding-block: 1.75rem 3rem;
+}
+.story-panel:first-child {
+  min-height: auto;
+  padding-top: 0.5rem;
+}
+@media (min-width: 1024px) {
+  .story-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    column-gap: 2rem;
+  }
+  .story-stage {
+    order: 2;
+    height: calc(100svh - 4rem);
+    overflow: visible;
+  }
+  .story-panel,
+  .story-panel:first-child {
+    justify-content: center;
+    min-height: calc(100svh - 4rem);
+    padding-block: 2rem;
+  }
+}
+
+/* Boleto */
+.ticket-view {
+  position: relative;
+  width: min(88%, 29rem, 58svh);
+  perspective: 1500px;
+}
+/* Lo que rodea al boleto en cada escena: el premio, el comprobante y la lista publicada */
+.story-prize,
+.story-receipt,
+.story-list {
+  position: absolute;
+  transition: opacity 0.4s ease, transform 0.8s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.story-prize {
+  right: 2%;
+  bottom: 66%;
+  width: 50%;
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  transform: rotate(5deg);
+}
+.story-prize svg {
+  display: none;
+  width: 74%;
+  height: auto;
+  stroke-width: 1;
+}
+.story-prize img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 1.25rem;
+}
+@media (min-width: 1024px) {
+  .ticket-view {
+    width: min(100%, 46rem, 92svh);
+    translate: 0 6%;
+  }
+  .story-prize svg {
+    display: block;
+  }
+}
+.story-receipt {
+  left: 6%;
+  bottom: 22%;
+  width: 34%;
+  aspect-ratio: 0.72;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 5% 4%;
+  background: #fff;
+  color: #0d1b45;
+  opacity: 0;
+  transform: translateY(35%) rotate(4deg);
+  clip-path: polygon(0 0, 100% 0, 100% 97%, 95% 100%, 90% 97%, 85% 100%, 80% 97%, 75% 100%, 70% 97%, 65% 100%, 60% 97%, 55% 100%, 50% 97%, 45% 100%, 40% 97%, 35% 100%, 30% 97%, 25% 100%, 20% 97%, 15% 100%, 10% 97%, 5% 100%, 0 97%);
+}
+.story-list {
+  inset: -45% -4%;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  align-content: space-between;
+  font-size: clamp(0.8rem, 1.7vw, 1.6rem);
+  line-height: 1;
+  color: #5b74c4;
+  opacity: 0;
+}
+:is([data-scene="1"], [data-scene="2"], [data-scene="3"]) .story-prize {
+  opacity: 0;
+  transform: translateY(-12%) rotate(12deg);
+}
+:is([data-scene="1"], [data-scene="2"]) .story-receipt {
+  opacity: 1;
+  transform: translateY(-34%) rotate(-7deg);
+}
+[data-scene="3"] .story-list {
+  opacity: 1;
+}
+.ticket {
+  position: relative;
+  aspect-ratio: 2.15;
+  display: grid;
+  grid-template-columns: 70fr 30fr;
+  container-type: inline-size;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 16deg)) rotateY(calc(var(--ry, -24deg) + var(--drift, 0) * 9deg)) rotateZ(var(--rz, -7deg));
+  transition: transform 0.9s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.ticket-part {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.8s cubic-bezier(0.3, 0.8, 0.3, 1) 0.25s;
+}
+.ticket-face,
+.ticket-edge {
+  position: absolute;
+  inset: 0;
+  /* Medias lunas en las esquinas y troquel entre el cuerpo y el talón */
+  --r: 2.6cqw;
+  mask:
+    radial-gradient(circle var(--r) at 0 0, #0000 98%, #000) 0 0 / 51% 51% no-repeat,
+    radial-gradient(circle var(--r) at 100% 0, #0000 98%, #000) 100% 0 / 51% 51% no-repeat,
+    radial-gradient(circle var(--r) at 0 100%, #0000 98%, #000) 0 100% / 51% 51% no-repeat,
+    radial-gradient(circle var(--r) at 100% 100%, #0000 98%, #000) 100% 100% / 51% 51% no-repeat;
+}
+.ticket-face {
+  backface-visibility: hidden;
+  background: #fff;
+  color: #0d1b45;
+  padding: 4.4cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.ticket-front {
+  transform: translateZ(3px);
+}
+.ticket-back {
+  transform: rotateY(180deg) translateZ(3px);
+  background: var(--orange);
+}
+.ticket-edge {
+  background: #9fb1e4;
+}
+.ticket-stub .ticket-front {
+  background: #0d1b45;
+  color: #fff;
+  border-left: 0.5cqw dashed #8fa3dc;
+}
+.ticket-main .ticket-back {
+  border-left: 0.5cqw dashed #0d1b45;
+}
+.ticket-title {
+  font-stretch: 112%;
+  font-weight: 800;
+  font-size: 7cqw;
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ticket-small {
+  font-size: 2.7cqw;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.stamp {
+  position: absolute;
+  right: 3cqw;
+  bottom: 4.4cqw;
+  padding: 1.2cqw 2.4cqw;
+  border: 0.7cqw solid currentColor;
+  border-radius: 1.4cqw;
+  font-stretch: 85%;
+  font-weight: 800;
+  font-size: 4.1cqw;
+  line-height: 1;
+  background: #fff;
+  color: #1746d1;
+  opacity: 0;
+  transform: rotate(-24deg) scale(2.4);
+  transition: opacity 0.12s linear, transform 0.32s cubic-bezier(0.5, 0, 0.9, 0.6);
+}
+.stamp-delivered {
+  color: #0b7a4b;
+}
+.ticket-digits > span {
+  opacity: 0;
+  transition: opacity 0.2s linear calc(0.35s + var(--i) * 70ms);
+}
+.ticket-digits > i {
+  position: absolute;
+  inset: 0;
+  font-style: normal;
+  opacity: 0.45;
+}
+.reel {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+.reel > span {
+  display: block;
+  transition: transform calc(1.1s + var(--i) * 0.28s) cubic-bezier(0.12, 0.7, 0.12, 1) 0.45s;
+}
+
+[data-scene="1"] .ticket {
+  --rx: 8deg;
+  --ry: 16deg;
+  --rz: 4deg;
+}
+[data-scene="2"] .ticket {
+  --rx: 4deg;
+  --ry: -8deg;
+  --rz: -3deg;
+}
+[data-scene="3"] .ticket {
+  --rx: 6deg;
+  --ry: 188deg;
+  --rz: 3deg;
+}
+[data-scene="4"] .ticket {
+  --rx: 14deg;
+  --ry: 344deg;
+  --rz: -5deg;
+}
+[data-scene="2"] .stamp-paid,
+[data-scene="4"] .stamp-delivered {
+  opacity: 1;
+  transform: rotate(-9deg) scale(1);
+  transition-delay: 0.45s;
+}
+:is([data-scene="2"], [data-scene="3"], [data-scene="4"]) .ticket-digits > span {
+  opacity: 1;
+}
+:is([data-scene="2"], [data-scene="3"], [data-scene="4"]) .ticket-digits > i {
+  opacity: 0;
+}
+:is([data-scene="3"], [data-scene="4"]) .reel > span {
+  transform: translateY(calc(var(--digit) * -1em));
+}
+[data-scene="4"] .ticket-stub {
+  transform: translate3d(5cqw, 5cqw, 20px) rotateZ(11deg);
+}
+
+/* En la cabecera el botón de tema toma el color del texto de cada escena */
+.site-header button {
+  background: transparent;
+  border: 2px solid currentColor;
+  color: inherit;
+  box-shadow: none;
+}
+.site-header button svg {
+  color: inherit;
+}
+.site-footer {
+  background: #0d1b45;
+  --foreground: #ffffff;
+  --muted-foreground: #cddbff;
+  --border: rgba(205, 219, 255, 0.25);
+  color: #fff;
+}
+
+/* Fila de sorteo con forma de boleto */
+.raffle-ticket {
+  position: relative;
+  display: grid;
+  background: var(--card);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+.raffle-ticket:hover,
+.raffle-ticket:focus-within {
+  border-color: var(--foreground);
+}
+.raffle-ticket:focus-within {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
+.raffle-ticket-stub {
+  border-top: 2px dashed var(--border-strong);
+}
+@media (min-width: 768px) {
+  .raffle-ticket {
+    grid-template-columns: 15rem minmax(0, 1fr) 14rem;
+  }
+  .raffle-ticket-stub {
+    border-top: 0;
+    border-left: 2px dashed var(--border-strong);
+  }
+}
+
+/* Planes: un solo talonario con sus boletos unidos */
+.plan-strip {
+  display: grid;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 1.25rem;
+  overflow: hidden;
+}
+.plan-strip > * + * {
+  border-top: 2px dashed var(--border-strong);
+}
+@media (min-width: 900px) {
+  .plan-strip {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .plan-strip > * + * {
+    border-top: 0;
+    border-left: 2px dashed var(--border-strong);
+  }
+}
