@@ -48,6 +48,12 @@ async function requestedRefund() {
   return { ...context, transactionId, refund: await prisma.refunds.findUniqueOrThrow({ where: { transaction_id: transactionId } }) };
 }
 
+/** Paga la cuenta que está registrada en este momento */
+async function payCurrent(refundId: string, input: { reference: string; receiptUrl: string }) {
+  const { ready_at } = await prisma.refunds.findUniqueOrThrow({ where: { id: refundId } });
+  return { ...input, accountVersion: ready_at?.toISOString() ?? '' };
+}
+
 async function uploadReceipt(admin: Person) {
   const fileName = `${randomUUID()}.png`;
   await prisma.uploads.create({ data: { owner_id: admin.id, folder: 'refund-receipts', file_name: fileName, mime_type: 'image/png', size: 10 } });
@@ -140,7 +146,7 @@ describe('datos bancarios', () => {
 
     const receiptUrl = await uploadReceipt(admin);
     actAs(admin);
-    expect((await markRefundPaid(refund.id, { reference: 'TRX-1', receiptUrl })).success).toBe(true);
+    expect((await markRefundPaid(refund.id, await payCurrent(refund.id, { reference: 'TRX-1', receiptUrl }))).success).toBe(true);
     actAs(buyer);
     expect((await submitRefundAccount(refund.id, ACCOUNT)).success).toBe(false);
     expect(await prisma.refunds.findFirstOrThrow()).toMatchObject({ status: 'paid', account_last4: '7888' });
@@ -167,25 +173,47 @@ describe('datos bancarios', () => {
 });
 
 describe('pago de la devolución', () => {
+  it('no registra el pago si la cuenta cambió después de consultarla, y avisa del cambio al equipo', async () => {
+    const { admin, buyer, refund } = await requestedRefund();
+    const receiptUrl = await uploadReceipt(admin);
+    actAs(buyer);
+    await submitRefundAccount(refund.id, ACCOUNT);
+    actAs(admin);
+    const seen = await revealRefundAccount(refund.id);
+    actAs(buyer);
+    await submitRefundAccount(refund.id, { ...ACCOUNT, bankName: 'Banco Guayaquil', accountNumber: '9900777888' });
+    expect(await prisma.notifications.count({ where: { user_id: admin.id, title: 'Cambió la cuenta de una devolución' } })).toBe(1);
+
+    actAs(admin);
+    for (const accountVersion of [seen.accountVersion!, '', 'no-es-fecha']) {
+      expect((await markRefundPaid(refund.id, { reference: 'TRX-1', receiptUrl, accountVersion })).error).toMatch(/cambió/);
+    }
+    expect(await prisma.refunds.findFirstOrThrow()).toMatchObject({ status: 'ready', transfer_reference: null });
+    const current = await revealRefundAccount(refund.id);
+    expect(current.accountNumber).toBe('9900777888');
+    expect((await markRefundPaid(refund.id, { reference: 'TRX-1', receiptUrl, accountVersion: current.accountVersion! })).success).toBe(true);
+  });
+
   it('pagar exige datos bancarios, referencia y comprobante; dos admins a la vez: un solo pago', async () => {
     const { admin, staff, buyer, refund } = await requestedRefund();
     const second = await createUser('admin');
     const receiptUrl = await uploadReceipt(admin);
     actAs(admin);
-    expect((await markRefundPaid(refund.id, { reference: 'TRX-1', receiptUrl })).error).toMatch(/datos bancarios/);
+    expect((await markRefundPaid(refund.id, await payCurrent(refund.id, { reference: 'TRX-1', receiptUrl }))).error).toMatch(/datos bancarios/);
     actAs(buyer);
     await submitRefundAccount(refund.id, ACCOUNT);
     actAs(staff);
-    expect((await markRefundPaid(refund.id, { reference: 'TRX-1', receiptUrl })).success).toBe(false);
+    expect((await markRefundPaid(refund.id, await payCurrent(refund.id, { reference: 'TRX-1', receiptUrl }))).success).toBe(false);
     actAs(admin);
-    expect((await markRefundPaid(refund.id, { reference: '', receiptUrl })).success).toBe(false);
+    expect((await markRefundPaid(refund.id, await payCurrent(refund.id, { reference: '', receiptUrl }))).success).toBe(false);
     for (const invalid of ['', 'https://otro.com/a.png', `/api/files/refund-receipts/${randomUUID()}.png`]) {
-      expect((await markRefundPaid(refund.id, { reference: 'TRX-1', receiptUrl: invalid })).success).toBe(false);
+      expect((await markRefundPaid(refund.id, await payCurrent(refund.id, { reference: 'TRX-1', receiptUrl: invalid }))).success).toBe(false);
     }
 
-    const first = markRefundPaid(refund.id, { reference: 'TRX-1', receiptUrl });
+    const input = await payCurrent(refund.id, { reference: 'TRX-1', receiptUrl });
+    const first = markRefundPaid(refund.id, input);
     actAs(second);
-    const results = await Promise.all([first, markRefundPaid(refund.id, { reference: 'TRX-2', receiptUrl })]);
+    const results = await Promise.all([first, markRefundPaid(refund.id, { ...input, reference: 'TRX-2' })]);
     expect(results.filter((result) => result.success)).toHaveLength(1);
     expect(await prisma.audit_logs.count({ where: { action: 'refund.pay' } })).toBe(1);
     expect(await prisma.notifications.count({ where: { user_id: buyer.id, dedupe_key: `refund-paid:${refund.id}` } })).toBe(1);
@@ -260,7 +288,7 @@ describe('recordatorios y reportes', () => {
     await submitRefundAccount(refund.id, ACCOUNT);
     const receiptUrl = await uploadReceipt(admin);
     actAs(admin);
-    await markRefundPaid(refund.id, { reference: 'TRX-1', receiptUrl });
+    await markRefundPaid(refund.id, await payCurrent(refund.id, { reference: 'TRX-1', receiptUrl }));
     expect(await month()).toMatchObject({ received: 10, refunded: 10, net: 0 });
   });
 });

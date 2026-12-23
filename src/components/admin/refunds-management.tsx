@@ -25,6 +25,8 @@ type Refund = {
   receipt_url: string | null;
   dismiss_reason: string | null;
   created_at: string;
+  /** Cambia cada vez que el participante corrige su cuenta */
+  ready_at: string | null;
   paid_at: string | null;
   profiles: { full_name: string; id_number: string; email: string; phone_number: string | null };
   raffles: { title: string } | null;
@@ -66,7 +68,7 @@ export function RefundsManagement({ refunds, encryptionReady }: { refunds: Refun
           </button>
         ))}
       </div>
-      {visible.length === 0 ? <EmptyState icon={Undo2} title={current.empty} /> : visible.map((refund) => <RefundItem key={refund.id} refund={refund} />)}
+      {visible.length === 0 ? <EmptyState icon={Undo2} title={current.empty} /> : visible.map((refund) => <RefundItem key={`${refund.id}:${refund.ready_at}`} refund={refund} />)}
     </div>
   );
 }
@@ -103,14 +105,19 @@ function RefundItem({ refund }: { refund: Refund }) {
   const reveal = () =>
     run(async () => {
       const result = await revealRefundAccount(refund.id);
-      if (result.success) setAccount(result.accountNumber ?? null);
+      if (!result.success) return result;
+      if (result.accountVersion !== refund.ready_at) {
+        router.refresh();
+        return { success: false, error: 'El participante cambió su cuenta. Actualizamos los datos: vuelve a consultarla.' };
+      }
+      setAccount(result.accountNumber ?? null);
       return result;
     });
 
   const pay = () =>
     run(async () => {
       if (!receipt) return { success: false, error: 'Adjunta el comprobante de la transferencia.' };
-      return markRefundPaid(refund.id, { reference, receiptUrl: await uploadFile(receipt, 'refund-receipts') });
+      return markRefundPaid(refund.id, { reference, receiptUrl: await uploadFile(receipt, 'refund-receipts'), accountVersion: refund.ready_at ?? '' });
     }, 'Devolución registrada. Avisamos al participante.');
 
   const rows: Array<[string, React.ReactNode]> = [

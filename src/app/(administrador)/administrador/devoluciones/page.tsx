@@ -10,7 +10,7 @@ export default async function RefundsPage() {
   // Sin el número cifrado: el número completo solo sale por la acción auditada
   const select = {
     id: true, transaction_id: true, amount: true, currency: true, reason: true, status: true, bank_name: true, account_type: true, account_last4: true,
-    transfer_reference: true, receipt_url: true, dismiss_reason: true, created_at: true, paid_at: true,
+    transfer_reference: true, receipt_url: true, dismiss_reason: true, created_at: true, ready_at: true, paid_at: true,
     profiles: { select: { full_name: true, id_number: true, email: true, phone_number: true } },
     raffles: { select: { title: true } },
   } as const;

@@ -78,7 +78,7 @@ export async function resumeRaffle(raffleId: string): Promise<ActionResult> {
         select: { id: true, claim_deadline: true },
       });
       for (const winner of waiting) {
-        await tx.winners.update({ where: { id: winner.id }, data: { claim_deadline: new Date(winner.claim_deadline!.getTime() + pausedMs) } });
+        await tx.winners.update({ where: { id: winner.id }, data: { claim_deadline: new Date(winner.claim_deadline!.getTime() + pausedMs), final_notice_at: null } });
       }
       await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'raffle.resume', entityType: 'raffle', entityId: id }, tx);
     });

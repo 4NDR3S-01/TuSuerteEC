@@ -20,9 +20,15 @@ export type Notice = {
   email: EmailKind;
   /** Identifica el evento: la misma clave no se avisa dos veces a la misma persona */
   dedupeKey: string;
+  /** Momento desde el que el correo ya no sirve (por ejemplo, el fin del plazo que recuerda) */
+  expiresAt?: Date;
 };
 
 const BATCH = 500;
+const DAY_MS = 86_400_000;
+/** Días que un correo sin vencimiento propio puede esperar en la cola */
+const ESSENTIAL_MAIL_DAYS = 30;
+const OTHER_MAIL_DAYS = 3;
 
 function escapeHtml(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -77,6 +83,7 @@ export async function notifyMany(tx: Tx, userIds: readonly string[], notice: Not
     if (accepts.length === 0) continue;
 
     const { text, html } = renderEmail(notice);
+    const expires_at = notice.expiresAt ?? new Date(Date.now() + (notice.email === 'essential' ? ESSENTIAL_MAIL_DAYS : OTHER_MAIL_DAYS) * DAY_MS);
     await tx.email_outbox.createMany({
       data: accepts.map((profile) => ({
         user_id: profile.id,
@@ -84,6 +91,7 @@ export async function notifyMany(tx: Tx, userIds: readonly string[], notice: Not
         subject: notice.title,
         body_text: text,
         body_html: html,
+        expires_at,
         dedupe_key: `${notice.dedupeKey}:${profile.id}`,
       })),
       skipDuplicates: true,

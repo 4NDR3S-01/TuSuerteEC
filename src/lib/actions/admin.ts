@@ -15,6 +15,9 @@ import { isUserRole } from '../auth/roles';
 import { recordAudit } from '../audit';
 import { enrollActiveSubscribersInRaffle } from '../raffle/entries';
 import { MIN_COMMITMENT_MS } from '../raffle/lifecycle';
+import { raffleAudience } from '../raffle/cancel';
+import { formatDateTime } from '../format';
+import { notifyMany } from '../notify';
 import { getRaffleSettings, type RaffleSettings } from '../settings';
 import { safeStoredFileUrl } from '../uploads';
 import { getEcuadorianIdError } from '../validators/ecuador-id';
@@ -453,6 +456,8 @@ export type RaffleInput = {
   extra_costs?: number | null;
   terms?: string | null;
   status?: string;
+  /** `updated_at` del sorteo al abrir el formulario, para no sobrescribir un cambio posterior */
+  version?: string;
 };
 
 function optionalAmount(value: unknown, label: string) {
@@ -637,9 +642,19 @@ export async function updateRaffle(raffleId: string, input: RaffleInput): Promis
       await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${String(raffleId)}::uuid FOR UPDATE`;
       const before = await tx.raffles.findUniqueOrThrow({ where: { id: String(raffleId) } });
       if (before.status === 'canceled') throw new ValidationError('El sorteo está cancelado y ya no se puede editar.');
-      assertSafeRaffleChange(before, data, await raffleHasParticipants(raffleId, tx));
+      if (input.version && input.version !== before.updated_at.toISOString()) {
+        throw new ValidationError('El sorteo cambió mientras lo editabas. Cierra el formulario, recarga la página y vuelve a intentarlo.');
+      }
+      const hasParticipants = await raffleHasParticipants(raffleId, tx);
+      assertSafeRaffleChange(before, data, hasParticipants);
       const datesChanged = minuteOf(before.end_date) !== minuteOf(data.end_date) || minuteOf(before.draw_date) !== minuteOf(data.draw_date);
-      if (before.status === 'active' && datesChanged) assertDrawGap(data, before.review_hours ?? (await getRaffleSettings()).reviewHours);
+      if (before.status === 'active') {
+        const settings = await getRaffleSettings();
+        const reviewHours = before.review_hours ?? settings.reviewHours;
+        // Sin participantes se puede cambiar todo, pero lo publicado debe seguir siendo publicable
+        if (!hasParticipants) publishData(data, { ...settings, reviewHours });
+        else if (datesChanged) assertDrawGap(data, reviewHours);
+      }
 
       const updated = await tx.raffles.update({ where: { id: raffleId }, data });
       const changes = Object.fromEntries(
@@ -647,9 +662,19 @@ export async function updateRaffle(raffleId: string, input: RaffleInput): Promis
           .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(data[key]))
           .map((key) => [key, { from: before[key], to: data[key] }]),
       );
+      if (datesChanged && hasParticipants && ['active', 'verifying', 'closed'].includes(before.status)) {
+        await notifyMany(tx, await raffleAudience(tx, raffleId), {
+          title: 'Cambio de fecha del sorteo',
+          message: `Cambiamos las fechas de "${updated.title}". ${before.status === 'active' ? `Las participaciones cierran el ${formatDateTime(data.end_date)} y el` : 'El'} sorteo será el ${formatDateTime(data.draw_date)}. Tus boletos siguen valiendo.`,
+          actionUrl: `/sorteos/${raffleId}`,
+          email: 'raffles',
+          dedupeKey: `raffle-rescheduled:${raffleId}:${data.end_date.toISOString()}:${data.draw_date.toISOString()}`,
+          expiresAt: data.draw_date,
+        });
+      }
       await recordAudit({ actorId: actor.id, actorRole: actor.role, action: 'raffle.update', entityType: 'raffle', entityId: raffleId, data: { changes } }, tx);
       return updated;
-    });
+    }, { timeout: 60_000 });
     // Si el sorteo activo pasa a aceptar suscriptores, inscribirlos
     if (raffle.status === 'active') await enrollActiveSubscribersInRaffle(raffle.id);
   });

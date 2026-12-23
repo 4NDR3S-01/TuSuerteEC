@@ -54,6 +54,7 @@ export default async function RulesPage() {
       <h2>8. Aceptación, suplentes y entrega del premio</h2>
       <ul>
         <li>El ganador recibe un aviso y tiene {days(claimDays)} para aceptar el premio desde su cuenta. También puede aceptarlo al ser contactado por nuestro equipo, que lo dejará registrado.</li>
+        <li>Antes de que termine el plazo enviamos un último aviso con 24 horas. Si no pudimos avisarle a tiempo, ampliamos el plazo.</li>
         <li>Si no responde en el plazo, renuncia o es descalificado por incumplir estas bases, el premio pasa a un suplente, con un plazo nuevo de {days(claimDays)}. El suplente es el siguiente boleto que resulta del mismo cálculo del sorteo; solo se omiten las cuentas suspendidas.</li>
         <li>Los reemplazos se publican en la página de resultados con el número de boleto y el motivo, sin el nombre de quien perdió el puesto. Si no quedan boletos, el premio se declara desierto.</li>
         <li>Para entregar el premio verificaremos su identidad con la cédula registrada.</li>

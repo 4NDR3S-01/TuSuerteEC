@@ -207,6 +207,7 @@ export async function executeRaffleDraw(raffleId: string, actor: Actor, now = ne
           actionUrl: '/app',
           email: 'essential',
           dedupeKey: `prize-won:${winner.entry_id}`,
+          expiresAt: claimDeadline,
         });
       }
 

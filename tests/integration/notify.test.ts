@@ -99,6 +99,27 @@ describe('cola de correo', () => {
     expect(await prisma.email_outbox.count()).toBe(1);
   });
 
+  it('un correo que ya no sirve se descarta en vez de enviarse, también sin SMTP', async () => {
+    const { id: userId } = await createUser();
+    const now = new Date();
+    const deadline = new Date(now.getTime() + 60 * MINUTE);
+    await prisma.$transaction(async (tx) => {
+      await notify(tx, { ...base, userId, dedupeKey: 'plazo', expiresAt: deadline });
+      await notify(tx, { ...base, userId, dedupeKey: 'dinero' });
+      await notify(tx, { ...base, userId, email: 'raffles', dedupeKey: 'novedad' });
+    });
+    const status = async () => Object.fromEntries((await prisma.email_outbox.findMany()).map((mail) => [mail.dedupe_key!.split(':')[0], mail.status]));
+    vi.stubEnv('SMTP_HOST', '');
+    await deliverOutbox(deadline);
+    expect(await status()).toEqual({ plazo: 'expired', dinero: 'pending', novedad: 'pending' });
+
+    vi.stubEnv('SMTP_HOST', 'smtp.test.local');
+    const send = vi.fn(async () => ({ delivered: true }));
+    await deliverOutbox(new Date(now.getTime() + 10 * 24 * 60 * MINUTE), send);
+    expect(await status()).toEqual({ plazo: 'expired', dinero: 'sent', novedad: 'expired' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('sin SMTP los correos siguen en espera con attempts 0', async () => {
     vi.stubEnv('SMTP_HOST', '');
     const now = new Date();

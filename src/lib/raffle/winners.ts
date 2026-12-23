@@ -11,6 +11,8 @@ type Tx = Prisma.TransactionClient;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
+/** Antelación mínima del último aviso; admite el retraso normal entre ciclos */
+const MIN_FINAL_NOTICE_MS = 23 * HOUR_MS;
 
 /** Error con mensaje apto para mostrar */
 export class PrizeError extends Error {}
@@ -157,6 +159,7 @@ export async function forfeitPrize(
           actionUrl: '/app',
           email: 'essential',
           dedupeKey: `prize-won:${substitute.entry.id}`,
+          expiresAt: deadline,
         });
       } else {
         await notifyTeam(tx, 'raffles.manage', {
@@ -184,12 +187,74 @@ export async function forfeitPrize(
   );
 }
 
-/** Recuerda los plazos y pasa al suplente los premios sin respuesta. Un error no detiene a los demás. */
+type Waiting = {
+  id: string; user_id: string; entry_id: string | null; status: string; claim_deadline: Date | null; final_notice_at: Date | null;
+  raffles: { id: string; title: string; claim_days: number | null };
+};
+
+/** El equipo habló con el ganador, o al menos un aviso le llegó por correo o lo abrió en la app */
+async function wasReached(winner: Waiting): Promise<boolean> {
+  if (winner.status === 'contacted') return true;
+  const won = `prize-won:${winner.entry_id}`;
+  const reminder = `prize-reminder:${winner.id}:`;
+  const [mails, read] = await Promise.all([
+    prisma.email_outbox.count({
+      where: { user_id: winner.user_id, status: 'sent', OR: [{ dedupe_key: `${won}:${winner.user_id}` }, { dedupe_key: { startsWith: reminder } }] },
+    }),
+    prisma.notifications.count({
+      where: { user_id: winner.user_id, read: true, OR: [{ dedupe_key: won }, { dedupe_key: { startsWith: reminder } }] },
+    }),
+  ]);
+  return mails + read > 0;
+}
+
+/** Último aviso. Con el plazo ya vencido lo amplía 24 horas para que el ganador alcance a responder. */
+async function sendFinalNotice(winner: Waiting, now: Date): Promise<void> {
+  const current = winner.claim_deadline!;
+  const deadline = current > now ? current : new Date(now.getTime() + DAY_MS);
+  await prisma.$transaction(async (tx) => {
+    // Condicionado: si aceptó o el plazo cambió mientras tanto, no se toca
+    const updated = await tx.winners.updateMany({
+      where: { id: winner.id, status: { in: AWAITING_STATUSES }, claim_deadline: current },
+      data: { claim_deadline: deadline, final_notice_at: now },
+    });
+    if (updated.count === 0) return;
+    await notify(tx, { ...reminderOf(winner, deadline), title: 'Último día para aceptar tu premio', dedupeKey: `prize-reminder:${winner.id}:last:${deadline.toISOString()}` });
+  });
+}
+
+async function alertUnreached(winner: Waiting): Promise<void> {
+  await prisma.$transaction((tx) =>
+    notifyTeam(tx, 'winners.manage', {
+      title: 'Contacta a un ganador',
+      message: `Ningún aviso le ha llegado a un ganador de "${winner.raffles.title}". Llámalo y registra el contacto; mientras tanto ampliamos su plazo cada día.`,
+      actionUrl: '/staff/ganadores',
+      dedupeKey: `prize-unreached:${winner.id}`,
+    }),
+  );
+}
+
+function reminderOf(winner: Waiting, deadline: Date) {
+  return {
+    userId: winner.user_id,
+    message: `Tienes hasta el ${formatDateTime(deadline)} para aceptar tu premio de "${winner.raffles.title}". Si no respondes, pasará a un suplente.`,
+    type: 'prize' as const,
+    actionUrl: '/app',
+    email: 'essential' as const,
+    expiresAt: deadline,
+  };
+}
+
+/**
+ * Recuerda los plazos y pasa al suplente los premios sin respuesta. Nadie pierde el puesto sin un
+ * último aviso con 24 horas y sin constancia de que algún aviso le llegó: mientras falte, el plazo
+ * se amplía. Un error no detiene a los demás.
+ */
 export async function processPrizeDeadlines(now: Date): Promise<void> {
   const waiting = await prisma.winners.findMany({
     where: { status: { in: AWAITING_STATUSES }, claim_deadline: { not: null }, raffles: { status: 'drawn', automation_paused_at: null } },
     orderBy: { claim_deadline: 'asc' },
-    select: { id: true, user_id: true, claim_deadline: true, raffles: { select: { id: true, title: true, claim_days: true } } },
+    select: { id: true, user_id: true, entry_id: true, status: true, claim_deadline: true, final_notice_at: true, raffles: { select: { id: true, title: true, claim_days: true } } },
   });
   if (waiting.length === 0) return;
   const settings = await getRaffleSettings();
@@ -200,22 +265,23 @@ export async function processPrizeDeadlines(now: Date): Promise<void> {
     const left = deadline.getTime() - now.getTime();
     try {
       if (left <= 0) {
-        await forfeitPrize(winner.id, { reason: 'no_response', actor: SYSTEM_ACTOR, now });
+        const warned = winner.final_notice_at !== null && now.getTime() - winner.final_notice_at.getTime() >= MIN_FINAL_NOTICE_MS;
+        if (warned && (await wasReached(winner))) {
+          await forfeitPrize(winner.id, { reason: 'no_response', actor: SYSTEM_ACTOR, now });
+          continue;
+        }
+        await sendFinalNotice(winner, now);
+        if (warned) await alertUnreached(winner);
+        continue;
+      }
+      if (left <= DAY_MS) {
+        if (!winner.final_notice_at) await sendFinalNotice(winner, now);
         continue;
       }
       const claimMs = (winner.raffles.claim_days ?? settings.claimDays) * DAY_MS;
-      const stage = left <= DAY_MS && claimMs > DAY_MS ? 'last' : left <= claimMs / 2 ? 'half' : null;
-      if (!stage) continue;
+      if (left > claimMs / 2) continue;
       await prisma.$transaction((tx) =>
-        notify(tx, {
-          userId: winner.user_id,
-          title: stage === 'last' ? 'Último día para aceptar tu premio' : 'Recuerda aceptar tu premio',
-          message: `Tienes hasta el ${formatDateTime(deadline)} para aceptar tu premio de "${winner.raffles.title}". Si no respondes, pasará a un suplente.`,
-          type: 'prize',
-          actionUrl: '/app',
-          email: 'essential',
-          dedupeKey: `prize-reminder:${winner.id}:${stage}`,
-        }),
+        notify(tx, { ...reminderOf(winner, deadline), title: 'Recuerda aceptar tu premio', dedupeKey: `prize-reminder:${winner.id}:half` }),
       );
     } catch (error) {
       // Aceptó o cambió mientras tanto: no es un fallo

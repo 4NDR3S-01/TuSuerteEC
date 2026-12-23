@@ -11,9 +11,14 @@ const RETRY_MINUTES = [1, 5, 30, 120];
 const CLAIM_MINUTES = 5;
 const BATCH = 20;
 
-/** Envía los correos pendientes. Sin SMTP configurado los deja en espera. */
+/** Descarta los correos vencidos y envía los pendientes. Sin SMTP configurado los deja en espera. */
 export async function deliverOutbox(now: Date, send: typeof sendMail = sendMail): Promise<{ sent: number; failed: number }> {
   const result = { sent: 0, failed: 0 };
+  // También sin SMTP: al configurarlo no deben salir de golpe avisos de hace semanas
+  await prisma.email_outbox.updateMany({
+    where: { status: 'pending', next_attempt_at: { lte: now }, expires_at: { lte: now } },
+    data: { status: 'expired' },
+  });
   if (!mailConfigured()) return result;
 
   const due = await prisma.email_outbox.findMany({

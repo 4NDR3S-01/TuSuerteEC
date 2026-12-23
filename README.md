@@ -105,10 +105,10 @@ Los comprobantes son privados: solo los ven su dueño y quien revisa pagos.
 `npm run worker` revisa cada minuto (y justo a la hora de cada sorteo) y retoma lo pendiente si estuvo apagado:
 
 - cierra la venta, espera la revisión de pagos, evalúa la meta, cierra y realiza los sorteos;
-- recuerda los plazos de los premios y pasa al suplente;
+- recuerda los plazos de los premios y pasa al suplente. Nadie pierde un premio sin un último aviso con 24 horas ni sin constancia de que algún aviso le llegó (correo enviado, aviso leído o contacto registrado): mientras falte, el plazo se amplía y el equipo recibe una alerta;
 - recuerda las cuentas bancarias que faltan para devolver dinero;
 - avisa de planes por vencer, los vence e inscribe a los suscriptores con cupo libre;
-- envía los correos pendientes y reintenta los fallidos.
+- envía los correos pendientes, reintenta los fallidos y descarta los que ya no sirven.
 
 Puede haber más de uno encendido: un bloqueo en la base impide que trabajen a la vez. Los plazos se cambian en
 *Administración → Configuración* y cada sorteo conserva los que tenía al publicarse. El código está en `src/worker/`.
@@ -151,6 +151,7 @@ BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN
 - Guarda una copia de `DATA_ENCRYPTION_KEY` fuera del servidor: sin ella no se pueden leer las cuentas de las devoluciones.
 - Configura SMTP para enviar los avisos y la recuperación de contraseña. Pruébalo en *Administración → Configuración*.
 - Deja siempre encendido el proceso automático. `deploy/tusuerte-worker.service` es un ejemplo para `systemd`: ajusta el usuario y la carpeta, cópialo a `/etc/systemd/system/` y ejecuta `sudo systemctl enable --now tusuerte-worker`.
+- **Antes de encenderlo por primera vez sobre una base con sorteos anteriores**, revisa los publicados cuya fecha de cierre ya pasó: el proceso los cerrará y sorteará cerca de una hora después, o los volverá a abrir una vez si no tienen boletos. Cancela o actualiza los que no deban seguir.
 - Respalda la base de datos y la carpeta `uploads/` (comprobantes e imágenes); si usas varias instancias, mueve `uploads/` a un almacenamiento compartido y el limitador de solicitudes (`src/lib/security/rate-limit.ts`) a Redis.
 - Ejecuta `npm run db:deploy` en cada despliegue.
 - Revisa con un abogado los permisos que exige Ecuador para estos sorteos y los textos de `/terminos`, `/bases`, `/privacidad` y `/reembolsos` y luego define `NEXT_PUBLIC_LEGAL_REVIEWED=true`.

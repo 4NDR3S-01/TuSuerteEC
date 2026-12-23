@@ -267,6 +267,8 @@ model winners {
   testimonial        String?
   /// Fecha límite para aceptar el premio (vacía en ganadores anteriores: no pierden el puesto)
   claim_deadline     DateTime? @db.Timestamptz(6)
+  /// Último aviso con el plazo vigente: sin él nadie pierde el premio
+  final_notice_at    DateTime? @db.Timestamptz(6)
   accepted_at        DateTime? @db.Timestamptz(6)
   forfeited_at       DateTime? @db.Timestamptz(6)
   /// no_response | declined | disqualified
@@ -580,11 +582,13 @@ model email_outbox {
   subject         String
   body_text       String
   body_html       String
-  /// pending | sent | failed
+  /// pending | sent | failed | expired (ya no servía al momento de enviarlo)
   status          String    @default("pending")
   attempts        Int       @default(0)
   next_attempt_at DateTime  @default(now()) @db.Timestamptz(6)
   last_error      String?
+  /// Después de esta fecha el correo ya no se envía
+  expires_at      DateTime? @db.Timestamptz(6)
   sent_at         DateTime? @db.Timestamptz(6)
   dedupe_key      String?   @unique
   created_at      DateTime  @default(now()) @db.Timestamptz(6)

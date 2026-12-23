@@ -35,11 +35,23 @@ async function drawn({ people = 5, winners = 1 } = {}) {
 const listWinners = (raffleId: string) =>
   prisma.winners.findMany({ where: { raffle_id: raffleId }, orderBy: { draw_order: 'asc' }, include: { raffle_entries: { select: { ticket_number: true, is_winner: true } } } });
 
+/** El servidor de correo entregó todo lo que estaba en cola */
+const deliverMail = () => prisma.email_outbox.updateMany({ where: { status: 'pending' }, data: { status: 'sent' } });
+
+/** El plazo termina en `ms` después de un último aviso que sí llegó */
+async function lapse(ms: number) {
+  await processPrizeDeadlines(at(ms - DAY));
+  await deliverMail();
+  await processPrizeDeadlines(at(ms));
+}
+
 describe('suplentes', () => {
   it('sin respuesta en 7 días pasa al suplente con el orden siguiente y plazo nuevo', async () => {
     const { raffle, order, ownerOf } = await drawn({ winners: 2 });
     const [first, second] = await listWinners(raffle.id);
     await acceptPrize(second.id, { actor: SYSTEM_ACTOR, now: NOW });
+    await processPrizeDeadlines(at(6 * DAY));
+    await deliverMail();
     await processPrizeDeadlines(at(7 * DAY - 1000));
     expect(await listWinners(raffle.id)).toHaveLength(2);
 
@@ -59,11 +71,11 @@ describe('suplentes', () => {
     const admin = await createUser('admin');
     const { raffle, order, ownerOf } = await drawn({ people: 3 });
     await prisma.users.update({ where: { id: ownerOf(order[1]) }, data: { suspended_at: NOW } });
-    await processPrizeDeadlines(at(7 * DAY));
+    await lapse(7 * DAY);
     expect((await listWinners(raffle.id)).map((winner) => winner.draw_order)).toEqual([1, 3]);
     expect(await prisma.notifications.count({ where: { user_id: admin.id } })).toBe(0);
 
-    await processPrizeDeadlines(at(14 * DAY));
+    await lapse(14 * DAY);
     const winners = await listWinners(raffle.id);
     expect(winners.map((winner) => winner.status)).toEqual(['forfeited', 'forfeited']);
     expect(await prisma.notifications.count({ where: { user_id: admin.id, title: 'Premio desierto' } })).toBe(1);
@@ -74,7 +86,7 @@ describe('suplentes', () => {
     const broken = await drawn();
     const healthy = await drawn();
     await prisma.raffle_entries.create({ data: { raffle_id: broken.raffle.id, user_id: (await createUser()).id, ticket_number: '999999', eligible: true } });
-    await expect(processPrizeDeadlines(at(7 * DAY))).rejects.toThrow(/cambiaron/);
+    await expect(lapse(7 * DAY)).rejects.toThrow(/cambiaron/);
     expect(await listWinners(broken.raffle.id)).toHaveLength(1);
     expect(await listWinners(healthy.raffle.id)).toHaveLength(2);
   });
@@ -82,7 +94,7 @@ describe('suplentes', () => {
   it('la verificación pública incluye a los suplentes por draw_order', async () => {
     const { raffle, order, ownerOf } = await drawn({ winners: 2 });
     await prisma.users.update({ where: { id: ownerOf(order[2]) }, data: { suspended_at: NOW } });
-    await processPrizeDeadlines(at(7 * DAY));
+    await lapse(7 * DAY);
     const published = await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } });
     const winners = await listWinners(raffle.id);
     const result = await verifyDraw({
@@ -101,6 +113,8 @@ describe('aceptación', () => {
       const { raffle } = await drawn({ people: 3 });
       const [winner] = await listWinners(raffle.id);
       const deadline = winner.claim_deadline!;
+      await processPrizeDeadlines(new Date(deadline.getTime() - DAY));
+      await deliverMail();
       const accept = () => acceptPrize(winner.id, { userId: winner.user_id, actor: SYSTEM_ACTOR, now: deadline }).then(() => 'accepted', () => 'late');
       const [accepted] = i % 2
         ? await Promise.all([accept(), processPrizeDeadlines(deadline)])
@@ -186,6 +200,33 @@ describe('plazos', () => {
     expect(await reminders(5 * DAY)).toBe(1);
     expect(await reminders(6 * DAY)).toBe(2);
     expect(await reminders(6.9 * DAY)).toBe(2);
+  });
+
+  it('si el sistema estuvo detenido, nadie pierde el premio sin un último aviso de 24 horas', async () => {
+    const { raffle } = await drawn();
+    const [winner] = await listWinners(raffle.id);
+    await deliverMail();
+    await processPrizeDeadlines(at(8 * DAY));
+    expect(await listWinners(raffle.id)).toHaveLength(1);
+    expect((await listWinners(raffle.id))[0]).toMatchObject({ status: 'pending_contact', claim_deadline: at(9 * DAY) });
+    expect(await prisma.notifications.count({ where: { user_id: winner.user_id, title: 'Último día para aceptar tu premio' } })).toBe(1);
+    await processPrizeDeadlines(at(9 * DAY - 1000));
+    expect(await listWinners(raffle.id)).toHaveLength(1);
+    await processPrizeDeadlines(at(9 * DAY));
+    expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['forfeited', 'pending_contact']);
+  });
+
+  it('si ningún correo llegó, el plazo se amplía y el equipo debe contactar al ganador', async () => {
+    const staff = await createUser('staff');
+    const { raffle } = await drawn();
+    const [winner] = await listWinners(raffle.id);
+    for (const day of [6, 7, 8, 9]) await processPrizeDeadlines(at(day * DAY));
+    expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['pending_contact']);
+    expect(await prisma.notifications.count({ where: { user_id: staff.id, dedupe_key: `prize-unreached:${winner.id}` } })).toBe(1);
+    actAs(staff);
+    await markWinnerContacted(winner.id, 'Hablamos por teléfono');
+    await processPrizeDeadlines(at(10 * DAY));
+    expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['forfeited', 'pending_contact']);
   });
 
   it('una pausa no consume el plazo del ganador', async () => {

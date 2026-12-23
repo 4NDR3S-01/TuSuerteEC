@@ -28,6 +28,7 @@ export async function processFavoriteReminders(now: Date): Promise<void> {
         message: `"${raffle.title}" cierra el ${formatDateTime(raffle.end_date)}.`,
         actionUrl: `/app/sorteos/${raffle.id}`,
         email: 'raffles',
+        expiresAt: raffle.end_date!,
         dedupeKey: `favorite-closing:${raffle.id}:${raffle.end_date!.toISOString()}`,
       });
     });

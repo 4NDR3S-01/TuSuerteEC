@@ -63,16 +63,22 @@ export async function submitRefundAccount(
     const last4 = accountNumber.slice(-4);
 
     await prisma.$transaction(async (tx) => {
+      const correction = (await tx.refunds.count({ where: { id, status: 'ready' } })) > 0;
+      const readyAt = new Date();
       const updated = await tx.refunds.updateMany({
         where: { id, user_id: user.id, status: { in: ['requested', 'ready'] } },
-        data: { status: 'ready', ready_at: new Date(), bank_name: bankName, account_type: input.accountType, account_number_enc: encrypted, account_last4: last4 },
+        data: { status: 'ready', ready_at: readyAt, bank_name: bankName, account_type: input.accountType, account_number_enc: encrypted, account_last4: last4 },
       });
       if (updated.count === 0) throw new RefundError('Esta devolución no existe o ya no admite cambios.');
       await notifyTeam(tx, 'refunds.manage', {
-        title: 'Devolución lista para pagar',
-        message: 'Un participante indicó su cuenta bancaria. Revisa el detalle y haz la transferencia.',
+        title: correction ? 'Cambió la cuenta de una devolución' : 'Devolución lista para pagar',
+        message: correction
+          ? 'Un participante corrigió su cuenta bancaria. Vuelve a consultarla antes de transferir.'
+          : 'Un participante indicó su cuenta bancaria. Revisa el detalle y haz la transferencia.',
         actionUrl: '/administrador/devoluciones',
-        dedupeKey: `refund-ready:${id}`,
+        // Las correcciones avisan solo en la app: pueden repetirse
+        email: correction ? 'none' : 'essential',
+        dedupeKey: correction ? `refund-ready:${id}:${readyAt.toISOString()}` : `refund-ready:${id}`,
       });
       await recordAudit(audit(user, 'refund.account', id, { bank: bankName, last4 }), tx);
     });
@@ -80,21 +86,24 @@ export async function submitRefundAccount(
 }
 
 /** Muestra el número completo a quien hará la transferencia; cada consulta queda registrada */
-export async function revealRefundAccount(refundId: string): Promise<ActionResult & { accountNumber?: string }> {
+export async function revealRefundAccount(refundId: string): Promise<ActionResult & { accountNumber?: string; accountVersion?: string }> {
   return toResult(async () => {
     const admin = await requirePermission('refunds.manage');
     const id = refundIdOf(refundId);
-    const refund = await prisma.refunds.findUnique({ where: { id }, select: { account_number_enc: true } });
-    if (!refund?.account_number_enc) throw new RefundError('El participante aún no indica su cuenta.');
+    const refund = await prisma.refunds.findUnique({ where: { id }, select: { account_number_enc: true, ready_at: true } });
+    if (!refund?.account_number_enc || !refund.ready_at) throw new RefundError('El participante aún no indica su cuenta.');
     const accountNumber = decryptText(refund.account_number_enc);
     // En transacción: si no se puede auditar, no se muestra
     await prisma.$transaction((tx) => recordAudit(audit(admin, 'refund.reveal_account', id), tx));
-    return { accountNumber };
+    return { accountNumber, accountVersion: refund.ready_at.toISOString() };
   });
 }
 
-/** Registra la transferencia ya hecha fuera del sistema */
-export async function markRefundPaid(refundId: string, input: { reference: string; receiptUrl: string }): Promise<ActionResult> {
+/**
+ * Registra la transferencia ya hecha fuera del sistema. `accountVersion` identifica la cuenta que vio
+ * el administrador: si el participante la cambió después, el pago no se registra.
+ */
+export async function markRefundPaid(refundId: string, input: { reference: string; receiptUrl: string; accountVersion: string }): Promise<ActionResult> {
   return toResult(async () => {
     const admin = await requirePermission('refunds.manage');
     const id = refundIdOf(refundId);
@@ -105,15 +114,22 @@ export async function markRefundPaid(refundId: string, input: { reference: strin
       : null;
     if (upload?.folder !== 'refund-receipts') throw new RefundError('Adjunta el comprobante de la transferencia.');
 
+    const seen = new Date(String(input?.accountVersion ?? ''));
+    const accountVersion = Number.isNaN(seen.getTime()) ? new Date(0) : seen;
+
     await prisma.$transaction(async (tx) => {
       const updated = await tx.refunds.updateMany({
-        where: { id, status: 'ready' },
+        where: { id, status: 'ready', ready_at: accountVersion },
         data: { status: 'paid', paid_at: new Date(), processed_by: admin.id, transfer_reference: reference, receipt_url: receiptUrl },
       });
       const refund = await tx.refunds.findUnique({ where: { id } });
       if (!refund) throw new RefundError('Devolución no encontrada.');
       if (updated.count === 0) {
-        throw new RefundError(refund.status === 'requested' ? 'Faltan los datos bancarios del participante.' : 'Esta devolución ya fue procesada.');
+        if (refund.status === 'requested') throw new RefundError('Faltan los datos bancarios del participante.');
+        if (refund.status === 'ready') {
+          throw new RefundError('El participante cambió su cuenta después de que la consultaste. Si ya transferiste a la anterior, contáctalo antes de volver a pagar.');
+        }
+        throw new RefundError('Esta devolución ya fue procesada.');
       }
       await notify(tx, {
         userId: refund.user_id,

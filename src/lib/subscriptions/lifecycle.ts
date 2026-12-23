@@ -47,6 +47,7 @@ export async function processSubscriptions(now: Date): Promise<void> {
       await prisma.$transaction((tx) =>
         notify(tx, {
           ...notice(lastDay ? '1d' : '7d'),
+          expiresAt: end,
           title: lastDay ? 'Tu plan termina mañana' : 'Tu plan termina pronto',
           message: `Tu plan ${plan} termina el ${formatDateTime(end)}. Si quieres seguir participando automáticamente, renuévalo antes: el nuevo período empieza al terminar el actual.`,
         }),

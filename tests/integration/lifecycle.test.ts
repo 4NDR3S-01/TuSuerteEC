@@ -253,6 +253,39 @@ describe('publicación y cambios', () => {
     expect((await updateRaffle(raffle.id, input({ min_tickets: 50 }))).error).toBeNull();
   });
 
+  it('publicado y sin ventas, no puede quedar sin meta ni con el cierre en el pasado', async () => {
+    actAs(await createUser('admin'));
+    await createRaffleAction(input());
+    const raffle = await prisma.raffles.findFirstOrThrow();
+    expect((await updateRaffle(raffle.id, input({ min_tickets: null }))).error).toMatch(/meta/);
+    const past = { end_date: new Date(start - DAY).toISOString(), draw_date: new Date(start + 2 * DAY).toISOString() };
+    expect((await updateRaffle(raffle.id, input({ ...past, description: 'Texto nuevo' }))).error).toMatch(/ya pasó/);
+    expect((await updateRaffle(raffle.id, input({ min_tickets: 80 }))).error).toBeNull();
+  });
+
+  it('un formulario abierto antes de otro cambio no lo sobrescribe', async () => {
+    actAs(await createUser('admin'));
+    await createRaffleAction(input());
+    const raffle = await prisma.raffles.findFirstOrThrow();
+    const version = raffle.updated_at.toISOString();
+    expect((await updateRaffle(raffle.id, input({ min_tickets: 80, version }))).error).toBeNull();
+    expect((await updateRaffle(raffle.id, input({ min_tickets: 100, version }))).error).toMatch(/cambió/);
+    expect((await load(raffle.id)).min_tickets).toBe(80);
+  });
+
+  it('avisa a los participantes cuando el administrador cambia las fechas', async () => {
+    actAs(await createUser('admin'));
+    await createRaffleAction(input());
+    const raffle = await prisma.raffles.findFirstOrThrow();
+    const buyer = await createUser();
+    await sell(raffle.id, buyer.id, 1);
+    const notices = () => prisma.notifications.count({ where: { user_id: buyer.id, title: 'Cambio de fecha del sorteo' } });
+    expect((await updateRaffle(raffle.id, input({ title: 'Otro título' }))).error).toBeNull();
+    expect(await notices()).toBe(0);
+    expect((await updateRaffle(raffle.id, input({ draw_date: new Date(start + 9 * DAY).toISOString() }))).error).toBeNull();
+    expect(await notices()).toBe(1);
+  });
+
   it('una edición simultánea al cierre se valida contra el estado nuevo', async () => {
     actAs(await createUser('admin'));
     for (let i = 0; i < 10; i += 1) {

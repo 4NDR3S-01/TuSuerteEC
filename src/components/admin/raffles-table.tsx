@@ -49,6 +49,7 @@ type Raffle = {
   terms: string | null;
   draw_commitment: string | null;
   created_at: string;
+  updated_at: string;
   min_tickets: number | null;
   prize_cost: number | null;
   extra_costs: number | null;
@@ -194,7 +195,7 @@ export function RafflesTable({ initialRaffles, openCreate = false }: { initialRa
     setBusy(true);
     setFormError(null);
     const input = toInput(form);
-    const result = editingRaffle ? await updateRaffle(editingRaffle.id, input) : await createRaffle({ ...input, status: 'draft' });
+    const result = editingRaffle ? await updateRaffle(editingRaffle.id, { ...input, version: editingRaffle.updated_at }) : await createRaffle({ ...input, status: 'draft' });
     setBusy(false);
     if (result.error) {
       setFormError(result.error);

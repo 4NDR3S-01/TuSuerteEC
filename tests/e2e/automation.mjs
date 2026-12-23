@@ -173,7 +173,7 @@ async function main() {
   await emails[first.profiles.email].goto(`${BASE}/app`);
   await emails[first.profiles.email].getByRole('button', { name: 'Aceptar mi premio' }).waitFor();
   await shot(emails[first.profiles.email], 'premio-por-aceptar');
-  await prisma.winners.update({ where: { id: first.id }, data: { claim_deadline: ago(1000) } });
+  await prisma.winners.update({ where: { id: first.id }, data: { claim_deadline: ago(1000), final_notice_at: ago(24 * 3_600_000), status: 'contacted' } });
   await runWorkerUntil(async () => (await holder()).id !== first.id, 'pasa al suplente');
   const substitute = await holder();
   const winnerPage = emails[substitute.profiles.email];

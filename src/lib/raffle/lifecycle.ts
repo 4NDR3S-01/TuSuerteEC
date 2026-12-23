@@ -112,6 +112,7 @@ async function closeSale(tx: Tx, raffle: raffles, now: Date): Promise<AdvanceOut
       actionUrl: `/sorteos/${raffle.id}`,
       email: 'raffles',
       dedupeKey: `draw-moved:${raffle.id}:${earliest.toISOString()}`,
+      expiresAt: earliest,
     });
   }
   return 'closed';
@@ -138,6 +139,7 @@ async function postpone(tx: Tx, raffle: raffles, now: Date, reviewHours: number,
     actionUrl: `/sorteos/${raffle.id}`,
     email: 'essential',
     dedupeKey: `raffle-postponed:${raffle.id}`,
+    expiresAt: drawDate,
   });
   await recordAudit(
     { actorRole: SYSTEM_ACTOR.role, action: 'raffle.postpone', entityType: 'raffle', entityId: raffle.id, data: { from: previousEnd, to: end, draw_date: drawDate } },

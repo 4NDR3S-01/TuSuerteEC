@@ -13,7 +13,7 @@ export default async function AdminRafflesPage({ searchParams }: PageProps) {
     select: {
       id: true, title: true, description: true, prize_description: true, prize_category: true, image_url: true,
       start_date: true, end_date: true, draw_date: true, status: true, entry_mode: true, total_winners: true,
-      max_entries_per_user: true, is_trending: true, ticket_price: true, terms: true, draw_commitment: true, created_at: true,
+      max_entries_per_user: true, is_trending: true, ticket_price: true, terms: true, draw_commitment: true, created_at: true, updated_at: true,
       min_tickets: true, prize_cost: true, extra_costs: true, postponed_count: true, automation_paused_at: true, pause_reason: true, cancel_reason: true,
       _count: { select: { raffle_entries: true, payment_transactions: { where: { status: 'pending' } } } },
     },
