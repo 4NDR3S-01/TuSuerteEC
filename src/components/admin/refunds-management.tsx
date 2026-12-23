@@ -1,79 +1,52 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eye, FileText, Loader2, Undo2 } from 'lucide-react';
 import { dismissRefund, markRefundPaid, revealRefundAccount } from '../../lib/actions/refunds';
 import { ACCOUNT_TYPES, REFUND_STATUS, formatDateTime, formatPrice } from '../../lib/raffle/labels';
 import { uploadFile } from '../../lib/upload-client';
 import { useToast } from '../../hooks/use-toast';
-import { cn } from '../../lib/utils';
+import type { RefundRow, RefundsPage, RefundState } from '../../lib/queries/operations';
+import { ListFilters } from '../ops/list-filters';
+import { Pager } from '../ops/pager';
 import { ReceiptInput } from '../payments/receipt-input';
-import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
+import { Badge, Button, Card, EmptyState, Field, Input, Notice, inputStyles } from '../ui/kit';
 
-type Refund = {
-  id: string;
-  transaction_id: string;
-  amount: number;
-  currency: string;
-  reason: string;
-  status: 'requested' | 'ready' | 'paid' | 'dismissed';
-  bank_name: string | null;
-  account_type: string | null;
-  account_last4: string | null;
-  transfer_reference: string | null;
-  receipt_url: string | null;
-  dismiss_reason: string | null;
-  created_at: string;
-  /** Cambia cada vez que el participante corrige su cuenta */
-  ready_at: string | null;
-  paid_at: string | null;
-  profiles: { full_name: string; id_number: string; email: string; phone_number: string | null };
-  raffles: { title: string } | null;
-};
-
-const TABS: Array<{ value: Refund['status']; label: string; empty: string }> = [
+const STATES: Array<{ value: RefundState; label: string; empty: string }> = [
   { value: 'ready', label: 'Por pagar', empty: 'No hay devoluciones por pagar' },
   { value: 'requested', label: 'Esperan la cuenta', empty: 'Nadie tiene pendiente indicar su cuenta' },
   { value: 'paid', label: 'Pagadas', empty: 'Todavía no hay devoluciones pagadas' },
   { value: 'dismissed', label: 'Descartadas', empty: 'No hay devoluciones descartadas' },
 ];
 
-export function RefundsManagement({ refunds, encryptionReady }: { refunds: Refund[]; encryptionReady: boolean }) {
-  const [tab, setTab] = useState<Refund['status']>('ready');
-  const visible = refunds.filter((refund) => refund.status === tab);
-  const current = TABS.find((item) => item.value === tab)!;
+type Props = { data: RefundsPage; state: RefundState; params: Record<string, string | undefined>; encryptionReady: boolean; single?: boolean };
 
+export function RefundsManagement({ data, state, params, encryptionReady, single = false }: Props) {
   return (
-    <div className="space-y-6">
-      <SectionHeader as="h1" title="Devoluciones" description="Haz la transferencia desde tu banco y registra aquí la referencia y el comprobante. El participante recibe un aviso." />
+    <div className="space-y-5">
       {!encryptionReady && (
         <Notice tone="danger" title="Falta la clave de cifrado en el servidor">
           Los participantes no pueden registrar su cuenta hasta que configures DATA_ENCRYPTION_KEY.
         </Notice>
       )}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Estado de la devolución">
-        {TABS.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            aria-pressed={tab === item.value}
-            onClick={() => setTab(item.value)}
-            className={cn(
-              'rounded-xl px-4 py-2 text-sm font-semibold',
-              tab === item.value ? 'bg-[color:var(--foreground)] text-[color:var(--background)]' : 'bg-[color:var(--muted)] text-[color:var(--muted-foreground)]',
-            )}
-          >
-            {item.label} ({refunds.filter((refund) => refund.status === item.value).length})
-          </button>
-        ))}
-      </div>
-      {visible.length === 0 ? <EmptyState icon={Undo2} title={current.empty} /> : visible.map((refund) => <RefundItem key={`${refund.id}:${refund.ready_at}`} refund={refund} />)}
+      {single ? (
+        <p className="text-sm"><Link href={`?${new URLSearchParams(params.ver ? { ver: params.ver } : {})}`} className="inline-flex min-h-11 items-center font-semibold underline">Ver todas las devoluciones</Link></p>
+      ) : (
+        <ListFilters label="Estado de la devolución" options={STATES.map(({ value, label }) => ({ value, label, count: data.counts[value] }))} value={state} params={params} />
+      )}
+      {data.rows.length === 0 ? (
+        <EmptyState icon={Undo2} title={single ? 'Esta devolución ya no está disponible' : STATES.find((item) => item.value === state)!.empty} />
+      ) : (
+        <div className="grid items-start gap-4 xl:grid-cols-2">{data.rows.map((refund) => <RefundItem key={`${refund.id}:${refund.ready_at}`} refund={refund} />)}</div>
+      )}
+      {!single && data.total > 0 && <Pager page={data.page} pages={data.pages} total={data.total} params={{ ...params, estado: state }} noun={['devolución', 'devoluciones']} />}
     </div>
   );
 }
 
-function RefundItem({ refund }: { refund: Refund }) {
+function RefundItem({ refund }: { refund: RefundRow }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [mode, setMode] = useState<'pay' | 'dismiss' | null>(null);

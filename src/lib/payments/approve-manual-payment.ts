@@ -32,9 +32,21 @@ export type RejectPaymentParams = {
 };
 
 // Forma plana (sin unión discriminada) porque el proyecto compila con `strict: false`
-type ReviewResult = { success: boolean; message?: string; error?: string };
+type ReviewResult = {
+  success: boolean;
+  message?: string;
+  error?: string;
+  /** Otra persona lo resolvió antes: quien revisa puede seguir con el siguiente */
+  resolvedBy?: { name: string; status: string };
+};
 
-class ReviewError extends Error {}
+class ReviewError extends Error {
+  constructor(message: string, readonly resolvedBy?: ReviewResult['resolvedBy']) {
+    super(message);
+  }
+}
+
+const RESOLVED_AS: Record<string, string> = { approved: 'aprobó', completed: 'aprobó', rejected: 'rechazó' };
 
 type Tx = Prisma.TransactionClient;
 
@@ -63,14 +75,15 @@ async function lockPendingTransaction(tx: Tx, transactionId: string, reviewer: U
 
   const transaction = await tx.payment_transactions.findUniqueOrThrow({
     where: { id: locked.id },
-    include: { payment_methods: { select: { type: true } } },
+    include: { payment_methods: { select: { type: true } }, reviewer: { select: { full_name: true } } },
   });
 
   if (!MANUAL_PAYMENT_TYPES.includes(transaction.payment_methods?.type ?? '')) {
     throw new ReviewError('Esta transacción no es una transferencia manual o pago QR');
   }
   if (transaction.status !== 'pending') {
-    throw new ReviewError(`La transacción ya fue procesada (estado: ${transaction.status})`);
+    const name = transaction.reviewer?.full_name ?? 'Otra persona';
+    throw new ReviewError(`${name} ya ${RESOLVED_AS[transaction.status] ?? 'resolvió'} este pago.`, { name, status: transaction.status });
   }
   // Separación de funciones: nadie aprueba ni rechaza sus propios pagos
   if (transaction.user_id === reviewer.id) {
@@ -93,9 +106,8 @@ async function toReviewResult(fn: (reviewer: User) => Promise<{ message: string 
     const { message } = await fn(reviewer);
     return { success: true, message };
   } catch (error) {
-    if (error instanceof ReviewError || error instanceof AuthorizationError) {
-      return { success: false, error: error.message };
-    }
+    if (error instanceof ReviewError) return { success: false, error: error.message, ...(error.resolvedBy ? { resolvedBy: error.resolvedBy } : {}) };
+    if (error instanceof AuthorizationError) return { success: false, error: error.message };
     console.error('[payments] review error:', error);
     return { success: false, error: 'No se pudo procesar la revisión. Intenta nuevamente.' };
   }
