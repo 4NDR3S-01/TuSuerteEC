@@ -4,12 +4,12 @@ import { cn } from '../../lib/utils';
 import { Notice } from '../ui/kit';
 
 /** Recorrido del sorteo de principio a fin: el mismo en la ficha, la bandeja y el panel del participante */
-export function StageLine({ info, compact = false, className }: { info: StageInfo; compact?: boolean; className?: string }) {
+export function StageLine({ info, compact = false, participant = false, className }: { info: StageInfo; compact?: boolean; /** El borrador es interno: a quien participa no le dice nada */ participant?: boolean; className?: string }) {
   return (
     <div className={cn('space-y-4', className)}>
       {info.notice && !compact && <Notice tone={info.notice.tone}>{info.notice.text}</Notice>}
       <ol className="flex gap-1.5" aria-label="Etapas del sorteo">
-        {STAGES.map((stage) => {
+        {STAGES.filter((stage) => !participant || stage.key !== 'draft').map((stage) => {
           const isCurrent = info.current === stage.key && !info.done.includes(stage.key);
           const isDone = info.done.includes(stage.key);
           return (

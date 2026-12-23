@@ -93,7 +93,7 @@ async function main() {
   await staff.getByRole('heading', { name: 'Hoy' }).waitFor();
   assert((await staff.getByRole('link', { name: new RegExp(`Revisar: .*${TITLE}`) }).count()) === 0, 'El pago resuelto sale de la bandeja');
   await beto.reload();
-  await beto.getByText('Tus boletos (1)').waitFor();
+  await beto.locator('main').getByText('Tus boletos (1)').first().waitFor();
   console.log('✔ comprar y resolver el pago desde Hoy');
 
   // 3. Lo que el staff no debe recibir, ni siquiera dentro del HTML
@@ -128,6 +128,8 @@ async function main() {
   await more.click();
   await admin.getByRole('button', { name: 'Reanudar' }).click();
   await dialog.getByRole('button', { name: /Reanudar/ }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await admin.getByText(/^En pausa/).first().waitFor({ state: 'hidden' });
   await admin.getByText('Se venden boletos.').waitFor();
   await admin.getByRole('link', { name: 'Historial' }).focus();
   await admin.keyboard.press('Enter');

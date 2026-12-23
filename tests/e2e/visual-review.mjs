@@ -54,8 +54,9 @@ async function main() {
 
   for (const [role, routes] of Object.entries(ROUTES)) {
     if (process.env.ROLE && process.env.ROLE !== role) continue;
-    for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
-      for (const theme of THEMES) {
+    // Cada combinación de pantalla y tema usa su propia sesión: se revisan a la vez
+    await Promise.all(Object.entries(VIEWPORTS).flatMap(([viewportName, viewport]) =>
+      THEMES.map(async (theme) => {
         const context = await browser.newContext({ viewport, colorScheme: theme, locale: 'es-EC' });
         await context.addInitScript((value) => window.localStorage.setItem('theme-preference', value), theme);
         const page = await context.newPage();
@@ -96,8 +97,8 @@ async function main() {
           if (OUT) await page.screenshot({ path: `${OUT}/${role}-${viewportName}-${theme}-${slug(path)}.png`, fullPage: true });
         }
         await context.close();
-      }
-    }
+      }),
+    ));
     console.log(`✔ ${role}`);
   }
 
