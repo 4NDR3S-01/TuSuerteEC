@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser } from '../../../../lib/auth/get-user';
 import { can } from '../../../../lib/auth/roles';
 import { prisma } from '../../../../lib/db';
-import { ALLOWED_MIME_TYPES, PRIVATE_UPLOAD_FOLDERS, UPLOADS_DIR, isStoredFileName, isUploadFolder } from '../../../../lib/uploads';
+import { ALLOWED_MIME_TYPES, PRIVATE_UPLOAD_FOLDERS, UPLOADS_DIR, isStoredFileName, isUploadFolder, type UploadFolder } from '../../../../lib/uploads';
 
 export const runtime = 'nodejs';
 
@@ -14,6 +14,17 @@ const MIME_BY_EXTENSION = Object.fromEntries(
 
 function notFound() {
   return NextResponse.json({ error: 'Archivo no encontrado' }, { status: 404 });
+}
+
+/** ¿Puede esta persona ver un archivo privado? */
+async function canOpenPrivateFile(user: { id: string; role: string }, folder: UploadFolder, fileName: string) {
+  if (folder === 'refund-receipts') {
+    if (can(user.role, 'refunds.manage')) return true;
+    return (await prisma.refunds.count({ where: { user_id: user.id, receipt_url: `/api/files/${folder}/${fileName}` } })) > 0;
+  }
+  if (can(user.role, 'payments.review')) return true;
+  const upload = await prisma.uploads.findUnique({ where: { file_name: fileName }, select: { owner_id: true } });
+  return upload?.owner_id === user.id;
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
@@ -32,13 +43,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
   const isPrivate = PRIVATE_UPLOAD_FOLDERS.includes(folder);
 
   if (isPrivate) {
-    // Comprobantes: solo el dueño del archivo o quien revisa pagos (responde 404 para no revelar si existe)
+    // Responde 404 para no revelar si existe
     const user = await getCurrentUser();
-    if (!user) return notFound();
-    if (!can(user.role, 'payments.review')) {
-      const upload = await prisma.uploads.findUnique({ where: { file_name: fileName }, select: { owner_id: true } });
-      if (upload?.owner_id !== user.id) return notFound();
-    }
+    if (!user || !(await canOpenPrivateFile(user, folder, fileName))) return notFound();
   }
 
   try {

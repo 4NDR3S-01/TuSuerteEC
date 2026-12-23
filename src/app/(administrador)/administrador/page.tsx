@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, CalendarClock, CreditCard, Gift, Plus, Receipt, Trophy, Users, Wallet } from 'lucide-react';
 import { prisma } from '../../../lib/db';
 import { requirePagePermission } from '../../../lib/auth/get-user';
+import { loadNetIncome } from '../../../lib/queries/reports';
 import { getOpsAlerts } from '../../../lib/actions/ops';
 import { PAYMENT_STATUS, RAFFLE_STATUS, formatDateTime, formatPrice } from '../../../lib/raffle/labels';
 import { Badge, ButtonLink, Card, SectionHeader } from '../../../components/ui/kit';
@@ -12,11 +13,10 @@ export default async function AdminHomePage() {
   await requirePagePermission('admin_panel.access', '/administrador');
   const now = new Date();
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 86_400_000);
-  const approved = { status: { in: ['approved', 'completed'] } };
 
   const [revenueTotal, revenue30, totalUsers, newUsers, activeSubscriptions, activeRaffles, pendingPayments, recentPayments, nextDraws, alerts] = await Promise.all([
-    prisma.payment_transactions.aggregate({ where: approved, _sum: { amount: true } }),
-    prisma.payment_transactions.aggregate({ where: { ...approved, reviewed_at: { gte: thirtyDaysAgo } }, _sum: { amount: true } }),
+    loadNetIncome(),
+    loadNetIncome(thirtyDaysAgo),
     prisma.profiles.count({ where: { role: 'participant' } }),
     prisma.profiles.count({ where: { role: 'participant', created_at: { gte: thirtyDaysAgo } } }),
     prisma.subscriptions.count({ where: { status: 'active', current_period_end: { gt: now } } }),
@@ -37,7 +37,7 @@ export default async function AdminHomePage() {
   ]);
 
   const metrics = [
-    { label: 'Ingresos verificados (30 días)', value: formatPrice(revenue30._sum.amount ?? 0), hint: `Total histórico ${formatPrice(revenueTotal._sum.amount ?? 0)}`, icon: Wallet },
+    { label: 'Ingresos netos (30 días)', value: formatPrice(revenue30), hint: `Total histórico ${formatPrice(revenueTotal)}`, icon: Wallet },
     { label: 'Pagos por revisar', value: String(pendingPayments), hint: 'Comprobantes en espera', icon: Receipt, href: '/administrador/pagos/transacciones' },
     { label: 'Participantes', value: String(totalUsers), hint: `${newUsers} nuevos en 30 días`, icon: Users, href: '/administrador/usuarios' },
     { label: 'Planes activos', value: String(activeSubscriptions), hint: `${activeRaffles} sorteo(s) abiertos`, icon: CreditCard },

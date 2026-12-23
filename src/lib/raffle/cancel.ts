@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { recordAudit, type Actor } from '../audit';
 import { notifyMany } from '../notify';
+import { createRefund } from '../refunds/service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -41,6 +42,11 @@ export async function cancelRaffle(tx: Tx, { raffleId, reason, actor, now }: { r
     where: { status: 'confirmed', payment_transactions: { raffle_id: raffleId } },
     data: { status: 'released' },
   });
+
+  const paid = await tx.payment_transactions.findMany({ where: { raffle_id: raffleId, status: { in: ['approved', 'completed'] } }, select: { id: true } });
+  for (const { id } of paid) {
+    await createRefund(tx, { transactionId: id, reason: `Se canceló el sorteo "${raffle.title}".`, actor });
+  }
 
   await notifyMany(tx, await raffleAudience(tx, raffleId), {
     title: 'Sorteo cancelado',

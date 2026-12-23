@@ -147,8 +147,8 @@ describe('revisión de pagos', () => {
     expect(request).toMatchObject({ success: true, amount: 9 });
 
     actAs(admin);
-    expect((await rejectManualPayment({ transactionId: request.transactionId as string, rejectionReason: '' })).success).toBe(false);
-    expect((await rejectManualPayment({ transactionId: request.transactionId as string, rejectionReason: 'Comprobante ilegible' })).success).toBe(true);
+    expect((await rejectManualPayment({ transactionId: request.transactionId as string, rejectionReason: '', moneyReceived: false })).success).toBe(false);
+    expect((await rejectManualPayment({ transactionId: request.transactionId as string, rejectionReason: 'Comprobante ilegible', moneyReceived: false })).success).toBe(true);
     expect(await prisma.discount_redemptions.findFirst()).toMatchObject({ status: 'released' });
 
     actAs(buyer);

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, Clock, FileText, Receipt, Sparkles, Ticket, Trophy } from 'lucide-react';
 import { prisma } from '../../../../lib/db';
 import { requirePageUser } from '../../../../lib/auth/get-user';
-import { PAYMENT_STATUS, RAFFLE_STATUS, formatDate, formatDateTime, formatPrice } from '../../../../lib/raffle/labels';
+import { PAYMENT_STATUS, RAFFLE_STATUS, REFUND_STATUS, formatDate, formatDateTime, formatPrice } from '../../../../lib/raffle/labels';
 import { Badge, ButtonLink, Card, EmptyState, SectionHeader } from '../../../../components/ui/kit';
 import { cn } from '../../../../lib/utils';
 
@@ -42,6 +42,7 @@ export default async function MyTicketsPage({ searchParams }: PageProps) {
         created_at: true,
         reviewed_at: true,
         metadata: true,
+        refund: { select: { status: true } },
         raffles: { select: { id: true, title: true } },
       },
     }),
@@ -147,8 +148,9 @@ export default async function MyTicketsPage({ searchParams }: PageProps) {
                   </p>
                   {payment.rejection_reason && <p className="mt-1 text-sm text-[color:var(--danger)]">Motivo del rechazo: {payment.rejection_reason}</p>}
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-3">
                   <Badge tone={status.tone}>{payment.status === 'pending' && <Clock aria-hidden />}{status.label}</Badge>
+                  {payment.refund && <Badge tone={REFUND_STATUS[payment.refund.status].tone}>Devolución · {REFUND_STATUS[payment.refund.status].label}</Badge>}
                   <Link href={`/app/pagos/${payment.id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-[color:var(--accent)] hover:underline">
                     <FileText className="size-4" aria-hidden /> Detalle
                   </Link>

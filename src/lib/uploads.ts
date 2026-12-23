@@ -11,15 +11,16 @@ export const UPLOAD_FOLDERS = {
   'raffle-prizes': ['admin'],
   'winners-photos': ['staff', 'admin'],
   'payment-qr-codes': ['admin'],
+  'refund-receipts': ['admin'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type UploadFolder = keyof typeof UPLOAD_FOLDERS;
 
 /**
- * Carpetas privadas: solo las ve quien subió el archivo y el personal que revisa pagos.
- * Los comprobantes contienen datos bancarios y personales.
+ * Carpetas privadas, con datos bancarios y personales. Los comprobantes de pago los ve quien los subió
+ * y quien revisa pagos; los de devolución, quien gestiona devoluciones y la persona que la recibe.
  */
-export const PRIVATE_UPLOAD_FOLDERS: readonly UploadFolder[] = ['payment-receipts'];
+export const PRIVATE_UPLOAD_FOLDERS: readonly UploadFolder[] = ['payment-receipts', 'refund-receipts'];
 
 export const ALLOWED_MIME_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',

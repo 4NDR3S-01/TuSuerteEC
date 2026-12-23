@@ -63,6 +63,8 @@ export default function PaymentTransactionsManagement({ initialTransactions, cur
   const [action, setAction] = useState<'approve' | 'reject' | null>(null);
   const [reason, setReason] = useState('');
   const [comment, setComment] = useState('');
+  // Sin opción marcada: quien revisa debe responder
+  const [moneyReceived, setMoneyReceived] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Referencias repetidas en el mismo método (posible reutilización de un comprobante)
@@ -107,6 +109,7 @@ export default function PaymentTransactionsManagement({ initialTransactions, cur
     setAction(null);
     setReason('');
     setComment('');
+    setMoneyReceived(null);
   };
 
   const submitReview = async () => {
@@ -115,11 +118,15 @@ export default function PaymentTransactionsManagement({ initialTransactions, cur
       showToast({ type: 'error', description: 'Indica el motivo del rechazo.' });
       return;
     }
+    if (action === 'reject' && moneyReceived === null) {
+      showToast({ type: 'error', description: 'Indica si el dinero llegó a la cuenta.' });
+      return;
+    }
     setBusy(true);
     const result =
       action === 'approve'
         ? await approveManualPayment({ transactionId: selected.id, adminComment: comment || undefined })
-        : await rejectManualPayment({ transactionId: selected.id, rejectionReason: reason.trim(), adminComment: comment || undefined });
+        : await rejectManualPayment({ transactionId: selected.id, rejectionReason: reason.trim(), moneyReceived: moneyReceived!, adminComment: comment || undefined });
     setBusy(false);
 
     if (!result.success) {
@@ -182,7 +189,10 @@ export default function PaymentTransactionsManagement({ initialTransactions, cur
               <button
                 key={transaction.id}
                 type="button"
-                onClick={() => setSelected(transaction)}
+                onClick={() => {
+                  closeReview();
+                  setSelected(transaction);
+                }}
                 className="flex w-full flex-col gap-2 p-4 text-left hover:bg-[color:var(--muted)]/50 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
@@ -290,6 +300,7 @@ export default function PaymentTransactionsManagement({ initialTransactions, cur
                     {action === 'approve' ? (
                       <p className="text-sm">
                         Confirmo que recibí <strong>{formatPrice(selected.amount, selected.currency)}</strong> con la referencia <strong>{selected.receipt_reference}</strong>.
+                        {selected.raffles?.status === 'canceled' && ' El sorteo se canceló: no se emitirán boletos y se creará la devolución.'}
                       </p>
                     ) : (
                       <>
@@ -303,6 +314,18 @@ export default function PaymentTransactionsManagement({ initialTransactions, cur
                         <Field label="Motivo (lo verá el participante)" htmlFor="reject-reason" required>
                           <textarea id="reject-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} rows={2} className={inputStyles} />
                         </Field>
+                        <fieldset className="space-y-2">
+                          <legend className="text-sm font-semibold">¿El dinero llegó a la cuenta? <span className="text-[color:var(--danger)]" aria-hidden>*</span></legend>
+                          {[
+                            { value: true, label: 'Sí llegó: crear la devolución' },
+                            { value: false, label: 'No llegó' },
+                          ].map((option) => (
+                            <label key={option.label} className="flex items-center gap-2 text-sm">
+                              <input type="radio" name="money-received" checked={moneyReceived === option.value} onChange={() => setMoneyReceived(option.value)} className="size-4 accent-[color:var(--accent)]" />
+                              {option.label}
+                            </label>
+                          ))}
+                        </fieldset>
                       </>
                     )}
                     <Field label="Comentario interno (opcional)" htmlFor="review-comment">

@@ -295,7 +295,7 @@ describe('publicación y cambios', () => {
     const request = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     await advanceAllRaffles(closing);
     actAs(await createUser('staff'));
-    await rejectManualPayment({ transactionId: request.transactionId as string, rejectionReason: 'No llegó' });
+    await rejectManualPayment({ transactionId: request.transactionId as string, rejectionReason: 'No llegó', moneyReceived: false });
     await advanceAllRaffles(closing);
     expect((await load(raffle.id)).status).toBe('closed');
   });

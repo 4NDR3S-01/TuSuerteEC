@@ -1,11 +1,15 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/db';
 import { advanceAllRaffles } from '../lib/raffle/lifecycle';
+import { remindMissingAccounts } from '../lib/refunds/service';
 
 export type WorkerTask = { name: string; run: (now: Date) => Promise<void> };
 
 /** Tareas de cada ciclo, en orden. Cada una decide qué hacer según los datos guardados. */
-export const lifecycleTasks: WorkerTask[] = [{ name: 'sorteos', run: advanceAllRaffles }];
+export const lifecycleTasks: WorkerTask[] = [
+  { name: 'sorteos', run: advanceAllRaffles },
+  { name: 'devoluciones', run: remindMissingAccounts },
+];
 
 const TICK_MS = 60_000;
 const LOCK_KEY = 'tusuerte:worker';

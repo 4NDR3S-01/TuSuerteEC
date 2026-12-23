@@ -12,6 +12,7 @@ import { prisma } from '../db';
 import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
 import { recordAudit } from '../audit';
 import { createRaffleEntries, enrollSubscriptionInActiveRaffles } from '../raffle/entries';
+import { createRefund } from '../refunds/service';
 import { grantReferralRewardIfEligible } from '../marketing/referrals';
 import { MANUAL_PAYMENT_TYPES } from './types';
 
@@ -23,6 +24,8 @@ export type ApprovePaymentParams = {
 export type RejectPaymentParams = {
   transactionId: string;
   rejectionReason: string;
+  /** El dinero sí llegó a la cuenta: hay que devolverlo */
+  moneyReceived: boolean;
   adminComment?: string;
 };
 
@@ -131,11 +134,22 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         // Bloqueado: el proceso automático no puede cambiar el estado mientras se decide
         await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${transaction.raffle_id}::uuid FOR UPDATE`;
         const raffle = await tx.raffles.findUnique({ where: { id: transaction.raffle_id }, select: { status: true, entry_mode: true, title: true } });
+        if (raffle?.status === 'canceled') {
+          // Confirma que el dinero llegó: no hay boletos, se devuelve
+          await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });
+          await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'released' } });
+          await createRefund(tx, { transactionId: transaction.id, reason: `Se canceló el sorteo "${raffle.title}".`, actor: reviewer });
+          await recordAudit(
+            { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: [], amount: transaction.amount, raffle_canceled: true } },
+            tx,
+          );
+          return { kind: 'refund' as const, transaction, message: 'Pago confirmado. Como el sorteo se canceló, creamos la devolución.' };
+        }
         if (!raffle || !['active', 'verifying'].includes(raffle.status)) {
-          throw new ReviewError('El sorteo ya no está activo, así que no se pueden emitir boletos. Rechaza el pago indicando que se hará la devolución.');
+          throw new ReviewError('El sorteo ya no está activo, así que no se pueden emitir boletos. Rechaza el pago e indica si el dinero llegó para crear la devolución.');
         }
         if (raffle.entry_mode === 'subscribers_only') {
-          throw new ReviewError('Este sorteo es solo para suscriptores y no admite boletos comprados. Rechaza el pago para gestionar la devolución.');
+          throw new ReviewError('Este sorteo es solo para suscriptores y no admite boletos comprados. Rechaza el pago e indica si el dinero llegó para crear la devolución.');
         }
 
         await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });
@@ -246,7 +260,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
     revalidatePath('/app/planes');
   }
 
-  await grantReferralRewardIfEligible(outcome.transaction.user_id, outcome.transaction.id);
+  if (outcome.kind !== 'refund') await grantReferralRewardIfEligible(outcome.transaction.user_id, outcome.transaction.id);
   revalidatePayments(outcome.transaction.raffle_id);
 
   return { message: outcome.message };
@@ -256,6 +270,9 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
   const reason = String(params.rejectionReason ?? '').trim();
   if (reason.length < 3 || reason.length > 300) {
     throw new ReviewError('Indica el motivo del rechazo (entre 3 y 300 caracteres).');
+  }
+  if (typeof params.moneyReceived !== 'boolean') {
+    throw new ReviewError('Indica si el dinero llegó a la cuenta.');
   }
   const adminComment = cleanComment(params.adminComment);
 
@@ -270,6 +287,7 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
         reviewed_at: new Date(),
         rejection_reason: reason,
         admin_comment: adminComment,
+        money_received: params.moneyReceived,
       },
     });
 
@@ -287,13 +305,16 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
     });
 
     await recordAudit(
-      { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.reject', entityType: 'payment', entityId: transaction.id, data: { reason } },
+      { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.reject', entityType: 'payment', entityId: transaction.id, data: { reason, money_received: params.moneyReceived } },
       tx,
     );
+    if (params.moneyReceived) {
+      await createRefund(tx, { transactionId: transaction.id, reason: `No aceptamos el pago: ${reason}`.replace(/\.?$/, '.'), actor: reviewer });
+    }
 
     return transaction;
   });
 
   revalidatePayments(transaction.raffle_id);
-  return { message: 'Pago rechazado' };
+  return { message: params.moneyReceived ? 'Pago rechazado. Creamos la devolución.' : 'Pago rechazado.' };
 }

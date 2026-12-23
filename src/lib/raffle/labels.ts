@@ -60,6 +60,15 @@ export const PAYMENT_STATUS: Record<string, { label: string; tone: 'neutral' | '
   canceled: { label: 'Cancelado', tone: 'neutral' },
 };
 
+export const REFUND_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'info' }> = {
+  requested: { label: 'Falta la cuenta bancaria', tone: 'warning' },
+  ready: { label: 'Por transferir', tone: 'info' },
+  paid: { label: 'Devuelto', tone: 'success' },
+  dismissed: { label: 'Cerrada', tone: 'neutral' },
+};
+
+export const ACCOUNT_TYPES: Record<string, string> = { savings: 'Ahorros', checking: 'Corriente' };
+
 export const WINNER_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'info' }> = {
   pending_contact: { label: 'Por contactar', tone: 'warning' },
   contacted: { label: 'Contactado', tone: 'info' },

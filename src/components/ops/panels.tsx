@@ -14,6 +14,7 @@ import {
   Receipt,
   ScrollText,
   Trophy,
+  Undo2,
   Users,
 } from 'lucide-react';
 import { CreditCard as PlanIcon, Home, Settings, Ticket, UserPlus } from 'lucide-react';
@@ -36,6 +37,7 @@ const ADMIN_NAV: OpsNavGroup[] = [
     title: 'Pagos',
     items: [
       { href: '/administrador/pagos/transacciones', label: 'Transacciones', icon: Receipt },
+      { href: '/administrador/devoluciones', label: 'Devoluciones', icon: Undo2 },
       { href: '/administrador/pagos/metodos', label: 'Métodos de pago', icon: CreditCard },
       { href: '/administrador/planes', label: 'Planes', icon: Gem },
     ],

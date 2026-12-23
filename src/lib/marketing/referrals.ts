@@ -22,7 +22,8 @@ export async function grantReferralRewardIfEligible(referredUserId: string, tran
   if (!referred?.referred_by || referred.referred_by === referredUserId) return null;
 
   const approvedPayments = await prisma.payment_transactions.count({
-    where: { user_id: referredUserId, status: { in: ['approved', 'completed'] } },
+    // Un pago devuelto no cuenta como compra
+    where: { user_id: referredUserId, status: { in: ['approved', 'completed'] }, refund: null },
   });
   if (approvedPayments !== 1) return null;
 
