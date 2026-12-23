@@ -3,6 +3,19 @@ import { prisma } from '../db';
 
 type Tx = Prisma.TransactionClient;
 
+/** Boletos que la persona ya tiene más los que esperan aprobación: juntos ocupan su máximo */
+export async function ticketsHeldOrPending(tx: Tx | typeof prisma, raffleId: string, userId: string) {
+  const [entries, pending] = await Promise.all([
+    tx.raffle_entries.count({ where: { raffle_id: raffleId, user_id: userId } }),
+    tx.payment_transactions.findMany({
+      where: { raffle_id: raffleId, user_id: userId, status: 'pending', transaction_type: 'raffle_ticket' },
+      select: { metadata: true },
+    }),
+  ]);
+  const pendingTickets = pending.reduce((sum, row) => sum + (Number((row.metadata as { tickets_requested?: number } | null)?.tickets_requested) || 1), 0);
+  return { entries, pendingTickets, pendingRequests: pending.length };
+}
+
 export type EntrySource = 'manual_purchase' | 'subscription';
 
 type CreateEntryParams = {
@@ -180,6 +193,13 @@ async function enrollUserInRaffle(raffleId: string, userId: string, subscription
           where: { user_id: userId, entry_source: 'subscription', raffles: { status: { in: ['active', 'verifying'] } } },
         });
         if (concurrent >= maxConcurrent) return false;
+      }
+
+      // Con el sorteo bloqueado no puede entrar una compra entre la cuenta y la inscripción
+      const [raffle] = await tx.$queryRaw<Array<{ max: number | null }>>`SELECT max_entries_per_user AS max FROM raffles WHERE id = ${raffleId}::uuid FOR UPDATE`;
+      if (raffle?.max) {
+        const held = await ticketsHeldOrPending(tx, raffleId, userId);
+        if (held.entries + held.pendingTickets >= raffle.max) return false;
       }
 
       await createRaffleEntrySafe(tx, { raffleId, userId, entrySource: 'subscription', subscriptionId });

@@ -6,6 +6,7 @@ import { recordAudit } from '../audit';
 import type { User } from '../auth/get-user';
 import { formatPrice } from '../format';
 import { notify } from '../notify';
+import { ticketsHeldOrPending } from '../raffle/entries';
 import { daysLostOnPlanChange } from '../subscriptions/lifecycle';
 import { DiscountError, resolveDiscount, type DiscountScope } from '../marketing/discounts';
 import { fileNameFromUrl, safeStoredFileUrl } from '../uploads';
@@ -143,19 +144,6 @@ export async function loadPurchasableRaffle(raffleId: string, db: Tx | typeof pr
   if (!raffle.ticket_price || raffle.ticket_price <= 0) throw new PaymentRequestError('Este sorteo no tiene un precio configurado.');
 
   return raffle as typeof raffle & { ticket_price: number };
-}
-
-/** Boletos que el usuario ya tiene más los que esperan aprobación */
-async function ticketsHeldOrPending(tx: Tx | typeof prisma, raffleId: string, userId: string) {
-  const [entries, pending] = await Promise.all([
-    tx.raffle_entries.count({ where: { raffle_id: raffleId, user_id: userId } }),
-    tx.payment_transactions.findMany({
-      where: { raffle_id: raffleId, user_id: userId, status: 'pending', transaction_type: 'raffle_ticket' },
-      select: { metadata: true },
-    }),
-  ]);
-  const pendingTickets = pending.reduce((sum, row) => sum + (Number((row.metadata as { tickets_requested?: number } | null)?.tickets_requested) || 1), 0);
-  return { entries, pendingTickets, pendingRequests: pending.length };
 }
 
 export async function createRafflePaymentRequest(user: User, raffleId: string, input: RafflePurchaseInput) {

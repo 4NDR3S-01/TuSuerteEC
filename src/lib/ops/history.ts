@@ -74,6 +74,8 @@ export const AUDIT_ACTIONS: Record<string, Phrase> = {
   'live_event.visibility': 'cambió la visibilidad de una transmisión',
   'settings.update': 'cambió los ajustes',
   'settings.referral_update': 'cambió el programa de referidos',
+  'mail.retry': 'reintentó correos fallidos',
+  'mail.dismiss': 'descartó un correo fallido',
   'referral.reward': 'entregó una recompensa por referido',
 };
 

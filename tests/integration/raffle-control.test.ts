@@ -3,6 +3,7 @@ import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetData
 import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
 import { cancelRaffleAction, pauseRaffle, resumeRaffle } from '../../src/lib/actions/raffle-control';
 import { getPublicRaffle, listPublicRaffles } from '../../src/lib/queries/public';
+import { formatDateTime } from '../../src/lib/format';
 import { createRaffleEntries } from '../../src/lib/raffle/entries';
 import { advanceRaffle } from '../../src/lib/raffle/lifecycle';
 
@@ -68,6 +69,24 @@ describe('pausar', () => {
     expect((await buy()).success).toBe(true);
     expect(await advanceRaffle(raffle.id, later)).toBe('verifying');
     expect(await prisma.audit_logs.count({ where: { action: { in: ['raffle.pause', 'raffle.resume'] }, actor_id: admin.id } })).toBe(2);
+  });
+
+  it('al reanudar, cada ganador que espera recibe una vez su nueva fecha', async () => {
+    actAs(await createUser('admin'));
+    const pausedAt = new Date(Date.now() - 2 * 86_400_000);
+    const deadline = new Date(Date.now() + 86_400_000);
+    const raffle = await createRaffle({ status: 'drawn', automation_paused_at: pausedAt });
+    const [waiting, accepted] = [await createUser(), await createUser()];
+    await prisma.winners.create({ data: { raffle_id: raffle.id, user_id: waiting.id, prize_position: 1, claim_deadline: deadline } });
+    await prisma.winners.create({ data: { raffle_id: raffle.id, user_id: accepted.id, prize_position: 2, status: 'accepted', claim_deadline: deadline } });
+    expect((await resumeRaffle(raffle.id)).success).toBe(true);
+    expect((await resumeRaffle(raffle.id)).success).toBe(false);
+    const notices = await prisma.notifications.findMany();
+    expect(notices.map((row) => row.user_id)).toEqual([waiting.id]);
+    const winner = await prisma.winners.findFirstOrThrow({ where: { user_id: waiting.id } });
+    expect(winner.claim_deadline!.getTime()).toBeGreaterThan(deadline.getTime() + 86_400_000);
+    expect(notices[0].message).toContain(formatDateTime(winner.claim_deadline));
+    expect(await prisma.email_outbox.count({ where: { user_id: waiting.id } })).toBe(1);
   });
 
   it('staff no cancela ni pausa', async () => {

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { recordAudit, type Actor } from '../audit';
 import { prisma } from '../db';
 import { formatPrice } from '../format';
+import { forEachIsolated } from '../isolate';
 import { notify, notifyTeam } from '../notify';
 
 type Tx = Prisma.TransactionClient;
@@ -58,7 +59,7 @@ export async function remindMissingAccounts(now: Date): Promise<void> {
     select: { id: true, user_id: true, transaction_id: true, amount: true, currency: true, created_at: true, reminders_sent: true },
   });
 
-  for (const refund of due) {
+  await forEachIsolated(due, async (refund) => {
     // Si el sistema estuvo detenido, solo cuenta la etapa más reciente
     const age = now.getTime() - refund.created_at.getTime();
     const stage = REMINDER_DAYS.filter((days) => age >= days * DAY_MS).length;
@@ -90,5 +91,5 @@ export async function remindMissingAccounts(now: Date): Promise<void> {
         });
       }
     });
-  }
+  });
 }

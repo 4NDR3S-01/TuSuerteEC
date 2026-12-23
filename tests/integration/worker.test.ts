@@ -32,6 +32,16 @@ describe('proceso automático', () => {
     expect((await prisma.worker_status.findUniqueOrThrow({ where: { id: 'main' } })).heartbeat_at).toEqual(now);
   });
 
+  it('renueva el latido entre tareas: un ciclo largo no parece detenido', async () => {
+    const now = new Date('2027-01-01T12:00:00Z');
+    let during: Date | undefined;
+    await runTick(now, [
+      { name: 'larga', run: async () => { await wait(60); } },
+      { name: 'siguiente', run: async () => { during = (await prisma.worker_status.findUniqueOrThrow({ where: { id: 'main' } })).heartbeat_at; } },
+    ]);
+    expect(during!.getTime()).toBeGreaterThanOrEqual(now.getTime() + 50);
+  });
+
   it('un correo colgado no retrasa el ciclo de sorteos', async () => {
     vi.stubEnv('SMTP_HOST', 'smtp.test.local');
     const { id: userId } = await createUser();

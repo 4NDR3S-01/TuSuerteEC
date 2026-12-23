@@ -3,6 +3,7 @@ import 'server-only';
 import { prisma } from './db';
 import { mailConfigured, sendMail } from './mail';
 import { notifyTeam } from './notify';
+import { pageRange, type Page } from './queries/page';
 
 const MINUTE = 60_000;
 /** Espera antes de cada reintento; tras el último, el correo queda como fallido */
@@ -79,4 +80,15 @@ export async function getOutboxStatus() {
     prisma.email_outbox.count({ where: { status: 'failed' } }),
   ]);
   return { configured: mailConfigured(), pending, failed };
+}
+
+export type FailedMail = { id: string; to: string; subject: string; error: string | null; at: string };
+
+/** Correos que agotaron sus intentos, sin su contenido */
+export async function listFailedMails(requested: number): Promise<Page<FailedMail>> {
+  const where = { status: 'failed' };
+  const total = await prisma.email_outbox.count({ where });
+  const { page, pages, skip, take } = pageRange(total, requested);
+  const rows = await prisma.email_outbox.findMany({ where, skip, take, orderBy: [{ created_at: 'desc' }, { id: 'asc' }], select: { id: true, to_email: true, subject: true, last_error: true, created_at: true } });
+  return { rows: rows.map((row) => ({ id: row.id, to: row.to_email, subject: row.subject, error: row.last_error, at: row.created_at.toISOString() })), total, page, pages };
 }
