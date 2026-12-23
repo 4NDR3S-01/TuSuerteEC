@@ -88,6 +88,7 @@ model profiles {
   notifications         notifications[]
   payment_transactions  payment_transactions[] @relation("transaction_user")
   reviewed_transactions payment_transactions[] @relation("transaction_reviewer")
+  refunds               refunds[]
 
   @@index([role])
 }
@@ -185,6 +186,21 @@ model raffles {
   max_entries_per_user Int?
   is_trending          Boolean   @default(false)
   ticket_price         Float?
+  /// Meta mínima de boletos pagados (interna: el público solo ve el porcentaje)
+  min_tickets          Int?
+  /// Costo del premio y otros gastos: solo para la calculadora del administrador
+  prize_cost           Float?
+  extra_costs          Float?
+  postponed_count      Int       @default(0)
+  /// Copia de los plazos vigentes al publicar: cambiar la configuración no altera sorteos publicados
+  review_hours         Int?
+  postpone_days        Int?
+  claim_days           Int?
+  /// Freno de emergencia: el proceso automático no toca el sorteo mientras tenga fecha
+  automation_paused_at DateTime? @db.Timestamptz(6)
+  pause_reason         String?
+  canceled_at          DateTime? @db.Timestamptz(6)
+  cancel_reason        String?
   /// Condiciones adicionales propias del sorteo (se muestran en sus bases)
   terms                String?
   /// Semilla revelada al ejecutar el sorteo (antes permanece en raffle_draw_secrets)
@@ -206,6 +222,7 @@ model raffles {
   draw_secret          raffle_draw_secrets?
   favorites            raffle_favorites[]
   discount_codes       discount_codes[]
+  refunds              refunds[]
 
   @@index([status, draw_date])
 }
@@ -220,6 +237,8 @@ model raffle_entries {
   ticket_number          String
   entry_source           String   @default("manual_purchase")
   is_winner              Boolean  @default(false)
+  /// Participa en el sorteo. Vacío hasta el cierre, cuando la lista queda fija
+  eligible               Boolean?
   created_at             DateTime @default(now()) @db.Timestamptz(6)
 
   raffles              raffles               @relation(fields: [raffle_id], references: [id], onDelete: Cascade)
@@ -246,6 +265,17 @@ model winners {
   delivery_photo_url String?
   notes              String?
   testimonial        String?
+  /// Fecha límite para aceptar el premio (vacía en ganadores anteriores: no pierden el puesto)
+  claim_deadline     DateTime? @db.Timestamptz(6)
+  accepted_at        DateTime? @db.Timestamptz(6)
+  forfeited_at       DateTime? @db.Timestamptz(6)
+  /// no_response | declined | disqualified
+  forfeit_reason     String?
+  forfeit_detail     String?
+  /// Orden en que el algoritmo eligió el boleto (los suplentes siguen al último puesto)
+  draw_order         Int?
+  /// Ganador al que sustituye este suplente
+  replaces_id        String?   @unique @db.Uuid
   created_at         DateTime  @default(now()) @db.Timestamptz(6)
   updated_at         DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
@@ -282,11 +312,14 @@ model notifications {
   type       String   @default("info")
   read       Boolean  @default(false)
   action_url String?
+  /// Identifica el evento que originó el aviso, para no repetirlo
+  dedupe_key String?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   profiles profiles @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
+  @@unique([user_id, dedupe_key])
   @@index([user_id, read])
 }
 
@@ -328,6 +361,8 @@ model payment_transactions {
   metadata          Json?
   admin_comment     String?
   rejection_reason  String?
+  /// Al rechazar: indica si el dinero llegó a la cuenta (y por tanto hay que devolverlo)
+  money_received    Boolean?
   reviewed_at       DateTime? @db.Timestamptz(6)
   reviewed_by       String?   @db.Uuid
   created_at        DateTime  @default(now()) @db.Timestamptz(6)
@@ -341,6 +376,7 @@ model payment_transactions {
   discount_codes      discount_codes?       @relation(fields: [discount_code_id], references: [id], onDelete: SetNull)
   raffle_entries      raffle_entries[]
   discount_redemption discount_redemptions?
+  refund              refunds?
 
   @@index([status])
   @@index([user_id])
@@ -491,4 +527,74 @@ model app_settings {
   value      Json
   updated_by String?  @db.Uuid
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+}
+
+// ---------------------------------------------------------------------------
+// Devoluciones
+// ---------------------------------------------------------------------------
+
+/// Dinero recibido que hay que devolver: una por pago como máximo
+model refunds {
+  id                 String    @id @default(uuid()) @db.Uuid
+  transaction_id     String    @unique @db.Uuid
+  user_id            String    @db.Uuid
+  raffle_id          String?   @db.Uuid
+  amount             Float
+  currency           String    @default("USD")
+  reason             String
+  /// requested (faltan datos bancarios) | ready | paid | dismissed
+  status             String    @default("requested")
+  bank_name          String?
+  /// savings | checking
+  account_type       String?
+  /// Número de cuenta cifrado (AES-256-GCM)
+  account_number_enc String?
+  account_last4      String?
+  transfer_reference String?
+  receipt_url        String?
+  dismiss_reason     String?
+  processed_by       String?   @db.Uuid
+  reminders_sent     Int       @default(0)
+  ready_at           DateTime? @db.Timestamptz(6)
+  paid_at            DateTime? @db.Timestamptz(6)
+  created_at         DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  payment_transactions payment_transactions @relation(fields: [transaction_id], references: [id], onDelete: Restrict)
+  profiles             profiles             @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  raffles              raffles?             @relation(fields: [raffle_id], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([user_id])
+}
+
+// ---------------------------------------------------------------------------
+// Proceso automático
+// ---------------------------------------------------------------------------
+
+/// Correos por enviar: se crean en la misma transacción que el cambio que los origina
+model email_outbox {
+  id              String    @id @default(uuid()) @db.Uuid
+  user_id         String?   @db.Uuid
+  to_email        String
+  subject         String
+  body_text       String
+  body_html       String
+  /// pending | sent | failed
+  status          String    @default("pending")
+  attempts        Int       @default(0)
+  next_attempt_at DateTime  @default(now()) @db.Timestamptz(6)
+  last_error      String?
+  sent_at         DateTime? @db.Timestamptz(6)
+  dedupe_key      String?   @unique
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([status, next_attempt_at])
+}
+
+/// Latido del proceso automático: si envejece, los paneles muestran una alerta
+model worker_status {
+  id           String   @id @default("main")
+  heartbeat_at DateTime @db.Timestamptz(6)
+  last_errors  Json?
 }

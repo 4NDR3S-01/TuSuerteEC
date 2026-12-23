@@ -23,7 +23,7 @@ function makeCedula() {
 
 export async function resetDatabase() {
   const tables = [
-    'audit_logs', 'discount_redemptions', 'referral_rewards', 'discount_codes', 'raffle_favorites', 'uploads',
+    'refunds', 'email_outbox', 'worker_status', 'audit_logs', 'discount_redemptions', 'referral_rewards', 'discount_codes', 'raffle_favorites', 'uploads',
     'raffle_draw_secrets', 'winners', 'raffle_entries', 'payment_transactions', 'subscriptions', 'live_events',
     'notifications', 'raffles', 'plans', 'payment_methods', 'password_reset_tokens', 'profiles', 'users', 'app_settings',
   ];
