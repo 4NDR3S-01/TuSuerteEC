@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 type PageBandProps = {
   title: ReactNode;
   description?: ReactNode;
-  /** La cabecera del sitio toma el mismo color */
+  /** El color llega hasta detrás del menú flotante */
   color?: 'sky' | 'night' | 'orange' | 'gold';
   back?: { href: string; label: string };
   /** Acciones o datos a la derecha del título */

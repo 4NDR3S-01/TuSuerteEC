@@ -21,8 +21,12 @@
   --on-field: var(--night);
   --cta: var(--night);
   --on-cta: #ffffff;
+  /* Alto que ocupa el menú flotante, con su margen */
+  --header: 5rem;
+  --bar: #ffffff;
 }
 [data-theme="dark"] .site {
+  --bar: #1e2e70;
   --paper: #0a1230;
   --night: #050a1f;
   --sky: #1c2f6e;
@@ -47,10 +51,118 @@
   text-wrap: balance;
 }
 
+/*
+ * Menú flotante: un boleto de papel sobre la página, con el troquel entre los enlaces y la cuenta.
+ * No ocupa espacio (alto 0): cada página reserva --header arriba, así el color de la franja llega al borde.
+ */
 .site-header {
-  background: var(--field);
-  color: var(--on-field);
-  transition: background-color 0.4s ease, color 0.3s ease;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 0;
+  --cta: #0d1b45;
+  --on-cta: #ffffff;
+  color: var(--foreground);
+}
+[data-theme="dark"] .site-header {
+  --cta: #ff7a1a;
+  --on-cta: #0d1b45;
+}
+/* De noche el borde es claro: el menú se distingue también sobre los fondos azules */
+[data-theme="dark"] .site-bar-ticket {
+  filter: drop-shadow(0 0 1px rgba(205, 219, 255, 0.7)) drop-shadow(0 6px 14px rgba(5, 10, 31, 0.4));
+}
+.site-bar {
+  position: absolute;
+  inset: 0.75rem 0 auto;
+  width: min(100% - 1.5rem, 78rem);
+  margin-inline: auto;
+}
+.site-bar-ticket {
+  display: flex;
+  height: 3.5rem;
+  filter: drop-shadow(0 0 1px rgba(5, 10, 31, 0.35)) drop-shadow(0 6px 14px rgba(5, 10, 31, 0.16));
+}
+.site-bar-body,
+.site-bar-stub {
+  --notch: 0.45rem;
+  display: flex;
+  align-items: center;
+  background: var(--bar);
+  mask: radial-gradient(circle at var(--side) 0, transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at var(--side) 100%, transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+.site-bar-body {
+  --side: 100%;
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-inline: 0.5rem 1rem;
+  border-radius: 1.1rem 0 0 1.1rem;
+}
+.site-bar-stub {
+  --side: 0%;
+  position: relative;
+  gap: 0.25rem;
+  padding-inline: 0.5rem;
+  border-radius: 0 1.1rem 1.1rem 0;
+}
+.site-bar-stub::before {
+  content: "";
+  position: absolute;
+  inset: 0.7rem auto 0.7rem -1px;
+  border-left: 2px dashed var(--border-strong);
+}
+.site-bar-stub button {
+  width: 2.75rem;
+  height: 2.75rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0.75rem;
+  box-shadow: none;
+  color: inherit;
+}
+.site-bar-stub button svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: inherit;
+}
+.site-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 0.8rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.site-nav-link:hover,
+.site-bar-stub button:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.site-nav-link[aria-current] {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.site-sheet {
+  margin-top: 0.5rem;
+  max-height: calc(100svh - 6rem);
+  overflow-y: auto;
+  padding: 0.75rem;
+  border-radius: 1.1rem;
+  background: var(--bar);
+  box-shadow: 0 16px 32px rgba(5, 10, 31, 0.28);
+}
+.site-sheet nav > .site-nav-link {
+  min-height: 3.25rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+/* Páginas sin franja de color: dejan el espacio del menú al empezar */
+.site:not(:has(.page-band, .film)) main {
+  padding-top: var(--header);
 }
 .site-cta {
   background: var(--cta);
@@ -78,6 +190,7 @@
   display: grid;
 }
 .film-picture {
+  padding-top: var(--header);
   background: #ff7a1a;
 }
 .film-picture canvas {
@@ -123,7 +236,7 @@
   /* Antes de que cargue el JavaScript la portada ya está en la primera escena */
   .site:has(.film):not([data-ready]),
   .site[data-tone] {
-    /* La película pasa por debajo de la cabecera */
+    /* La película se ve detrás del menú flotante */
     --field: transparent;
     --on-field: #0d1b45;
     --cta: #0d1b45;
@@ -137,7 +250,6 @@
   .film {
     display: block;
     height: 560svh;
-    margin-top: -4rem;
   }
   .film-screen {
     position: sticky;
@@ -146,7 +258,7 @@
     height: 100svh;
     overflow: hidden;
     /* El color de la escena siguiente se expande desde el boleto */
-    --origin: 50% calc(4rem + 23svh);
+    --origin: 50% calc(var(--header) + 23svh);
     --radius: calc(var(--cover, 0) * 82vmax);
     background: radial-gradient(circle at var(--origin), var(--next, #ff7a1a) var(--radius), var(--now, #ff7a1a) calc(var(--radius) + 1px));
     color: var(--on-field);
@@ -154,8 +266,9 @@
   }
   .film-picture {
     position: absolute;
-    inset: 4rem 0 auto;
+    inset: var(--header) 0 auto;
     height: 44svh;
+    padding-top: 0;
     background: none;
     /* Las sombras se desvanecen antes del borde de la imagen */
     mask: linear-gradient(#000 86%, transparent);
@@ -186,10 +299,10 @@
   }
   .film-panel {
     position: absolute;
-    inset: calc(4rem + 44svh) 0 auto;
+    inset: calc(var(--header) + 44svh) 0 auto;
     display: grid;
     align-content: center;
-    min-height: calc(56svh - 5rem);
+    min-height: calc(56svh - var(--header) - 1rem);
     padding: 0 1rem;
     will-change: transform, opacity;
   }
@@ -206,8 +319,8 @@
       height: 36svh;
     }
     .film-panel {
-      inset: calc(4rem + 36svh) 0 auto;
-      min-height: calc(64svh - 5rem);
+      inset: calc(var(--header) + 36svh) 0 auto;
+      min-height: calc(64svh - var(--header) - 1rem);
     }
     .film-panel :is(h1, h2) {
       font-size: 1.95rem;
@@ -240,7 +353,7 @@
       object-position: 72% 50%;
     }
     .film-panel {
-      inset: 4rem auto 0 0;
+      inset: var(--header) auto 0 0;
       min-height: 0;
       width: max(43vw, calc((100vw - 80rem) / 2 + 36rem));
       padding: 0 0 0 max(2rem, calc((100vw - 80rem) / 2 + 2rem));
@@ -261,7 +374,7 @@
   }
 }
 
-/* Franja que abre cada página interior: la cabecera toma su color */
+/* Franja que abre cada página interior: su color llega hasta detrás del menú */
 .site:has(.page-band[data-color="sky"]) {
   --field: var(--sky);
 }
@@ -281,8 +394,20 @@
   --on-cta: #0d1b45;
 }
 .page-band {
+  padding-top: var(--header);
   background: var(--field);
   color: var(--on-field);
+}
+/* Esta franja siempre es oscura: las etiquetas de estado usan sus colores para fondo oscuro */
+.page-band[data-color="night"] {
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.16);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.16);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.16);
+  --info: #93c5fd;
+  --info-soft: rgba(147, 197, 253, 0.16);
 }
 .page-band :focus-visible {
   outline-color: currentColor;
@@ -301,15 +426,22 @@
   text-underline-offset: 4px;
 }
 
-/* En la cabecera el botón de tema toma el color del texto de cada escena */
-.site-header button {
-  background: transparent;
-  border: 2px solid currentColor;
-  color: inherit;
-  box-shadow: none;
+/* Acceso y registro: un solo fondo de marca y el formulario como una hoja encima */
+[data-theme="dark"] .site:has(.auth-page) {
+  --field: #14235c;
+  --on-field: #ffffff;
 }
-.site-header button svg {
-  color: inherit;
+.auth-page .auth-mark {
+  color: #ff9142;
+}
+[data-theme="dark"] .auth-page .auth-mark {
+  color: #1d2f73;
+}
+.auth-form {
+  color: var(--foreground);
+}
+.auth-form > * {
+  border-color: transparent;
 }
 .site-footer {
   background: #0d1b45;
