@@ -1,6 +1,7 @@
 import { prisma, toPlain } from '../../../../lib/db';
 import { requirePageUser } from '../../../../lib/auth/get-user';
 import { fetchActivePaymentMethods } from '../../../../lib/payments/server';
+import { daysLostOnPlanChange } from '../../../../lib/subscriptions/lifecycle';
 import { PlansPage } from '../../../../components/plans/plans-page';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,7 @@ export default async function PlanesPage() {
       plans={toPlain(plans)}
       activeSubscription={
         subscription
-          ? { planId: subscription.plan_id, planName: subscription.plans?.name ?? 'actual', periodEnd: subscription.current_period_end!.toISOString() }
+          ? { planId: subscription.plan_id, planName: subscription.plans?.name ?? 'actual', periodEnd: subscription.current_period_end!.toISOString(), daysLeft: daysLostOnPlanChange(subscription.current_period_end!, new Date()) }
           : null
       }
       hasPendingRequest={pending > 0}

@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/db';
 import { advanceAllRaffles } from '../lib/raffle/lifecycle';
 import { processPrizeDeadlines } from '../lib/raffle/winners';
+import { processSubscriptions } from '../lib/subscriptions/lifecycle';
+import { processFavoriteReminders } from '../lib/marketing/favorites';
 import { remindMissingAccounts } from '../lib/refunds/service';
 
 export type WorkerTask = { name: string; run: (now: Date) => Promise<void> };
@@ -11,6 +13,8 @@ export const lifecycleTasks: WorkerTask[] = [
   { name: 'sorteos', run: advanceAllRaffles },
   { name: 'premios', run: processPrizeDeadlines },
   { name: 'devoluciones', run: remindMissingAccounts },
+  { name: 'planes', run: processSubscriptions },
+  { name: 'favoritos', run: processFavoriteReminders },
 ];
 
 const TICK_MS = 60_000;

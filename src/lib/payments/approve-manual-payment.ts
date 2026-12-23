@@ -11,6 +11,8 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
 import { recordAudit } from '../audit';
+import { formatDate } from '../format';
+import { notify } from '../notify';
 import { createRaffleEntries, enrollSubscriptionInActiveRaffles } from '../raffle/entries';
 import { createRefund } from '../refunds/service';
 import { grantReferralRewardIfEligible } from '../marketing/referrals';
@@ -169,17 +171,17 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         }
 
         const numbers = entries.map((entry) => entry.ticket_number);
-        await tx.notifications.create({
-          data: {
-            user_id: transaction.user_id,
-            title: 'Pago aprobado',
-            message:
-              tickets === 1
-                ? `Tu pago para "${raffle.title}" fue verificado. Tu boleto es el ${numbers[0]}.`
-                : `Tu pago para "${raffle.title}" fue verificado. Tus ${tickets} boletos: ${numbers.slice(0, 10).join(', ')}${numbers.length > 10 ? '…' : ''}.`,
-            type: 'success',
-            action_url: `/app/boletos`,
-          },
+        await notify(tx, {
+          userId: transaction.user_id,
+          title: 'Pago aprobado',
+          message:
+            tickets === 1
+              ? `Tu pago para "${raffle.title}" fue verificado. Tu boleto es el ${numbers[0]}.`
+              : `Tu pago para "${raffle.title}" fue verificado. Tus ${tickets} boletos: ${numbers.slice(0, 10).join(', ')}${numbers.length > 10 ? '…' : ''}.`,
+          type: 'success',
+          actionUrl: '/app/boletos',
+          email: 'essential',
+          dedupeKey: `payment-approved:${transaction.id}`,
         });
 
         await recordAudit(
@@ -212,7 +214,8 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           // Renovación del mismo plan: el nuevo período empieza cuando termina el actual
           subscription = await tx.subscriptions.update({
             where: { id: current.id },
-            data: { current_period_end: addInterval(current.current_period_end!, plan.interval), cancel_at_period_end: false },
+            // `status` se repite por si el proceso automático la dio por vencida en este instante
+            data: { status: 'active', current_period_end: addInterval(current.current_period_end!, plan.interval), cancel_at_period_end: false },
           });
         } else {
           // Cambio de plan: un usuario solo puede tener una suscripción activa
@@ -238,6 +241,16 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           tx,
         );
 
+        await notify(tx, {
+          userId: transaction.user_id,
+          title: 'Suscripción activada',
+          message: `Verificamos tu pago. Tu plan ${plan.name} está activo hasta el ${formatDate(subscription.current_period_end)} y te inscribimos automáticamente en los sorteos para suscriptores que permite.`,
+          type: 'success',
+          actionUrl: '/app/planes',
+          email: 'essential',
+          dedupeKey: `payment-approved:${transaction.id}`,
+        });
+
         return { kind: 'subscription' as const, transaction, plan, subscription, message: `Pago aprobado. Suscripción ${plan.name} activa.` };
       }
 
@@ -247,16 +260,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
   );
 
   if (outcome.kind === 'subscription') {
-    const enrolled = await enrollSubscriptionInActiveRaffles(outcome.subscription.id);
-    await prisma.notifications.create({
-      data: {
-        user_id: outcome.transaction.user_id,
-        title: 'Suscripción activada',
-        message: `Tu plan ${outcome.plan.name} ya está activo hasta el ${outcome.subscription.current_period_end?.toLocaleDateString('es-EC')}.${enrolled > 0 ? ` Participas automáticamente en ${enrolled} sorteo(s).` : ''}`,
-        type: 'success',
-        action_url: '/app/planes',
-      },
-    });
+    await enrollSubscriptionInActiveRaffles(outcome.subscription.id);
     revalidatePath('/app/planes');
   }
 
@@ -294,14 +298,14 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
     // El código de descuento vuelve a estar disponible
     await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'released' } });
 
-    await tx.notifications.create({
-      data: {
-        user_id: transaction.user_id,
-        title: 'Pago no verificado',
-        message: `No pudimos verificar tu pago. Motivo: ${reason}`,
-        type: 'error',
-        action_url: transaction.raffle_id ? `/app/sorteos/${transaction.raffle_id}` : '/app/planes',
-      },
+    await notify(tx, {
+      userId: transaction.user_id,
+      title: 'Pago no verificado',
+      message: `No pudimos verificar tu pago. Motivo: ${reason}`,
+      type: 'error',
+      actionUrl: `/app/pagos/${transaction.id}`,
+      email: 'essential',
+      dedupeKey: `payment-rejected:${transaction.id}`,
     });
 
     await recordAudit(

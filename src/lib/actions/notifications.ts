@@ -2,7 +2,6 @@
 
 import { prisma, toPlain } from '../db';
 import { requireAuth } from '../auth/get-user';
-import { createFavoriteReminders } from '../marketing/favorites';
 
 export async function getMyNotifications() {
   const user = await requireAuth();
@@ -16,8 +15,6 @@ export async function getMyNotifications() {
 
 export async function getMyUnreadNotificationsCount() {
   const user = await requireAuth();
-  // Los recordatorios de favoritos se generan aquí (el contador se consulta periódicamente)
-  await createFavoriteReminders(user.id);
   return prisma.notifications.count({ where: { user_id: user.id, read: false } });
 }
 

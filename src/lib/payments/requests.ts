@@ -4,6 +4,9 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { recordAudit } from '../audit';
 import type { User } from '../auth/get-user';
+import { formatPrice } from '../format';
+import { notify } from '../notify';
+import { daysLostOnPlanChange } from '../subscriptions/lifecycle';
 import { DiscountError, resolveDiscount, type DiscountScope } from '../marketing/discounts';
 import { fileNameFromUrl, safeStoredFileUrl } from '../uploads';
 import { fromCents, toCents } from './money';
@@ -95,6 +98,18 @@ async function applyDiscount(tx: Tx, params: { code?: string | null; userId: str
     if (error instanceof DiscountError) throw new PaymentRequestError(error.message);
     throw error;
   }
+}
+
+/** Constancia de que el pago quedó registrado y en revisión */
+function notifyReceived(tx: Tx, userId: string, transactionId: string, detail: string) {
+  return notify(tx, {
+    userId,
+    title: 'Pago recibido',
+    message: `Registramos ${detail}. Lo verificaremos con el banco y te avisaremos el resultado.`,
+    actionUrl: `/app/pagos/${transactionId}`,
+    email: 'essential',
+    dedupeKey: `payment-received:${transactionId}`,
+  });
 }
 
 function toUserError(error: unknown, fallback: string): never {
@@ -222,6 +237,8 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
         tx,
       );
 
+      await notifyReceived(tx, user.id, transaction.id, `tu pago de ${formatPrice(amount)} por ${tickets} boleto(s) de "${raffle.title}"`);
+
       return { transactionId: transaction.id, amount, tickets, method };
     });
   } catch (error) {
@@ -233,7 +250,7 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
 // Planes
 // ---------------------------------------------------------------------------
 
-export async function createPlanPaymentRequest(user: User, planId: string, input: PaymentProof) {
+export async function createPlanPaymentRequest(user: User, planId: string, input: PaymentProof & { acceptsLosingDays?: boolean }) {
   const plan = await prisma.plans.findUnique({ where: { id: String(planId ?? '') } });
   if (!plan || !plan.is_active) throw new PaymentRequestError('El plan seleccionado no está disponible.');
 
@@ -251,6 +268,16 @@ export async function createPlanPaymentRequest(user: User, planId: string, input
       });
       if (pending > 0) {
         throw new PaymentRequestError('Ya tienes una solicitud de suscripción en revisión. Espera a que la verifiquemos.');
+      }
+
+      const now = new Date();
+      const current = await tx.subscriptions.findFirst({
+        where: { user_id: user.id, status: 'active', current_period_end: { gt: now } },
+        orderBy: { current_period_end: 'desc' },
+        select: { plan_id: true, current_period_end: true },
+      });
+      if (current && current.plan_id !== plan.id && input.acceptsLosingDays !== true) {
+        throw new PaymentRequestError(`Al cambiar de plan perderás ${daysLostOnPlanChange(current.current_period_end!, now)} días de tu plan actual. Marca la casilla para confirmarlo.`);
       }
 
       await assertUniqueReference(tx, method.id, proof.reference);
@@ -295,6 +322,8 @@ export async function createPlanPaymentRequest(user: User, planId: string, input
         { actorId: user.id, actorRole: user.role, action: 'payment.request', entityType: 'payment', entityId: transaction.id, data: { plan_id: plan.id, amount } },
         tx,
       );
+
+      await notifyReceived(tx, user.id, transaction.id, `tu pago de ${formatPrice(amount)} por el plan ${plan.name}`);
 
       return { transactionId: transaction.id, amount, plan };
     });

@@ -134,6 +134,37 @@ export async function enrollActiveSubscribersInRaffle(raffleId: string) {
   return enrolled;
 }
 
+/**
+ * Inscribe a los suscriptores que tienen un cupo libre (por ejemplo, porque terminó otro sorteo).
+ * La consulta descarta a quienes ya participan o llegaron a su límite, para no reintentarlos en cada ciclo.
+ */
+export async function enrollPendingSubscribers(now: Date): Promise<void> {
+  const pending = await prisma.$queryRaw<Array<{ raffle_id: string; user_id: string; subscription_id: string; max_concurrent: number | null }>>`
+    WITH subscribers AS (
+      SELECT DISTINCT ON (s.user_id) s.user_id, s.id AS subscription_id, p.max_concurrent_raffles AS max_concurrent,
+        (SELECT COUNT(*) FROM raffle_entries e JOIN raffles r ON r.id = e.raffle_id
+          WHERE e.user_id = s.user_id AND e.entry_source = 'subscription' AND r.status IN ('active', 'verifying')) AS taken
+      FROM subscriptions s
+      JOIN users u ON u.id = s.user_id AND u.suspended_at IS NULL
+      LEFT JOIN plans p ON p.id = s.plan_id
+      WHERE s.status = 'active' AND s.current_period_end > ${now}
+      ORDER BY s.user_id, s.current_period_end DESC
+    )
+    SELECT r.id AS raffle_id, s.user_id, s.subscription_id, s.max_concurrent
+    FROM subscribers s
+    CROSS JOIN raffles r
+    WHERE r.status = 'active' AND r.entry_mode <> 'tickets_only' AND r.automation_paused_at IS NULL
+      AND r.draw_date > ${now} AND (r.end_date IS NULL OR r.end_date > ${now})
+      AND (COALESCE(s.max_concurrent, 0) <= 0 OR s.taken < s.max_concurrent)
+      AND NOT EXISTS (SELECT 1 FROM raffle_entries e WHERE e.raffle_id = r.id AND e.user_id = s.user_id AND e.entry_source = 'subscription')
+      AND (COALESCE(r.max_entries_per_user, 0) <= 0
+        OR (SELECT COUNT(*) FROM raffle_entries e WHERE e.raffle_id = r.id AND e.user_id = s.user_id) < r.max_entries_per_user)
+    ORDER BY r.draw_date, r.id, s.user_id
+  `;
+  // Cada inscripción vuelve a comprobar los límites dentro de su transacción
+  for (const row of pending) await enrollUserInRaffle(row.raffle_id, row.user_id, row.subscription_id, row.max_concurrent);
+}
+
 async function enrollUserInRaffle(raffleId: string, userId: string, subscriptionId: string, maxConcurrent: number | null) {
   try {
     return await prisma.$transaction(async (tx) => {

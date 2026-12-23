@@ -22,7 +22,7 @@ type Plan = {
 
 type Props = {
   plans: Plan[];
-  activeSubscription: { planId: string | null; planName: string; periodEnd: string } | null;
+  activeSubscription: { planId: string | null; planName: string; periodEnd: string; daysLeft: number } | null;
   hasPendingRequest: boolean;
   paymentMethods: PaymentMethod[];
 };
@@ -80,7 +80,7 @@ export function PlansPage({ plans, activeSubscription, hasPendingRequest, paymen
                 {isCurrent ? 'Renovar' : activeSubscription ? 'Cambiar a este plan' : 'Suscribirme'}
               </Button>
               {activeSubscription && !isCurrent && (
-                <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">Al aprobarse, reemplaza tu plan actual desde ese momento.</p>
+                <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">Reemplaza tu plan actual desde que aprobemos el pago: perderás los días que te queden.</p>
               )}
             </Card>
           );
@@ -91,6 +91,7 @@ export function PlansPage({ plans, activeSubscription, hasPendingRequest, paymen
         <ManualSubscriptionModal
           plan={selected}
           isRenewal={activeSubscription?.planId === selected.id}
+          daysLost={activeSubscription && activeSubscription.planId !== selected.id ? activeSubscription.daysLeft : 0}
           paymentMethods={paymentMethods}
           onClose={() => setSelected(null)}
           onSuccess={() => {

@@ -3,6 +3,8 @@ import 'server-only';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { recordAudit } from '../audit';
+import { formatDate } from '../format';
+import { notify } from '../notify';
 import { getReferralSettings } from '../settings';
 import { generateReferralCode } from './referral-code';
 
@@ -55,14 +57,14 @@ export async function grantReferralRewardIfEligible(referredUserId: string, tran
         data: { referrer_id: referrer.id, referred_user_id: referredUserId, discount_code_id: code.id, transaction_id: transactionId },
       });
 
-      await tx.notifications.create({
-        data: {
-          user_id: referrer.id,
-          title: 'Ganaste un código de descuento',
-          message: `Una persona que invitaste completó su primer pago. Tu código ${code.code} te da ${settings.percent}% de descuento en tu próxima compra (válido hasta el ${validUntil.toLocaleDateString('es-EC')}).`,
-          type: 'success',
-          action_url: '/app/referidos',
-        },
+      await notify(tx, {
+        userId: referrer.id,
+        title: 'Ganaste un código de descuento',
+        message: `Una persona que invitaste completó su primer pago. Tu código ${code.code} te da ${settings.percent}% de descuento en tu próxima compra (válido hasta el ${formatDate(validUntil)}).`,
+        type: 'success',
+        actionUrl: '/app/referidos',
+        email: 'essential',
+        dedupeKey: `referral-reward:${referredUserId}`,
       });
 
       await recordAudit({ action: 'referral.reward', entityType: 'discount_code', entityId: code.id, data: { referrer_id: referrer.id, referred_user_id: referredUserId } }, tx);
