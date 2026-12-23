@@ -9,9 +9,8 @@ import { Logo } from '../ui/logo';
 import { useAuthContext } from '../auth/auth-provider';
 import { getRedirectPath } from '../../lib/auth/roles';
 import { PUBLIC_NAV_ITEMS } from '../../config/navigation';
-import { cn } from '../../lib/utils';
 
-const CTA = 'site-cta inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold';
+const CTA = 'site-cta inline-flex shrink-0 whitespace-nowrap min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold';
 
 type NavItem = { href: string; label: string };
 
@@ -43,7 +42,7 @@ export function SiteHeader({ navItems = PUBLIC_NAV_ITEMS }: Readonly<SiteHeaderP
   const isActive = (href: string) => !href.includes('#') && (href === '/' ? pathname === '/' : pathname?.startsWith(href));
 
   const accountActions = loading ? (
-    <span className="h-10 w-28" aria-hidden />
+    <span className="h-11 lg:w-60" aria-hidden />
   ) : user ? (
     <Link href={getRedirectPath(user.role)} className={CTA}>
       <LayoutDashboard className="size-4" aria-hidden />
@@ -51,69 +50,62 @@ export function SiteHeader({ navItems = PUBLIC_NAV_ITEMS }: Readonly<SiteHeaderP
     </Link>
   ) : (
     <>
-      <Link href="/iniciar-sesion" className="inline-flex min-h-11 items-center justify-center px-3 text-sm font-semibold underline-offset-8 hover:underline">Iniciar sesión</Link>
+      <Link href="/iniciar-sesion" aria-current={isActive('/iniciar-sesion') ? 'page' : undefined} className="site-nav-link justify-center">Iniciar sesión</Link>
       <Link href="/registro" className={CTA}>Crear cuenta</Link>
     </>
   );
 
   return (
-    <header className="site-header sticky top-0 z-40">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-8">
-        <Logo />
-
-        <nav aria-label="Principal" className="hidden items-center gap-1 lg:flex">
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive(item.href) ? 'page' : undefined}
-              className={cn(
-                'flex min-h-11 items-center px-3 text-sm font-semibold underline-offset-8 hover:underline',
-                isActive(item.href) && 'underline decoration-2',
-              )}
+    <header className="site-header">
+      {/* Al tocar fuera del menú del celular se cierra */}
+      {open && <div className="fixed inset-0 bg-[#050a1f]/45 lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
+      <div className="site-bar">
+        <div className="site-bar-ticket">
+          <div className="site-bar-body">
+            <Logo />
+            <nav aria-label="Principal" className="hidden items-center gap-0.5 lg:flex">
+              {navItems.map((item) => (
+                <Link key={item.href} href={item.href} aria-current={isActive(item.href) ? 'page' : undefined} className="site-nav-link">
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+          <div className="site-bar-stub">
+            <ThemeToggle />
+            <div className="hidden items-center gap-1 lg:flex">{accountActions}</div>
+            <button
+              type="button"
+              onClick={() => setOpen((value) => !value)}
+              aria-expanded={open}
+              aria-controls="menu-movil"
+              aria-label={open ? 'Cerrar menú' : 'Abrir menú'}
+              className="flex items-center justify-center lg:hidden"
             >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="hidden items-center gap-2 lg:flex">
-          <ThemeToggle />
-          {accountActions}
+              {open ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 lg:hidden">
-          <ThemeToggle />
-          <button
-            type="button"
-            onClick={() => setOpen((value) => !value)}
-            aria-expanded={open}
-            aria-controls="menu-movil"
-            aria-label={open ? 'Cerrar menú' : 'Abrir menú'}
-            className="flex size-11 items-center justify-center rounded-full border-2 border-current"
-          >
-            {open ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
-          </button>
-        </div>
+        {open && (
+          <div id="menu-movil" className="site-sheet lg:hidden">
+            <nav aria-label="Principal (móvil)" className="flex flex-col">
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setOpen(false)}
+                  aria-current={isActive(item.href) ? 'page' : undefined}
+                  className="site-nav-link text-xl"
+                >
+                  {item.label}
+                </Link>
+              ))}
+              <div className="mt-3 grid gap-2 border-t-2 border-dashed border-[color:var(--border-strong)] pt-4 [&>a]:w-full">{accountActions}</div>
+            </nav>
+          </div>
+        )}
       </div>
-
-      {open && (
-        <div id="menu-movil" className="max-h-[calc(100svh-4rem)] overflow-y-auto lg:hidden">
-          <nav aria-label="Principal (móvil)" className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-4">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setOpen(false)}
-                className="flex min-h-12 items-center text-2xl font-extrabold"
-              >
-                {item.label}
-              </Link>
-            ))}
-            <div className="mt-3 grid gap-2 border-t-2 border-current pt-4 [&>a]:w-full">{accountActions}</div>
-          </nav>
-        </div>
-      )}
     </header>
   );
 }
