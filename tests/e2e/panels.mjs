@@ -204,7 +204,7 @@ async function main() {
   await staff.getByRole('dialog', { name: 'Menú' }).waitFor();
   for (let i = 0; i < 25; i += 1) {
     await staff.keyboard.press('Tab');
-    assert(await staff.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement?.closest('[role=dialog]'))), 'El foco no sale del menú');
+    assert(await staff.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement?.closest('dialog'))), 'El foco no sale del menú');
   }
   await staff.keyboard.press('Escape');
   assert(await moreMenu.evaluate((node) => node === document.activeElement), 'Al cerrar el menú el foco vuelve a «Más»');
