@@ -2,6 +2,10 @@ import { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { getClientIp } from './security/request';
 
+/** Quien realiza una operación: una persona del equipo o el proceso automático */
+export type Actor = { id: string | null; role: string };
+export const SYSTEM_ACTOR: Actor = { id: null, role: 'system' };
+
 type AuditEntry = {
   actorId?: string | null;
   actorRole?: string | null;

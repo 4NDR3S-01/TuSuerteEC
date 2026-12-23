@@ -41,7 +41,7 @@ export async function loadLiveEvents() {
   const [events, totalCount, raffles] = await Promise.all([
     prisma.live_events.findMany({ include: { raffles: { select: { id: true, title: true } } }, orderBy: { start_at: 'desc' } }),
     prisma.live_events.count(),
-    prisma.raffles.findMany({ where: { status: { in: ['active', 'closed', 'draft'] } }, select: { id: true, title: true }, orderBy: { title: 'asc' } }),
+    prisma.raffles.findMany({ where: { status: { in: ['active', 'verifying', 'closed', 'draft'] } }, select: { id: true, title: true }, orderBy: { title: 'asc' } }),
   ]);
   return { events: toPlain(events), totalCount, raffles };
 }

@@ -114,6 +114,13 @@ ALTER TABLE "refunds" ADD CONSTRAINT "refunds_user_id_fkey" FOREIGN KEY ("user_i
 -- AddForeignKey
 ALTER TABLE "refunds" ADD CONSTRAINT "refunds_raffle_id_fkey" FOREIGN KEY ("raffle_id") REFERENCES "raffles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
+-- Restricciones de valores
+ALTER TABLE "raffles" DROP CONSTRAINT "raffles_status_check";
+ALTER TABLE "raffles" ADD CONSTRAINT "raffles_status_check" CHECK ("status" IN ('draft', 'active', 'verifying', 'closed', 'drawn', 'completed', 'canceled'));
+ALTER TABLE "raffles" ADD CONSTRAINT "raffles_min_tickets_check" CHECK ("min_tickets" IS NULL OR "min_tickets" > 0);
+ALTER TABLE "refunds" ADD CONSTRAINT "refunds_status_check" CHECK ("status" IN ('requested', 'ready', 'paid', 'dismissed'));
+ALTER TABLE "refunds" ADD CONSTRAINT "refunds_amount_check" CHECK ("amount" > 0);
+ALTER TABLE "email_outbox" ADD CONSTRAINT "email_outbox_status_check" CHECK ("status" IN ('pending', 'sent', 'failed'));
 
 -- backfill
 UPDATE "winners" SET "draw_order" = "prize_position" WHERE "draw_order" IS NULL;

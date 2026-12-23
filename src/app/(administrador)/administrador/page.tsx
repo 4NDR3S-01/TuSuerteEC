@@ -28,7 +28,7 @@ export default async function AdminHomePage() {
       select: { id: true, amount: true, status: true, created_at: true, transaction_type: true, profiles: { select: { full_name: true } }, raffles: { select: { title: true } } },
     }),
     prisma.raffles.findMany({
-      where: { status: { in: ['active', 'closed'] } },
+      where: { status: { in: ['active', 'verifying', 'closed'] } },
       orderBy: { draw_date: 'asc' },
       take: 5,
       select: { id: true, title: true, status: true, draw_date: true, _count: { select: { raffle_entries: true } } },

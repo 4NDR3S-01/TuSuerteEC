@@ -128,8 +128,10 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         const requested = Number(metadata.tickets_requested ?? 1);
         const tickets = Number.isInteger(requested) && requested > 0 ? requested : 1;
 
+        // Bloqueado: el proceso automático no puede cambiar el estado mientras se decide
+        await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${transaction.raffle_id}::uuid FOR UPDATE`;
         const raffle = await tx.raffles.findUnique({ where: { id: transaction.raffle_id }, select: { status: true, entry_mode: true, title: true } });
-        if (!raffle || raffle.status !== 'active') {
+        if (!raffle || !['active', 'verifying'].includes(raffle.status)) {
           throw new ReviewError('El sorteo ya no está activo, así que no se pueden emitir boletos. Rechaza el pago indicando que se hará la devolución.');
         }
         if (raffle.entry_mode === 'subscribers_only') {

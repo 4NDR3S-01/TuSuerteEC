@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { SITE } from '../config/site';
 import { prisma } from '../lib/db';
+import { PUBLIC_STATUSES } from '../lib/queries/public';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   const raffles = await prisma.raffles.findMany({
-    where: { status: { in: ['active', 'closed', 'drawn', 'completed'] } },
+    where: { status: { in: PUBLIC_STATUSES } },
     select: { id: true, status: true, updated_at: true },
     take: 500,
     orderBy: { updated_at: 'desc' },
@@ -20,7 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...staticPages,
     ...raffles.map((raffle) => ({
-      url: `${SITE.url}/${raffle.status === 'active' ? 'sorteos' : 'resultados'}/${raffle.id}`,
+      url: `${SITE.url}/${['closed', 'drawn', 'completed'].includes(raffle.status) ? 'resultados' : 'sorteos'}/${raffle.id}`,
       lastModified: raffle.updated_at,
     })),
   ];

@@ -1,0 +1,54 @@
+import { Prisma } from '@prisma/client';
+import { recordAudit, type Actor } from '../audit';
+import { notifyMany } from '../notify';
+
+type Tx = Prisma.TransactionClient;
+
+/** Estados desde los que un sorteo todavía se puede cancelar */
+export const CANCELABLE_STATUSES = ['active', 'verifying', 'closed'];
+
+export class CancelError extends Error {}
+
+/** Personas con boletos o pagos vigentes en el sorteo */
+export async function raffleAudience(tx: Tx, raffleId: string): Promise<string[]> {
+  const [entries, payments] = await Promise.all([
+    tx.raffle_entries.findMany({ where: { raffle_id: raffleId }, distinct: ['user_id'], select: { user_id: true } }),
+    tx.payment_transactions.findMany({
+      where: { raffle_id: raffleId, status: { in: ['pending', 'approved', 'completed'] } },
+      distinct: ['user_id'],
+      select: { user_id: true },
+    }),
+  ]);
+  return Array.from(new Set([...entries, ...payments].map((row) => row.user_id)));
+}
+
+/**
+ * Cancela un sorteo que aún no se ha realizado. Los pagos pendientes no se tocan:
+ * alguien debe confirmar si el dinero llegó.
+ */
+export async function cancelRaffle(tx: Tx, { raffleId, reason, actor, now }: { raffleId: string; reason: string; actor: Actor; now: Date }): Promise<void> {
+  const [raffle] = await tx.$queryRaw<Array<{ title: string; status: string }>>`
+    SELECT title, status FROM raffles WHERE id = ${raffleId}::uuid FOR UPDATE
+  `;
+  if (!raffle) throw new CancelError('Sorteo no encontrado.');
+  if (!CANCELABLE_STATUSES.includes(raffle.status)) throw new CancelError('Este sorteo ya no se puede cancelar.');
+
+  await tx.raffles.update({ where: { id: raffleId }, data: { status: 'canceled', canceled_at: now, cancel_reason: reason } });
+  await tx.raffle_draw_secrets.deleteMany({ where: { raffle_id: raffleId } });
+
+  // Los códigos de descuento usados vuelven a estar disponibles
+  await tx.discount_redemptions.updateMany({
+    where: { status: 'confirmed', payment_transactions: { raffle_id: raffleId } },
+    data: { status: 'released' },
+  });
+
+  await notifyMany(tx, await raffleAudience(tx, raffleId), {
+    title: 'Sorteo cancelado',
+    message: `El sorteo "${raffle.title}" se canceló. Motivo: ${reason} Si pagaste boletos, te devolveremos el dinero.`,
+    type: 'warning',
+    actionUrl: '/app/boletos?vista=pagos',
+    email: 'essential',
+    dedupeKey: `raffle-canceled:${raffleId}`,
+  });
+  await recordAudit({ actorId: actor.id, actorRole: actor.role, action: 'raffle.cancel', entityType: 'raffle', entityId: raffleId, data: { reason, from: raffle.status } }, tx);
+}

@@ -14,7 +14,8 @@ import { AuthorizationError, requirePermission, type User } from '../auth/get-us
 import { isUserRole } from '../auth/roles';
 import { recordAudit } from '../audit';
 import { enrollActiveSubscribersInRaffle } from '../raffle/entries';
-import { closeRaffle } from '../raffle/raffle-algorithm';
+import { MIN_COMMITMENT_MS } from '../raffle/lifecycle';
+import { getRaffleSettings, type RaffleSettings } from '../settings';
 import { safeStoredFileUrl } from '../uploads';
 import { getEcuadorianIdError } from '../validators/ecuador-id';
 import { generateReferralCode } from '../marketing/referral-code';
@@ -429,16 +430,10 @@ const ENTRY_MODES = ['subscribers_only', 'tickets_only', 'hybrid'];
 const PRIZE_CATEGORIES = ['electronics', 'vehicles', 'travel', 'cash', 'home', 'entertainment', 'sports', 'other'];
 
 /**
- * Transiciones permitidas. "drawn" solo se alcanza ejecutando el sorteo y "closed" solo
- * mediante el cierre (que fija la lista de boletos y publica el compromiso de la semilla).
+ * Cambios que hace una persona: publicar o volver a borrador. Desde el fin de la venta,
+ * el proceso automático lleva el sorteo (ver `raffle/lifecycle.ts`).
  */
-const RAFFLE_TRANSITIONS: Record<string, string[]> = {
-  draft: ['active'],
-  active: ['closed', 'draft'],
-  closed: [],
-  drawn: ['completed'],
-  completed: [],
-};
+const RAFFLE_TRANSITIONS: Record<string, string[]> = { draft: ['active'], active: ['draft'] };
 
 export type RaffleInput = {
   title: string;
@@ -454,9 +449,21 @@ export type RaffleInput = {
   max_entries_per_user: number | null;
   is_trending?: boolean;
   ticket_price?: number | null;
+  /** Meta de boletos pagados; el público solo ve el porcentaje */
+  min_tickets?: number | null;
+  /** Solo para la calculadora del administrador */
+  prize_cost?: number | null;
+  extra_costs?: number | null;
   terms?: string | null;
   status?: string;
 };
+
+function optionalAmount(value: unknown, label: string) {
+  if (value === null || value === undefined || value === '') return null;
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0 || amount > 10_000_000) throw new ValidationError(`${label} no es válido`);
+  return Math.round(amount * 100) / 100;
+}
 
 function raffleData(input: RaffleInput) {
   const title = optionalText(input.title, 120, 'El título');
@@ -484,6 +491,11 @@ function raffleData(input: RaffleInput) {
     throw new ValidationError('Los sorteos con venta de boletos necesitan un precio por boleto');
   }
 
+  const minTickets = input.entry_mode === 'subscribers_only' || !input.min_tickets ? null : Number(input.min_tickets);
+  if (minTickets !== null && (!Number.isInteger(minTickets) || minTickets < 1 || minTickets > 1_000_000)) {
+    throw new ValidationError('La meta mínima debe ser un número entero de boletos');
+  }
+
   const startDate = toDate(input.start_date, 'La fecha de inicio');
   const endDate = toDate(input.end_date, 'La fecha de cierre');
   const drawDate = toDate(input.draw_date, 'La fecha del sorteo');
@@ -508,8 +520,33 @@ function raffleData(input: RaffleInput) {
     max_entries_per_user: maxEntries,
     is_trending: Boolean(input.is_trending),
     ticket_price: input.entry_mode === 'subscribers_only' ? null : Math.round(ticketPrice! * 100) / 100,
+    min_tickets: minTickets,
+    prize_cost: optionalAmount(input.prize_cost, 'El costo del premio'),
+    extra_costs: optionalAmount(input.extra_costs, 'El valor de otros gastos'),
     terms: optionalText(input.terms, 5000, 'Las condiciones'),
   };
+}
+
+type Publishable = { entry_mode: string; ticket_price: number | null; min_tickets: number | null; end_date: Date | null; draw_date: Date | null };
+
+/** Entre el cierre y el sorteo debe caber la revisión de pagos y la publicación previa del compromiso */
+function assertDrawGap(raffle: Publishable, reviewHours: number) {
+  const gap = reviewHours * 3_600_000 + MIN_COMMITMENT_MS;
+  if (raffle.draw_date!.getTime() - raffle.end_date!.getTime() < gap) {
+    throw new ValidationError(`Deja al menos ${gap / 3_600_000} horas entre el cierre y el sorteo: es el tiempo para revisar los últimos pagos.`);
+  }
+}
+
+/** Comprueba que el sorteo esté completo y devuelve los plazos que conservará aunque cambie la configuración */
+function publishData(raffle: Publishable, settings: RaffleSettings) {
+  if (!raffle.end_date || !raffle.draw_date) throw new ValidationError('Indica la fecha de cierre y la fecha del sorteo.');
+  if (raffle.end_date <= new Date()) throw new ValidationError('La fecha de cierre ya pasó. Actualízala antes de activar el sorteo.');
+  if (raffle.entry_mode !== 'subscribers_only') {
+    if (!raffle.ticket_price) throw new ValidationError('Configura el precio del boleto antes de activar el sorteo.');
+    if (!raffle.min_tickets) throw new ValidationError('Indica la meta mínima de boletos antes de publicar el sorteo.');
+  }
+  assertDrawGap(raffle, settings.reviewHours);
+  return { review_hours: settings.reviewHours, postpone_days: settings.postponeDays, claim_days: settings.claimDays };
 }
 
 type RaffleData = ReturnType<typeof raffleData>;
@@ -534,7 +571,7 @@ function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after:
     return;
   }
 
-  if (!hasParticipants && before.status !== 'closed') return;
+  if (!hasParticipants && !['verifying', 'closed'].includes(before.status)) return;
 
   if (before.entry_mode !== after.entry_mode) throw new ValidationError('No puedes cambiar la modalidad: ya hay participaciones.');
   if (before.ticket_price !== after.ticket_price) throw new ValidationError('No puedes cambiar el precio del boleto: ya hay participaciones o pagos.');
@@ -543,6 +580,9 @@ function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after:
   }
   if (after.total_winners < before.total_winners || (before.status === 'closed' && after.total_winners !== before.total_winners)) {
     throw new ValidationError('No puedes reducir la cantidad de ganadores (ni cambiarla tras el cierre).');
+  }
+  if (before.min_tickets !== after.min_tickets && (!before.min_tickets || !after.min_tickets || after.min_tickets > before.min_tickets)) {
+    throw new ValidationError('Con participaciones, la meta mínima solo puede bajar.');
   }
   if (before.max_entries_per_user === null && after.max_entries_per_user !== null) {
     throw new ValidationError('No puedes imponer un límite de participaciones cuando ya hay participaciones.');
@@ -571,10 +611,10 @@ function revalidateRaffles(raffleId?: string) {
   }
 }
 
-async function raffleHasParticipants(raffleId: string) {
+async function raffleHasParticipants(raffleId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {
   const [entries, payments] = await Promise.all([
-    prisma.raffle_entries.count({ where: { raffle_id: raffleId } }),
-    prisma.payment_transactions.count({ where: { raffle_id: raffleId, status: { in: ['pending', 'approved', 'completed'] } } }),
+    db.raffle_entries.count({ where: { raffle_id: raffleId } }),
+    db.payment_transactions.count({ where: { raffle_id: raffleId, status: { in: ['pending', 'approved', 'completed'] } } }),
   ]);
   return entries + payments > 0;
 }
@@ -582,7 +622,9 @@ async function raffleHasParticipants(raffleId: string) {
 export async function createRaffle(input: RaffleInput): Promise<MutationResult> {
   const result = await guarded('raffles.manage', 'Error al crear el sorteo', async (actor) => {
     const status = input.status === 'active' ? 'active' : 'draft';
-    const raffle = await prisma.raffles.create({ data: { ...raffleData(input), status } });
+    const data = raffleData(input);
+    const deadlines = status === 'active' ? publishData(data, await getRaffleSettings()) : {};
+    const raffle = await prisma.raffles.create({ data: { ...data, ...deadlines, status } });
     await audit(actor, 'raffle.create', 'raffle', raffle.id, { title: raffle.title, status });
     if (status === 'active') await enrollActiveSubscribersInRaffle(raffle.id);
   });
@@ -592,17 +634,25 @@ export async function createRaffle(input: RaffleInput): Promise<MutationResult> 
 
 export async function updateRaffle(raffleId: string, input: RaffleInput): Promise<MutationResult> {
   const result = await guarded('raffles.manage', 'Error al actualizar el sorteo', async (actor) => {
-    const before = await prisma.raffles.findUniqueOrThrow({ where: { id: String(raffleId) } });
     const data = raffleData(input);
-    assertSafeRaffleChange(before, data, await raffleHasParticipants(raffleId));
+    const raffle = await prisma.$transaction(async (tx) => {
+      // Bloqueado: el proceso automático puede estar cerrando este mismo sorteo
+      await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${String(raffleId)}::uuid FOR UPDATE`;
+      const before = await tx.raffles.findUniqueOrThrow({ where: { id: String(raffleId) } });
+      if (before.status === 'canceled') throw new ValidationError('El sorteo está cancelado y ya no se puede editar.');
+      assertSafeRaffleChange(before, data, await raffleHasParticipants(raffleId, tx));
+      const datesChanged = minuteOf(before.end_date) !== minuteOf(data.end_date) || minuteOf(before.draw_date) !== minuteOf(data.draw_date);
+      if (before.status === 'active' && datesChanged) assertDrawGap(data, before.review_hours ?? (await getRaffleSettings()).reviewHours);
 
-    const raffle = await prisma.raffles.update({ where: { id: raffleId }, data });
-    const changes = Object.fromEntries(
-      (Object.keys(data) as Array<keyof RaffleData>)
-        .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(data[key]))
-        .map((key) => [key, { from: before[key], to: data[key] }]),
-    );
-    await audit(actor, 'raffle.update', 'raffle', raffleId, { changes });
+      const updated = await tx.raffles.update({ where: { id: raffleId }, data });
+      const changes = Object.fromEntries(
+        (Object.keys(data) as Array<keyof RaffleData>)
+          .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(data[key]))
+          .map((key) => [key, { from: before[key], to: data[key] }]),
+      );
+      await recordAudit({ actorId: actor.id, actorRole: actor.role, action: 'raffle.update', entityType: 'raffle', entityId: raffleId, data: { changes } }, tx);
+      return updated;
+    });
     // Si el sorteo activo pasa a aceptar suscriptores, inscribirlos
     if (raffle.status === 'active') await enrollActiveSubscribersInRaffle(raffle.id);
   });
@@ -614,33 +664,17 @@ export async function setRaffleStatus(raffleId: string, status: string): Promise
   const result = await guarded('raffles.manage', 'Error al cambiar el estado', async (actor) => {
     const raffle = await prisma.raffles.findUniqueOrThrow({ where: { id: String(raffleId) } });
     if (!(RAFFLE_TRANSITIONS[raffle.status] ?? []).includes(status)) {
-      throw new ValidationError(
-        status === 'drawn'
-          ? 'Para obtener ganadores, ejecuta el sorteo desde la pantalla de ejecución.'
-          : `No se puede pasar de "${raffle.status}" a "${status}".`,
-      );
+      throw new ValidationError('El sistema cierra, sortea y finaliza los sorteos en sus fechas; este cambio no se hace a mano.');
     }
 
-    if (status === 'closed') {
-      await closeRaffle(raffleId, actor);
-      return;
-    }
-
-    if (status === 'active') {
-      if (!raffle.end_date || raffle.end_date <= new Date()) {
-        throw new ValidationError('La fecha de cierre ya pasó. Actualízala antes de activar el sorteo.');
-      }
-      if (raffle.entry_mode !== 'subscribers_only' && !raffle.ticket_price) {
-        throw new ValidationError('Configura el precio del boleto antes de activar el sorteo.');
-      }
-    }
+    const deadlines = status === 'active' ? publishData(raffle, await getRaffleSettings()) : {};
 
     if (status === 'draft' && (await raffleHasParticipants(raffleId))) {
       throw new ValidationError('No puedes volver a borrador un sorteo con participaciones o pagos.');
     }
 
     // La actualización condicional evita carreras entre dos administradores
-    const updated = await prisma.raffles.updateMany({ where: { id: raffleId, status: raffle.status }, data: { status } });
+    const updated = await prisma.raffles.updateMany({ where: { id: raffleId, status: raffle.status }, data: { status, ...deadlines } });
     if (updated.count === 0) throw new ValidationError('El sorteo cambió mientras tanto. Recarga la página.');
     await audit(actor, 'raffle.status_change', 'raffle', raffleId, { from: raffle.status, to: status });
 

@@ -110,8 +110,8 @@ function toUserError(error: unknown, fallback: string): never {
 export type RafflePurchaseInput = PaymentProof & { tickets: number; amount?: number };
 
 /** Valida que el sorteo acepte compras ahora mismo y devuelve sus datos */
-export async function loadPurchasableRaffle(raffleId: string) {
-  const raffle = await prisma.raffles.findUnique({
+export async function loadPurchasableRaffle(raffleId: string, db: Tx | typeof prisma = prisma) {
+  const raffle = await db.raffles.findUnique({
     where: { id: String(raffleId ?? '') },
     select: { id: true, title: true, status: true, ticket_price: true, entry_mode: true, max_entries_per_user: true, start_date: true, end_date: true },
   });
@@ -157,6 +157,8 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
     return await prisma.$transaction(async (tx) => {
       // Bloquear el sorteo serializa las solicitudes del mismo sorteo (límites por usuario)
       await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${raffle.id}::uuid FOR UPDATE`;
+      // El sorteo pudo cerrar mientras se esperaba el bloqueo
+      await loadPurchasableRaffle(raffle.id, tx);
 
       const held = await ticketsHeldOrPending(tx, raffle.id, user.id);
       if (held.pendingRequests >= MAX_PENDING_REQUESTS_PER_RAFFLE) {

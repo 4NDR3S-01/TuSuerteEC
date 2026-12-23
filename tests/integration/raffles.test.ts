@@ -6,6 +6,8 @@ import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id
 import { approveManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { verifyDraw } from '../../src/lib/raffle/draw-algorithm';
 import { createRaffleEntries } from '../../src/lib/raffle/entries';
+import { closeRaffle } from '../../src/lib/raffle/raffle-algorithm';
+import { SYSTEM_ACTOR } from '../../src/lib/audit';
 
 beforeEach(resetDatabase);
 
@@ -23,13 +25,20 @@ function input(overrides: Partial<RaffleInput> = {}): RaffleInput {
     image_url: null,
     start_date: new globalThis.Date(Date.now() - 1000).toISOString(),
     end_date: new globalThis.Date(Date.now() + 5 * day).toISOString(),
-    draw_date: new globalThis.Date(Date.now() + 6 * day).toISOString(),
+    draw_date: new globalThis.Date(Date.now() + 7 * day).toISOString(),
+    min_tickets: 10,
     entry_mode: 'tickets_only',
     total_winners: 2,
     max_entries_per_user: null,
     ticket_price: 3,
     ...overrides,
   };
+}
+
+/** Cierra como lo hace el proceso automático y deja el sorteo listo para el botón de respaldo */
+async function closeForTest(raffleId: string) {
+  await prisma.$transaction((tx) => closeRaffle(tx, raffleId, SYSTEM_ACTOR, new Date()));
+  await prisma.raffles.update({ where: { id: raffleId }, data: { draw_date: new Date(Date.now() - 3_600_000) } });
 }
 
 async function addEntries(raffleId: string, users: Array<{ id: string }>, perUser = 2) {
@@ -90,7 +99,7 @@ describe('gestión de sorteos', () => {
     actAs(admin);
     expect((await setRaffleStatus(raffle.id, 'draft')).error).toBeTruthy();
     expect((await deleteRaffle(raffle.id)).error).toBeTruthy();
-    expect((await setRaffleStatus(raffle.id, 'closed')).error).toBeNull();
+    await closeForTest(raffle.id);
     expect((await setRaffleStatus(raffle.id, 'active')).error).toBeTruthy();
   });
 });
@@ -102,7 +111,7 @@ describe('cierre y ejecución verificable', () => {
     const raffle = await createRaffle({ entry_mode: 'tickets_only', total_winners: 2 });
     await addEntries(raffle.id, participants, 3);
     actAs(admin);
-    expect((await setRaffleStatus(raffle.id, 'closed')).error).toBeNull();
+    await closeForTest(raffle.id);
     return { admin, participants, raffle };
   }
 
@@ -122,7 +131,7 @@ describe('cierre y ejecución verificable', () => {
     actAs(buyer);
     const request = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     actAs(await createUser('admin'));
-    await setRaffleStatus(raffle.id, 'closed');
+    await closeForTest(raffle.id);
 
     actAs(await createUser('staff'));
     const approval = await approveManualPayment({ transactionId: request.transactionId as string });
@@ -160,7 +169,7 @@ describe('cierre y ejecución verificable', () => {
   it('detiene el sorteo si alguien alteró las participaciones después del cierre', async () => {
     const { admin, raffle } = await closedRaffleWithEntries();
     const intruder = await createUser();
-    await prisma.raffle_entries.create({ data: { raffle_id: raffle.id, user_id: intruder.id, ticket_number: '999999', entry_source: 'manual_purchase' } });
+    await prisma.raffle_entries.create({ data: { raffle_id: raffle.id, user_id: intruder.id, ticket_number: '999999', entry_source: 'manual_purchase', eligible: true } });
 
     actAs(admin);
     const result = await executeRaffleDrawAction(raffle.id);
@@ -180,7 +189,7 @@ describe('cierre y ejecución verificable', () => {
       await createRaffleEntries(tx, { raffleId: raffle.id, userId: buyer.id, entrySource: 'manual_purchase', count: 5 });
     });
     actAs(admin);
-    await setRaffleStatus(raffle.id, 'closed');
+    await closeForTest(raffle.id);
     const result = await executeRaffleDrawAction(raffle.id);
     expect(result.success).toBe(true);
     expect(result.data!.winners.map((w) => w.user_id)).toEqual([subscriber.id]);

@@ -56,7 +56,7 @@ export default async function RaffleResultPage({ params }: PageProps) {
   if (!raffle) notFound();
 
   const entries = await prisma.raffle_entries.findMany({
-    where: eligibleEntriesWhere(raffle.id, raffle.entry_mode),
+    where: eligibleEntriesWhere(raffle.id),
     select: { ticket_number: true },
     orderBy: { ticket_number: "asc" },
   });

@@ -52,9 +52,9 @@ export default async function ExecuteRafflePage({ params }: PageProps) {
   }
 
   // Obtener estadísticas del sorteo y ganadores si ya existe
-  // Solo cuentan los boletos válidos según la modalidad (p. ej., en "solo suscriptores" no cuentan los comprados)
+  // Solo cuentan los boletos de la lista fijada al cierre
   const [totalEntries, totalWinners, existingWinners] = await Promise.all([
-    prisma.raffle_entries.count({ where: eligibleEntriesWhere(id, raffle.entry_mode) }),
+    prisma.raffle_entries.count({ where: eligibleEntriesWhere(id) }),
     prisma.winners.count({ where: { raffle_id: id } }),
     prisma.winners.findMany({
       where: { raffle_id: id },

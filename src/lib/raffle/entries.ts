@@ -28,7 +28,9 @@ export async function createRaffleEntrySafe(tx: Tx, params: CreateEntryParams) {
     throw new Error('Sorteo no encontrado');
   }
 
-  if (raffle.status !== 'active') {
+  // Durante la revisión todavía se emiten los boletos de pagos enviados a tiempo
+  const accepts = raffle.status === 'active' || (raffle.status === 'verifying' && params.entrySource === 'manual_purchase');
+  if (!accepts) {
     throw new Error('El sorteo no está activo');
   }
 
@@ -144,7 +146,7 @@ async function enrollUserInRaffle(raffleId: string, userId: string, subscription
 
       if (maxConcurrent && maxConcurrent > 0) {
         const concurrent = await tx.raffle_entries.count({
-          where: { user_id: userId, entry_source: 'subscription', raffles: { status: 'active' } },
+          where: { user_id: userId, entry_source: 'subscription', raffles: { status: { in: ['active', 'verifying'] } } },
         });
         if (concurrent >= maxConcurrent) return false;
       }

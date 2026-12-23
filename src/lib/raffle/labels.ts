@@ -15,9 +15,11 @@ import {
 export const RAFFLE_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'info' | 'accent' }> = {
   draft: { label: 'Borrador', tone: 'neutral' },
   active: { label: 'Abierto', tone: 'success' },
+  verifying: { label: 'Verificando pagos', tone: 'warning' },
   closed: { label: 'Cerrado · por sortear', tone: 'warning' },
   drawn: { label: 'Sorteado', tone: 'info' },
   completed: { label: 'Finalizado', tone: 'neutral' },
+  canceled: { label: 'Cancelado', tone: 'neutral' },
 };
 
 export const ENTRY_MODES: Record<string, { label: string; description: string }> = {

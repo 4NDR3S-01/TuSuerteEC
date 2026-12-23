@@ -14,9 +14,9 @@ export default async function ParticipantHomePage() {
   const now = new Date();
 
   const [activeTickets, upcoming, pendingPayments, rejectedRecently, wins, subscription, openRaffles] = await Promise.all([
-    prisma.raffle_entries.count({ where: { user_id: user.id, raffles: { status: { in: ['active', 'closed'] } } } }),
+    prisma.raffle_entries.count({ where: { user_id: user.id, raffles: { status: { in: ['active', 'verifying', 'closed'] } } } }),
     prisma.raffles.findMany({
-      where: { status: { in: ['active', 'closed'] }, raffle_entries: { some: { user_id: user.id } } },
+      where: { status: { in: ['active', 'verifying', 'closed'] }, raffle_entries: { some: { user_id: user.id } } },
       orderBy: { draw_date: 'asc' },
       take: 5,
       select: { id: true, title: true, draw_date: true, _count: { select: { raffle_entries: { where: { user_id: user.id } } } } },

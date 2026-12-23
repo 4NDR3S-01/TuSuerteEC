@@ -31,7 +31,7 @@ export const PUBLIC_RAFFLE_SELECT = {
 } satisfies Prisma.rafflesSelect;
 
 /** Estados que el público puede ver (los borradores son internos) */
-export const PUBLIC_STATUSES = ['active', 'closed', 'drawn', 'completed'];
+export const PUBLIC_STATUSES = ['active', 'verifying', 'closed', 'drawn', 'completed', 'canceled'];
 
 export type PublicRaffleFilters = {
   q?: string;
