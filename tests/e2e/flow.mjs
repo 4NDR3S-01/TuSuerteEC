@@ -96,7 +96,7 @@ async function main() {
   const staff = await staffContext.newPage();
   await login(staff, 'staff@test.local', 'Clave12345');
   await staff.goto(`${BASE}/staff/pagos`);
-  await staff.getByRole('button', { name: /Carla Nueva Prueba/ }).click();
+  await staff.getByRole('link', { name: /Carla Nueva Prueba/ }).click();
   await shot(staff, 'staff-detalle-pago');
   await staff.getByRole('button', { name: 'Aprobar' }).click();
   await staff.getByRole('button', { name: 'Confirmar aprobación' }).click();

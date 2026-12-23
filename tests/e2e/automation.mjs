@@ -123,7 +123,7 @@ async function main() {
     const pending = await prisma.payment_transactions.findMany({ where: { raffle_id: raffleId, status: 'pending' }, select: { receipt_reference: true } });
     for (const { receipt_reference } of pending) {
       await staff.goto(`${BASE}/staff/pagos`);
-      await staff.getByRole('button', { name: new RegExp(receipt_reference) }).click();
+      await staff.getByRole('link', { name: new RegExp(receipt_reference) }).click();
       await staff.getByRole('button', { name: 'Aprobar' }).click();
       await staff.getByRole('button', { name: 'Confirmar aprobación' }).click();
       await staff.getByText(/Pago aprobado\./).waitFor({ timeout: 15000 });
@@ -181,7 +181,7 @@ async function main() {
   await winnerPage.getByRole('button', { name: 'Aceptar mi premio' }).click();
   await winnerPage.getByRole('heading', { name: 'Premio aceptado' }).waitFor({ timeout: 15000 });
   await staff.goto(`${BASE}/staff/ganadores`);
-  await staff.getByRole('tab', { name: /Por entregar/ }).click();
+  await staff.getByRole('link', { name: /Por entregar/ }).click();
   assert((await staff.getByRole('button', { name: 'Descalificar' }).count()) === 0, 'El staff no debe ver la opción de descalificar');
   await shot(staff, 'staff-por-entregar');
   await staff.getByRole('button', { name: 'Marcar entregado' }).first().click();
@@ -249,7 +249,8 @@ async function main() {
   await browser.close();
   assert(errors.length === 0, `Errores de JavaScript: ${errors.join(' | ')}`);
   console.log('Recorrido automático correcto');
-  console.log(`RAFFLE_ID=${available.id} DRAWN_RAFFLE_ID=${a.id} CANCELED_RAFFLE_ID=${b.id} LIVE_RAFFLE_ID=${live.id} PAYMENT_ID=${payment.id}`);
+  const { user_id } = payment;
+  console.log(`PERSON_ID=${user_id} RAFFLE_ID=${available.id} DRAWN_RAFFLE_ID=${a.id} CANCELED_RAFFLE_ID=${b.id} LIVE_RAFFLE_ID=${live.id} PAYMENT_ID=${payment.id}`);
 }
 
 main()

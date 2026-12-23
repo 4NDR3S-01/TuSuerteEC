@@ -3,6 +3,7 @@ import { formatDate } from '../../../lib/raffle/labels';
 import type { ReactNode } from "react";
 import { AppShell } from "../../../components/app/app-shell";
 import { getCurrentUser } from "../../../lib/auth/get-user";
+import { loadTodos } from "../../../lib/queries/participations";
 import { prisma } from "../../../lib/db";
 
 type DashboardLayoutProps = {
@@ -30,5 +31,5 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
     }
   }
   
-  return <AppShell subscription={subscriptionInfo}>{children}</AppShell>;
+  return <AppShell subscription={subscriptionInfo} todos={user ? await loadTodos(user.id, new Date()) : []}>{children}</AppShell>;
 }

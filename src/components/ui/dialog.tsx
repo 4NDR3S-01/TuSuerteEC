@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from './kit';
 
@@ -21,7 +21,8 @@ export function Dialog({ title, onClose, onSubmit, cta, busy = false, danger = f
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
-  useEffect(() => {
+  // Se cierra antes de salir de la página: solo así el navegador devuelve el foco
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
     return () => dialog?.close();

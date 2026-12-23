@@ -122,6 +122,7 @@ const PAGES = {
   '/administrador/ajustes/negocio': ['admin'],
   '/administrador/ajustes/correo': ['admin'],
   '/administrador/ajustes/plazos': ['admin'],
+  '/administrador/sorteos/nuevo': ['admin'],
 };
 
 async function main() {
@@ -148,6 +149,14 @@ async function main() {
       const response = await client.get(path);
       const ok = response.status === 200;
       check(ok === allowed.includes(role), `${role} ${path} → ${response.status} ${response.headers.get('location') ?? ''}`);
+    }
+  }
+
+  console.log('Descargas');
+  for (const [report, allowed] of Object.entries({ ingresos: ['admin'], participantes: ['admin'], equipo: ['admin'], ganadores: ['staff', 'admin'] })) {
+    for (const [role, client] of Object.entries(clients)) {
+      const { status } = await client.get(`/api/reportes/${report}`);
+      check((status === 200) === allowed.includes(role), `${role} descarga ${report} → ${status}`);
     }
   }
 
@@ -187,6 +196,9 @@ async function main() {
     ['disqualifyWinner', fakeId, 'Motivo de prueba'],
     ['updateSettings', 'raffles', { reviewHours: 1, postponeDays: 1, claimDays: 1 }],
     ['sendTestMail'],
+    ['retryMail', fakeId],
+    ['dismissMail', fakeId],
+    ['retryAllMails'],
     ['updateUserRole', fakeId, 'admin'],
     ['suspendUser', fakeId, 'x'],
     ['createPlan', { name: 'P', description: null, price: 1, currency: 'USD', interval: 'month', benefits: null, max_concurrent_raffles: null, is_active: true }],

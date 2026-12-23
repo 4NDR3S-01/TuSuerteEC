@@ -118,7 +118,7 @@ describe('lista de sorteos', () => {
   it('filtra, busca, pagina y dice en qué etapa va cada uno', async () => {
     for (let i = 0; i < 26; i += 1) await createRaffle({ title: `Moto ${i}` });
     await createRaffle({ title: 'Viaje', status: 'draft' });
-    await createRaffle({ title: 'Casa', status: 'completed', min_tickets: 77 });
+    await createRaffle({ title: 'Casa', status: 'completed', min_tickets: 98765 });
     const first = await loadRaffleList('admin', { page: 1 }, now);
     expect(first).toMatchObject({ total: 26, pages: 2, rows: { length: 25 }, counts: { 'en-curso': 26, borradores: 1, terminados: 1, todos: 28 } });
     expect(first.rows[0].stage.now).toBe('Se venden boletos.');
@@ -127,7 +127,7 @@ describe('lista de sorteos', () => {
     expect(staff.total).toBe(27);
     expect(staff.counts.borradores).toBe(0);
     expect((await loadRaffleList('staff', { state: 'borradores', page: 1 }, now)).total).toBe(0);
-    expect(JSON.stringify(await loadRaffleList('staff', { state: 'terminados', page: 1 }, now))).not.toMatch(/min_?tickets|77/i);
+    expect(JSON.stringify(await loadRaffleList('staff', { state: 'terminados', page: 1 }, now))).not.toMatch(/min_?tickets|98765/i);
     expect((await loadRaffleList('participant', { state: 'todos', page: 1 }, now)).total).toBe(0);
   });
 });

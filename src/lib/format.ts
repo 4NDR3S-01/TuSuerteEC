@@ -50,3 +50,11 @@ export function timeAgo(value: string | Date, now: Date): string {
   const [amount, one, many] = minutes < 60 ? [minutes, 'minuto', 'minutos'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hora', 'horas'] : [Math.floor(minutes / 1440), 'día', 'días'];
   return `hace ${amount} ${amount === 1 ? one : many}`;
 }
+
+/** Tiempo que falta en palabras: "Te quedan 3 días" */
+export function timeLeft(value: string | Date, now: Date): string {
+  const hours = Math.floor((new Date(value).getTime() - now.getTime()) / 3_600_000);
+  if (hours < 1) return 'Queda menos de una hora';
+  const [amount, one, many] = hours < 48 ? [hours, 'hora', 'horas'] : [Math.floor(hours / 24), 'día', 'días'];
+  return `${amount === 1 ? 'Te queda' : 'Te quedan'} ${amount} ${amount === 1 ? one : many}`;
+}
