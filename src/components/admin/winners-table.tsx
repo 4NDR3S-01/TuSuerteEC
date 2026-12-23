@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Camera, CheckCircle2, Download, Loader2, Mail, MessageSquare, Phone, PhoneCall, Search, Trophy, X } from 'lucide-react';
+import { Ban, Camera, CheckCircle2, Download, Loader2, Mail, MessageSquare, Phone, PhoneCall, Search, Trophy, X } from 'lucide-react';
 import { markWinnerContacted, markWinnerDelivered, setWinnerTestimonial } from '../../lib/actions/admin';
+import { disqualifyWinner, registerAcceptance } from '../../lib/actions/prizes';
 import { uploadFile } from '../../lib/upload-client';
 import { useToast } from '../../hooks/use-toast';
-import { WINNER_STATUS, formatDateTime } from '../../lib/raffle/labels';
+import { FORFEIT_REASONS, WINNER_STATUS, formatDateTime } from '../../lib/raffle/labels';
 import { downloadCsv, toCsv } from '../../lib/csv';
 import { Badge, Button, Card, EmptyState, Field, SectionHeader, inputStyles } from '../ui/kit';
 import { cn } from '../../lib/utils';
@@ -21,16 +22,30 @@ type Winner = {
   delivery_photo_url: string | null;
   notes: string | null;
   testimonial: string | null;
+  claim_deadline: string | null;
+  accepted_at: string | null;
+  forfeited_at: string | null;
+  forfeit_reason: string | null;
+  forfeit_detail: string | null;
+  replaces_id: string | null;
   created_at: string;
   raffles: { id: string; title: string; draw_date: string | null };
   profiles: { full_name: string | null; email: string | null; phone_number: string | null };
   raffle_entries?: { ticket_number: string } | null;
 };
 
-type Action = 'contacted' | 'delivered' | 'testimonial';
+type Action = 'contacted' | 'accepted' | 'delivered' | 'testimonial' | 'disqualify';
+
+const ACTION_TITLE: Record<Action, string> = {
+  contacted: 'Registrar contacto',
+  accepted: 'Registrar que aceptó',
+  delivered: 'Registrar entrega',
+  testimonial: 'Testimonio del ganador',
+  disqualify: 'Descalificar ganador',
+};
 
 /** Seguimiento de ganadores: contacto, entrega con foto y testimonio autorizado */
-export function WinnersTable({ winners }: { winners: Winner[] }) {
+export function WinnersTable({ winners, canDisqualify = false }: { winners: Winner[]; canDisqualify?: boolean }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [statusFilter, setStatusFilter] = useState('pending_contact');
@@ -59,7 +74,7 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
   const openAction = (winner: Winner, next: Action) => {
     setSelected(winner);
     setAction(next);
-    setNotes(winner.notes ?? '');
+    setNotes(next === 'accepted' || next === 'disqualify' ? '' : (winner.notes ?? ''));
     setTestimonial(winner.testimonial ?? '');
     setPhoto(null);
   };
@@ -68,9 +83,13 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
     if (!selected || !action) return;
     setBusy(true);
     try {
-      let result: { error: string | null };
+      let result: { error?: string | null };
       if (action === 'contacted') {
         result = await markWinnerContacted(selected.id, notes || null);
+      } else if (action === 'accepted') {
+        result = await registerAcceptance(selected.id, notes);
+      } else if (action === 'disqualify') {
+        result = await disqualifyWinner(selected.id, notes);
       } else if (action === 'delivered') {
         const photoUrl = photo ? await uploadFile(photo, 'winners-photos') : selected.delivery_photo_url;
         result = await markWinnerDelivered(selected.id, notes || null, photoUrl);
@@ -115,7 +134,9 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
   const tabs = [
     { value: 'pending_contact', label: `Por contactar (${counts.pending_contact ?? 0})` },
     { value: 'contacted', label: `Contactados (${counts.contacted ?? 0})` },
+    { value: 'accepted', label: `Por entregar (${counts.accepted ?? 0})` },
     { value: 'prize_delivered', label: `Entregados (${counts.prize_delivered ?? 0})` },
+    { value: 'forfeited', label: `Perdieron el puesto (${counts.forfeited ?? 0})` },
     { value: 'all', label: 'Todos' },
   ];
 
@@ -124,7 +145,7 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
       <SectionHeader
         as="h1"
         title="Ganadores"
-        description="Contacta a cada ganador, registra la entrega con foto y, si lo autoriza, su testimonio."
+        description="Cada ganador tiene un plazo para aceptar; si no responde, el sistema pasa el premio al suplente. Entrega solo premios aceptados."
         action={<Button variant="secondary" onClick={exportCsv}><Download aria-hidden /> Exportar CSV</Button>}
       />
 
@@ -156,13 +177,15 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
         <div className="grid gap-4 lg:grid-cols-2">
           {visible.map((winner) => {
             const status = WINNER_STATUS[winner.status] ?? WINNER_STATUS.pending_contact;
+            const awaiting = winner.status === 'pending_contact' || winner.status === 'contacted';
+            const open = awaiting || winner.status === 'accepted';
             return (
               <Card key={winner.id} className="flex flex-col gap-4 p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs text-[color:var(--muted-foreground)]">{winner.raffles.title}</p>
                     <p className="font-bold">{winner.prize_position}° lugar · {winner.profiles.full_name}</p>
-                    <p className="font-mono text-sm text-[color:var(--muted-foreground)]">Boleto #{winner.raffle_entries?.ticket_number ?? '—'}</p>
+                    <p className="font-mono text-sm text-[color:var(--muted-foreground)]">Boleto #{winner.raffle_entries?.ticket_number ?? '—'}{winner.replaces_id && ' · suplente'}</p>
                   </div>
                   <Badge tone={status.tone}>{status.label}</Badge>
                 </div>
@@ -178,6 +201,9 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
                     {winner.contacted_at && ` · contactado ${formatDateTime(winner.contacted_at)}`}
                     {winner.delivered_at && ` · entregado ${formatDateTime(winner.delivered_at)}`}
                   </p>
+                  {awaiting && winner.claim_deadline && <p className="font-semibold">Debe aceptar antes del {formatDateTime(winner.claim_deadline)}</p>}
+                  {winner.accepted_at && <p className="text-xs text-[color:var(--muted-foreground)]">Aceptó el {formatDateTime(winner.accepted_at)}</p>}
+                  {winner.forfeited_at && <p className="text-xs text-[color:var(--muted-foreground)]">{FORFEIT_REASONS[winner.forfeit_reason ?? '']} · {formatDateTime(winner.forfeited_at)}{winner.forfeit_detail && ` · ${winner.forfeit_detail}`}</p>}
                   {winner.notes && <p className="rounded-lg bg-[color:var(--muted)] p-2 text-xs">{winner.notes}</p>}
                 </div>
                 {winner.delivery_photo_url && (
@@ -185,13 +211,11 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
                   <img src={winner.delivery_photo_url} alt={`Entrega del premio a ${winner.profiles.full_name}`} className="h-40 w-full rounded-xl object-cover" />
                 )}
                 <div className="mt-auto flex flex-wrap gap-1 border-t border-[color:var(--border)] pt-3">
-                  {winner.status !== 'prize_delivered' && (
-                    <>
-                      <Button size="sm" variant="ghost" onClick={() => openAction(winner, 'contacted')}><PhoneCall aria-hidden /> Registrar contacto</Button>
-                      <Button size="sm" variant="ghost" onClick={() => openAction(winner, 'delivered')}><CheckCircle2 aria-hidden /> Marcar entregado</Button>
-                    </>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => openAction(winner, 'testimonial')}><MessageSquare aria-hidden /> Testimonio</Button>
+                  {open && <Button size="sm" variant="ghost" onClick={() => openAction(winner, 'contacted')}><PhoneCall aria-hidden /> Registrar contacto</Button>}
+                  {awaiting && <Button size="sm" variant="ghost" onClick={() => openAction(winner, 'accepted')}><CheckCircle2 aria-hidden /> Registrar que aceptó</Button>}
+                  {winner.status === 'accepted' && <Button size="sm" onClick={() => openAction(winner, 'delivered')}><CheckCircle2 aria-hidden /> Marcar entregado</Button>}
+                  {winner.status === 'prize_delivered' && <Button size="sm" variant="ghost" onClick={() => openAction(winner, 'testimonial')}><MessageSquare aria-hidden /> Testimonio</Button>}
+                  {open && canDisqualify && <Button size="sm" variant="ghost" onClick={() => openAction(winner, 'disqualify')}><Ban aria-hidden /> Descalificar</Button>}
                 </div>
               </Card>
             );
@@ -204,7 +228,7 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
           <div role="dialog" aria-modal="true" aria-labelledby="winner-dialog-title" className="max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-[color:var(--background)] p-6 shadow-2xl sm:rounded-3xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <h2 id="winner-dialog-title" className="text-lg font-bold">
-                {action === 'contacted' ? 'Registrar contacto' : action === 'delivered' ? 'Registrar entrega' : 'Testimonio del ganador'}
+                {ACTION_TITLE[action]}
               </h2>
               <button type="button" onClick={() => setAction(null)} className="rounded-lg p-1.5 hover:bg-[color:var(--muted)]" aria-label="Cerrar"><X className="size-5" aria-hidden /></button>
             </div>
@@ -215,8 +239,12 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
                 <textarea id="w-testimonial" rows={4} maxLength={600} className={inputStyles} value={testimonial} onChange={(e) => setTestimonial(e.target.value)} />
               </Field>
             ) : (
-              <Field label="Notas internas" htmlFor="w-notes">
-                <textarea id="w-notes" rows={3} maxLength={1000} className={inputStyles} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={action === 'contacted' ? 'Ej.: confirmó datos, entrega el viernes' : 'Ej.: entregado en oficina, verificó cédula'} />
+              <Field
+                label={action === 'disqualify' ? 'Causa según las bases' : action === 'accepted' ? '¿Cómo y cuándo aceptó?' : 'Notas internas'}
+                htmlFor="w-notes"
+                hint={action === 'disqualify' ? 'El premio pasa al suplente y no se puede deshacer. El público verá solo «Descalificado»; la causa queda en la auditoría.' : undefined}
+              >
+                <textarea id="w-notes" rows={3} maxLength={1000} className={inputStyles} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={{ contacted: 'Ej.: no contestó, volver a llamar mañana', accepted: 'Ej.: aceptó por teléfono el martes a las 10:00', delivered: 'Ej.: entregado en oficina, verificó cédula', disqualify: 'Ej.: la cédula no corresponde a la persona' }[action]} />
               </Field>
             )}
 
@@ -230,7 +258,7 @@ export function WinnersTable({ winners }: { winners: Winner[] }) {
 
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setAction(null)} disabled={busy}>Cancelar</Button>
-              <Button onClick={submit} disabled={busy}>{busy && <Loader2 className="animate-spin" aria-hidden />} Guardar</Button>
+              <Button variant={action === 'disqualify' ? 'danger' : 'primary'} onClick={submit} disabled={busy}>{busy && <Loader2 className="animate-spin" aria-hidden />} Guardar</Button>
             </div>
           </div>
         </div>

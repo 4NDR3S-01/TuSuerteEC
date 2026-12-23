@@ -10,19 +10,21 @@ type Props = {
   commitment: string;
   entriesHash: string;
   tickets: string[];
+  /** Ganadores y suplentes, según el orden en que los eligió el algoritmo */
   winningTickets: string[];
+  drawOrders: number[];
   raffleTitle: string;
 };
 
 /** Repite el cálculo del sorteo en el navegador del visitante, sin depender del servidor */
-export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTickets, raffleTitle }: Props) {
+export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTickets, drawOrders, raffleTitle }: Props) {
   const [result, setResult] = useState<DrawVerification | null>(null);
   const [running, setRunning] = useState(false);
 
   const run = async () => {
     setRunning(true);
     try {
-      setResult(await verifyDraw({ seed, commitment, entriesHash, ticketNumbers: tickets, winningTickets }));
+      setResult(await verifyDraw({ seed, commitment, entriesHash, ticketNumbers: tickets, winningTickets, drawOrders }));
     } finally {
       setRunning(false);
     }
@@ -35,7 +37,7 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
       `Semilla: ${seed}`,
       `Compromiso (SHA-256 de la semilla): ${commitment}`,
       `Huella de boletos (SHA-256): ${entriesHash}`,
-      `Ganadores en orden: ${winningTickets.join(', ')}`,
+      `Ganadores y suplentes (orden: boleto): ${winningTickets.map((ticket, index) => `${drawOrders[index]}: ${ticket}`).join(', ')}`,
       '',
       'Boletos participantes (ordenados):',
       ...tickets,
@@ -52,7 +54,7 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
     ? [
         { ok: result.commitmentMatches, label: 'La semilla revelada coincide con el compromiso publicado al cierre' },
         { ok: result.entriesHashMatches, label: 'La lista de boletos es la misma que se fijó al cierre' },
-        { ok: result.winnersMatch, label: 'Los ganadores coinciden con los que produce el algoritmo' },
+        { ok: result.winnersMatch, label: 'Los ganadores y suplentes coinciden con los que produce el algoritmo' },
       ]
     : [];
   const allOk = checks.length > 0 && checks.every((check) => check.ok);
@@ -85,7 +87,7 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
           </ul>
           <Notice tone={allOk ? 'success' : 'danger'} title={allOk ? 'Resultado verificado' : 'La verificación falló'}>
             {allOk
-              ? `Tu navegador obtuvo los mismos ganadores: ${result.recomputedWinners.join(', ')}.`
+              ? `Tu navegador obtuvo los mismos boletos: ${result.recomputedWinners.join(', ')}.${result.skippedTickets.length > 0 ? ` Se omitieron por tener la cuenta suspendida: ${result.skippedTickets.join(', ')}.` : ''}`
               : 'Los datos publicados no coinciden. Escríbenos para revisarlo.'}
           </Notice>
         </div>

@@ -78,3 +78,27 @@ describe('algoritmo de sorteo sha256-v1', () => {
     expect(generateSeed()).toMatch(/^[0-9a-f]{64}$/);
   });
 });
+
+describe('suplentes', () => {
+  const tickets = Array.from({ length: 40 }, (_, index) => String(index + 1).padStart(6, '0'));
+
+  it('pedir más puestos no cambia los primeros', async () => {
+    for (let i = 0; i < 50; i += 1) {
+      const seed = generateSeed();
+      const [ten, three] = await Promise.all([selectWinningTickets(tickets, 10, seed), selectWinningTickets(tickets, 3, seed)]);
+      expect(ten.slice(0, 3)).toEqual(three);
+    }
+  });
+
+  it('verifica a cada suplente en su orden y señala los puestos omitidos', async () => {
+    const seed = generateSeed();
+    const order = await selectWinningTickets(tickets, 5, seed);
+    const base = { seed, commitment: await computeCommitment(seed), entriesHash: await computeEntriesHash(tickets), ticketNumbers: tickets };
+    // Puestos 1 y 2, y un suplente que ocupó el orden 5
+    const winningTickets = [order[0], order[1], order[4]];
+    expect(await verifyDraw({ ...base, winningTickets, drawOrders: [1, 2, 5] })).toMatchObject({ winnersMatch: true, skippedTickets: [order[2], order[3]] });
+    expect((await verifyDraw({ ...base, winningTickets, drawOrders: [1, 2, 4] })).winnersMatch).toBe(false);
+    expect((await verifyDraw({ ...base, winningTickets: [order[1], order[0], order[4]], drawOrders: [1, 2, 5] })).winnersMatch).toBe(false);
+    expect((await verifyDraw({ ...base, winningTickets, drawOrders: [1, 1, 5] })).winnersMatch).toBe(false);
+  });
+});

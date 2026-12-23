@@ -88,6 +88,8 @@ export type DrawVerification = {
   entriesHashMatches: boolean;
   winnersMatch: boolean;
   recomputedWinners: string[];
+  /** Boletos que el cálculo eligió entre los publicados y que se omitieron (cuentas suspendidas) */
+  skippedTickets: string[];
 };
 
 /** Recalcula un sorteo publicado y compara cada dato con lo registrado */
@@ -97,17 +99,24 @@ export async function verifyDraw(params: {
   entriesHash: string;
   ticketNumbers: readonly string[];
   winningTickets: readonly string[];
+  /** Orden en el cálculo de cada boleto; sin él se asume 1, 2, 3… Los suplentes pueden dejar saltos. */
+  drawOrders?: readonly number[];
 }): Promise<DrawVerification> {
-  const [commitment, entriesHash, recomputedWinners] = await Promise.all([
+  const drawOrders = params.drawOrders ?? params.winningTickets.map((_, index) => index + 1);
+  const [commitment, entriesHash, order] = await Promise.all([
     computeCommitment(params.seed),
     computeEntriesHash(params.ticketNumbers),
-    selectWinningTickets(params.ticketNumbers, params.winningTickets.length, params.seed),
+    selectWinningTickets(params.ticketNumbers, Math.max(0, ...drawOrders), params.seed),
   ]);
+
+  const recomputedWinners = drawOrders.map((position) => order[position - 1]);
+  const published = new Set(drawOrders);
 
   return {
     commitmentMatches: commitment === params.commitment,
     entriesHashMatches: entriesHash === params.entriesHash,
-    winnersMatch: recomputedWinners.join(',') === params.winningTickets.join(','),
+    winnersMatch: published.size === params.winningTickets.length && recomputedWinners.join(',') === params.winningTickets.join(','),
     recomputedWinners,
+    skippedTickets: order.filter((_, index) => !published.has(index + 1)),
   };
 }

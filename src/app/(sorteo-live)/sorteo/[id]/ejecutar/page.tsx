@@ -58,7 +58,7 @@ export default async function ExecuteRafflePage({ params }: PageProps) {
     prisma.raffle_entries.count({ where: eligibleEntriesWhere(id) }),
     prisma.winners.count({ where: { raffle_id: id } }),
     prisma.winners.findMany({
-      where: { raffle_id: id },
+      where: { raffle_id: id, status: { not: 'forfeited' } },
       include: {
         raffle_entries: { select: { ticket_number: true } },
         profiles: { select: { full_name: true } },

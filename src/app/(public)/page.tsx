@@ -84,11 +84,13 @@ export default async function HomePage() {
         prize_description: true,
         drawn_at: true,
         winners: {
+          where: { status: { not: "forfeited" } },
           orderBy: { prize_position: "asc" },
           take: 3,
           select: {
             id: true,
             status: true,
+            prize_position: true,
             raffle_entries: { select: { ticket_number: true } },
             profiles: { select: { full_name: true } },
           },
@@ -272,11 +274,11 @@ export default async function HomePage() {
                   <p className="text-xs text-[color:var(--muted-foreground)]">Sorteado el {formatDate(raffle.drawn_at)}</p>
                   <h3 className="mt-1 font-bold">{raffle.title}</h3>
                   <ul className="mt-4 flex-1 space-y-2 text-sm">
-                    {raffle.winners.map((winner, index) => (
+                    {raffle.winners.map((winner) => (
                       <li key={winner.id} className="flex items-center justify-between gap-2 rounded-xl bg-[color:var(--muted)] px-3 py-2">
                         <span className="flex items-center gap-2 font-medium">
                           <Trophy className="size-4 text-[color:var(--accent)]" aria-hidden />
-                          {index + 1}° {abbreviateName(winner.profiles?.full_name)}
+                          {winner.prize_position}° {abbreviateName(winner.profiles?.full_name)}
                         </span>
                         <span className="font-mono text-xs text-[color:var(--muted-foreground)]">#{winner.raffle_entries?.ticket_number}</span>
                       </li>

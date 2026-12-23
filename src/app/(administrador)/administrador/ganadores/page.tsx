@@ -6,5 +6,5 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminWinnersPage() {
   await requirePagePermission('winners.manage', '/administrador/ganadores');
-  return <WinnersTable winners={(await loadWinners()) as any} />;
+  return <WinnersTable winners={(await loadWinners()) as any} canDisqualify />;
 }

@@ -7,7 +7,7 @@ import { DrawVerifier } from "../../../../components/raffles/draw-verifier";
 import { Badge, Card, Notice } from "../../../../components/ui/kit";
 import { prisma } from "../../../../lib/db";
 import { eligibleEntriesWhere } from "../../../../lib/raffle/raffle-algorithm";
-import { ENTRY_MODES, WINNER_STATUS, abbreviateName, formatDateTime } from "../../../../lib/raffle/labels";
+import { ENTRY_MODES, FORFEIT_REASONS, PUBLIC_WINNER_STATUS, abbreviateName, formatDateTime } from "../../../../lib/raffle/labels";
 
 type PageProps = { params: Promise<{ id: string }> };
 
@@ -30,10 +30,13 @@ async function loadResult(id: string) {
       drawn_at: true,
       draw_date: true,
       winners: {
-        orderBy: { prize_position: "asc" },
+        orderBy: [{ prize_position: "asc" }, { draw_order: "asc" }],
         select: {
           id: true,
           prize_position: true,
+          draw_order: true,
+          forfeit_reason: true,
+          forfeited_at: true,
           status: true,
           delivered_at: true,
           raffle_entries: { select: { ticket_number: true } },
@@ -62,6 +65,12 @@ export default async function RaffleResultPage({ params }: PageProps) {
   });
   const tickets = entries.map((entry) => entry.ticket_number);
   const drawn = raffle.status !== "closed" && raffle.draw_seed;
+  // Un puesto puede haber pasado por varios boletos: el actual y los que lo perdieron
+  const positions = Array.from(new Set(raffle.winners.map((winner) => winner.prize_position))).map((position) => {
+    const history = raffle.winners.filter((winner) => winner.prize_position === position);
+    return { position, current: history.find((winner) => winner.status !== "forfeited"), previous: history.filter((winner) => winner.status === "forfeited") };
+  });
+  const byDrawOrder = [...raffle.winners].sort((a, b) => (a.draw_order ?? 0) - (b.draw_order ?? 0));
   const legacy = drawn && raffle.draw_algorithm !== "sha256-v1";
 
   return (
@@ -80,21 +89,34 @@ export default async function RaffleResultPage({ params }: PageProps) {
         <section className="space-y-3">
           <h2 className="text-xl font-bold">Ganadores</h2>
           <ul className="space-y-2">
-            {raffle.winners.map((winner) => {
-              const status = WINNER_STATUS[winner.status] ?? WINNER_STATUS.pending_contact;
+            {positions.map(({ position, current, previous }) => {
+              const status = current ? (PUBLIC_WINNER_STATUS[current.status] ?? PUBLIC_WINNER_STATUS.pending_contact) : null;
               return (
-                <li key={winner.id}>
-                  <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-                    <span className="flex items-center gap-3">
-                      <span className="flex size-10 items-center justify-center rounded-xl bg-[color:var(--accent-soft)] text-[color:var(--accent)]">
-                        <Trophy className="size-5" aria-hidden />
+                <li key={position}>
+                  <Card className="space-y-3 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="flex items-center gap-3">
+                        <span className="flex size-10 items-center justify-center rounded-xl bg-[color:var(--accent-soft)] text-[color:var(--accent)]">
+                          <Trophy className="size-5" aria-hidden />
+                        </span>
+                        <span>
+                          <span className="block font-semibold">{position}° lugar · {current ? abbreviateName(current.profiles?.full_name) : "Desierto"}</span>
+                          <span className="font-mono text-sm text-[color:var(--muted-foreground)]">
+                            {current ? `Boleto #${current.raffle_entries?.ticket_number}` : "No quedaron boletos para un suplente"}
+                          </span>
+                        </span>
                       </span>
-                      <span>
-                        <span className="block font-semibold">{winner.prize_position}° lugar · {abbreviateName(winner.profiles?.full_name)}</span>
-                        <span className="font-mono text-sm text-[color:var(--muted-foreground)]">Boleto #{winner.raffle_entries?.ticket_number}</span>
-                      </span>
-                    </span>
-                    <Badge tone={status.tone}>{status.label}</Badge>
+                      {status && <Badge tone={status.tone}>{status.label}</Badge>}
+                    </div>
+                    {previous.length > 0 && (
+                      <ul className="space-y-1 border-t border-[color:var(--border)] pt-3 text-sm text-[color:var(--muted-foreground)]">
+                        {previous.map((winner) => (
+                          <li key={winner.id}>
+                            Antes: boleto <span className="font-mono">#{winner.raffle_entries?.ticket_number}</span> · {FORFEIT_REASONS[winner.forfeit_reason ?? ""] ?? "Perdió el puesto"} ({formatDateTime(winner.forfeited_at)})
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </Card>
                 </li>
               );
@@ -151,7 +173,8 @@ export default async function RaffleResultPage({ params }: PageProps) {
               commitment={raffle.draw_commitment}
               entriesHash={raffle.entries_hash}
               tickets={tickets}
-              winningTickets={raffle.winners.map((winner) => winner.raffle_entries?.ticket_number ?? "")}
+              winningTickets={byDrawOrder.map((winner) => winner.raffle_entries?.ticket_number ?? "")}
+              drawOrders={byDrawOrder.map((winner) => winner.draw_order ?? winner.prize_position ?? 0)}
               raffleTitle={raffle.title}
             />
           </Card>
@@ -167,6 +190,7 @@ export default async function RaffleResultPage({ params }: PageProps) {
             <li>También publica la huella de la lista de boletos participantes, ordenada y separada por saltos de línea.</li>
             <li>Al sortear, para cada puesto se calcula SHA-256(&quot;semilla:huella:puesto:intento&quot;). Los primeros 4 bytes forman un número; si cae en el rango sin sesgo, el ganador es el boleto en la posición (número mod boletos restantes).</li>
             <li>El boleto elegido sale de la lista y se repite para el siguiente puesto.</li>
+            <li>Si un ganador no acepta a tiempo, renuncia o es descalificado, el puesto pasa al boleto que el mismo cálculo elige a continuación. Solo se omiten las cuentas suspendidas.</li>
           </ol>
         </details>
 

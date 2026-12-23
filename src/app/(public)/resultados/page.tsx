@@ -4,7 +4,7 @@ import { ArrowRight, Trophy } from "lucide-react";
 
 import { Badge, Card, EmptyState, SectionHeader } from "../../../components/ui/kit";
 import { prisma } from "../../../lib/db";
-import { WINNER_STATUS, abbreviateName, formatDate, prizeCategory } from "../../../lib/raffle/labels";
+import { PUBLIC_WINNER_STATUS, abbreviateName, formatDate, prizeCategory } from "../../../lib/raffle/labels";
 
 export const metadata: Metadata = {
   title: "Resultados de sorteos",
@@ -25,6 +25,7 @@ export default async function ResultsPage() {
       drawn_at: true,
       _count: { select: { raffle_entries: true } },
       winners: {
+        where: { status: { not: "forfeited" } },
         orderBy: { prize_position: "asc" },
         select: { id: true, status: true, prize_position: true, raffle_entries: { select: { ticket_number: true } }, profiles: { select: { full_name: true } } },
       },
@@ -58,7 +59,7 @@ export default async function ResultsPage() {
                 </div>
                 <ul className="mt-4 flex-1 space-y-2">
                   {raffle.winners.map((winner) => {
-                    const status = WINNER_STATUS[winner.status] ?? WINNER_STATUS.pending_contact;
+                    const status = PUBLIC_WINNER_STATUS[winner.status] ?? PUBLIC_WINNER_STATUS.pending_contact;
                     return (
                       <li key={winner.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[color:var(--muted)] px-3 py-2 text-sm">
                         <span className="flex items-center gap-2 font-medium">

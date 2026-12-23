@@ -126,7 +126,7 @@ export default async function MyTicketsPage({ searchParams }: PageProps) {
                       Este sorteo se canceló y los boletos ya no participan. <Link href="/app/boletos?vista=pagos" className="font-semibold text-[color:var(--accent)] hover:underline">Revisa tu devolución</Link>.
                     </p>
                   )}
-                  {won && <p className="mt-3 text-sm text-[color:var(--success)]">Nuestro equipo te contactará para coordinar la entrega del premio.</p>}
+                  {won && <p className="mt-3 text-sm text-[color:var(--success)]">Revisa en <Link href="/app" className="font-semibold underline">tu inicio</Link> el estado de tu premio y el plazo para aceptarlo.</p>}
                 </Card>
               );
             })}

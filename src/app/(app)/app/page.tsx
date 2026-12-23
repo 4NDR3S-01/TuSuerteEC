@@ -4,6 +4,7 @@ import { prisma } from '../../../lib/db';
 import { requirePageUser } from '../../../lib/auth/get-user';
 import { formatDate, formatDateTime } from '../../../lib/raffle/labels';
 import { listPublicRaffles } from '../../../lib/queries/public';
+import { PrizeClaim } from '../../../components/raffles/prize-claim';
 import { RaffleCard } from '../../../components/raffles/raffle-card';
 import { ButtonLink, Card, EmptyState, Notice, SectionHeader } from '../../../components/ui/kit';
 
@@ -28,9 +29,9 @@ export default async function ParticipantHomePage() {
       select: { id: true, rejection_reason: true },
     }),
     prisma.winners.findMany({
-      where: { user_id: user.id },
+      where: { user_id: user.id, status: { not: 'forfeited' } },
       orderBy: { created_at: 'desc' },
-      select: { id: true, status: true, prize_position: true, raffles: { select: { id: true, title: true, prize_description: true } } },
+      select: { id: true, status: true, prize_position: true, claim_deadline: true, raffles: { select: { id: true, title: true, prize_description: true } } },
     }),
     prisma.subscriptions.findFirst({
       where: { user_id: user.id, status: 'active', current_period_end: { gt: now } },
@@ -40,7 +41,7 @@ export default async function ParticipantHomePage() {
     listPublicRaffles({}, 3),
   ]);
 
-  const pendingPrize = wins.find((win) => win.status !== 'prize_delivered');
+  const openPrizes = wins.filter((win) => win.status !== 'prize_delivered');
   const firstName = user.fullName.split(' ')[0];
 
   const stats = [
@@ -62,12 +63,13 @@ export default async function ParticipantHomePage() {
         <p className="text-[color:var(--muted-foreground)]">Este es el resumen de tu participación.</p>
       </div>
 
-      {pendingPrize && (
-        <Notice tone="success" icon={Trophy} title={`¡Ganaste en "${pendingPrize.raffles.title}"!`}>
-          Premio: {pendingPrize.raffles.prize_description}. Nuestro equipo te contactará al teléfono y correo de tu cuenta; verifica que estén actualizados en{' '}
-          <Link href="/app/settings" className="font-semibold underline">Configuración</Link>.
-        </Notice>
-      )}
+      {openPrizes.map((win) => (
+        <PrizeClaim
+          key={win.id}
+          prize={{ id: win.id, status: win.status, position: win.prize_position, deadline: win.claim_deadline?.toISOString() ?? null, raffleTitle: win.raffles.title, description: win.raffles.prize_description }}
+          contact={{ phone: user.phoneNumber ?? null, email: user.email }}
+        />
+      ))}
       {rejectedRecently && (
         <Notice tone="danger" title="Uno de tus pagos no pudo verificarse">
           Motivo: {rejectedRecently.rejection_reason}. <Link href={`/app/pagos/${rejectedRecently.id}`} className="font-semibold underline">Ver detalle</Link>

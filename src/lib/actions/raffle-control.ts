@@ -5,6 +5,7 @@ import { recordAudit } from '../audit';
 import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
 import { prisma } from '../db';
 import { CancelError, cancelRaffle } from '../raffle/cancel';
+import { AWAITING_STATUSES } from '../raffle/winners';
 
 type ActionResult = { success: boolean; error?: string };
 
@@ -64,11 +65,21 @@ export async function pauseRaffle(raffleId: string, reason: string): Promise<Act
 export async function resumeRaffle(raffleId: string): Promise<ActionResult> {
   return control(raffleId, async (admin, id) => {
     await prisma.$transaction(async (tx) => {
-      const resumed = await tx.raffles.updateMany({
-        where: { id, automation_paused_at: { not: null } },
-        data: { automation_paused_at: null, pause_reason: null },
+      const [raffle] = await tx.$queryRaw<Array<{ automation_paused_at: Date | null }>>`
+        SELECT automation_paused_at FROM raffles WHERE id = ${id}::uuid FOR UPDATE
+      `;
+      if (!raffle?.automation_paused_at) throw new ControlError('Este sorteo no está en pausa.');
+      await tx.raffles.update({ where: { id }, data: { automation_paused_at: null, pause_reason: null } });
+
+      // El tiempo en pausa no se le descuenta a los ganadores
+      const pausedMs = Date.now() - raffle.automation_paused_at.getTime();
+      const waiting = await tx.winners.findMany({
+        where: { raffle_id: id, status: { in: AWAITING_STATUSES }, claim_deadline: { gt: raffle.automation_paused_at } },
+        select: { id: true, claim_deadline: true },
       });
-      if (resumed.count === 0) throw new ControlError('Este sorteo no está en pausa.');
+      for (const winner of waiting) {
+        await tx.winners.update({ where: { id: winner.id }, data: { claim_deadline: new Date(winner.claim_deadline!.getTime() + pausedMs) } });
+      }
       await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'raffle.resume', entityType: 'raffle', entityId: id }, tx);
     });
   });

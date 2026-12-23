@@ -25,9 +25,10 @@ export async function getOpsAlerts(basePath: '/administrador' | '/staff'): Promi
   const now = new Date();
   const canConfigure = can(user.role, 'settings.manage');
   const canRefund = can(user.role, 'refunds.manage');
-  const [pendingPayments, pendingWinners, verifying, lateDraws, paused, worker, outbox, refundsReady, refundsStuck, refundsOpen] = await Promise.all([
+  const [pendingPayments, pendingWinners, toDeliver, verifying, lateDraws, paused, worker, outbox, refundsReady, refundsStuck, refundsOpen] = await Promise.all([
     can(user.role, 'payments.review') ? prisma.payment_transactions.count({ where: { status: 'pending' } }) : 0,
     can(user.role, 'winners.manage') ? prisma.winners.count({ where: { status: 'pending_contact' } }) : 0,
+    can(user.role, 'winners.manage') ? prisma.winners.count({ where: { status: 'accepted' } }) : 0,
     can(user.role, 'payments.review')
       ? prisma.raffles.findMany({
           where: { status: 'verifying', automation_paused_at: null, payment_transactions: { some: { status: 'pending' } } },
@@ -66,6 +67,7 @@ export async function getOpsAlerts(basePath: '/administrador' | '/staff'): Promi
   if (refundsReady) alerts.push({ id: 'refunds', title: 'Devoluciones por pagar', description: `${refundsReady} devolución(es) tienen la cuenta lista para transferir.`, href: '/administrador/devoluciones', tone: 'warning' });
   if (refundsStuck) alerts.push({ id: 'refunds-stuck', title: 'Devoluciones sin datos bancarios', description: `${refundsStuck} participante(s) no responden. Contáctalos.`, href: '/administrador/devoluciones', tone: 'warning' });
   if (pendingWinners) alerts.push({ id: 'winners', title: 'Ganadores sin contactar', description: `${pendingWinners} ganador(es) pendientes de contacto.`, href: `${basePath}/ganadores`, tone: 'info' });
+  if (toDeliver) alerts.push({ id: 'deliver', title: 'Premios por entregar', description: `${toDeliver} premio(s) aceptados esperan su entrega.`, href: `${basePath}/ganadores`, tone: 'info' });
   if (lateReviews) alerts.push({ id: 'review-late', title: 'Pagos fuera de plazo', description: `${lateReviews} sorteo(s) no pueden continuar hasta que se revisen sus pagos.`, href: paymentsHref, tone: 'danger' });
   if (lateDraws) alerts.push({ id: 'draw-late', title: 'Sorteo sin ejecutar', description: `${lateDraws} sorteo(s) llevan más de 10 minutos de atraso. Puedes ejecutarlos desde su pantalla.`, href: '/administrador/sorteos', tone: 'danger' });
   if (paused) alerts.push({ id: 'paused', title: 'Sorteos en pausa', description: `${paused} sorteo(s) no avanzan hasta que los reanudes.`, href: '/administrador/sorteos', tone: 'warning' });

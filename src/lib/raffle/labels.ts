@@ -69,10 +69,26 @@ export const REFUND_STATUS: Record<string, { label: string; tone: 'neutral' | 's
 
 export const ACCOUNT_TYPES: Record<string, string> = { savings: 'Ahorros', checking: 'Corriente' };
 
+/** Lo que ve el público: no revela cómo va el contacto con el ganador */
+export const PUBLIC_WINNER_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'info' }> = {
+  pending_contact: { label: 'Por aceptar', tone: 'warning' },
+  contacted: { label: 'Por aceptar', tone: 'warning' },
+  accepted: { label: 'Premio aceptado', tone: 'info' },
+  prize_delivered: { label: 'Premio entregado', tone: 'success' },
+};
+
+export const FORFEIT_REASONS: Record<string, string> = {
+  no_response: 'No respondió en el plazo',
+  declined: 'Renunció',
+  disqualified: 'Descalificado',
+};
+
 export const WINNER_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'info' }> = {
   pending_contact: { label: 'Por contactar', tone: 'warning' },
   contacted: { label: 'Contactado', tone: 'info' },
+  accepted: { label: 'Aceptado', tone: 'info' },
   prize_delivered: { label: 'Premio entregado', tone: 'success' },
+  forfeited: { label: 'Perdió el puesto', tone: 'neutral' },
 };
 
 /** "Juan Pérez Gómez" → "Juan P." (protege la identidad del ganador en páginas públicas) */

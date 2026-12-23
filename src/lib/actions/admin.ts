@@ -375,17 +375,13 @@ function revalidateWinners() {
 export async function markWinnerContacted(winnerId: string, notes: string | null): Promise<MutationResult> {
   const result = await guarded('winners.manage', 'No se pudo actualizar el estado', async (actor) => {
     const cleanNotes = optionalText(notes, 1000, 'Las notas');
-    const winner = await prisma.winners.findUniqueOrThrow({ where: { id: String(winnerId) }, select: { status: true } });
-    if (winner.status === 'prize_delivered') throw new ValidationError('Este premio ya fue entregado.');
-    await prisma.winners.update({
-      where: { id: winnerId },
-      data: {
-        status: 'contacted',
-        contacted_at: new Date(),
-        contact_attempts: { increment: 1 },
-        ...(cleanNotes ? { notes: cleanNotes } : {}),
-      },
-    });
+    const data = { contacted_at: new Date(), contact_attempts: { increment: 1 }, ...(cleanNotes ? { notes: cleanNotes } : {}) };
+    // Quien ya aceptó conserva ese estado: solo se cuenta la llamada
+    const first = await prisma.winners.updateMany({ where: { id: String(winnerId), status: 'pending_contact' }, data: { ...data, status: 'contacted' } });
+    if (first.count === 0) {
+      const again = await prisma.winners.updateMany({ where: { id: String(winnerId), status: { in: ['contacted', 'accepted'] } }, data });
+      if (again.count === 0) throw new ValidationError('Este premio ya fue entregado o pasó a un suplente.');
+    }
     await audit(actor, 'winner.contacted', 'winner', winnerId);
   });
   revalidateWinners();
@@ -397,8 +393,8 @@ export async function markWinnerDelivered(winnerId: string, notes: string | null
     const cleanNotes = optionalText(notes, 1000, 'Las notas');
     const photo = deliveryPhotoUrl ? safeStoredFileUrl(deliveryPhotoUrl, 'winners-photos') : null;
     if (deliveryPhotoUrl && !photo) throw new ValidationError('La foto de entrega no es válida.');
-    await prisma.winners.update({
-      where: { id: String(winnerId) },
+    const delivered = await prisma.winners.updateMany({
+      where: { id: String(winnerId), status: 'accepted' },
       data: {
         status: 'prize_delivered',
         delivered_at: new Date(),
@@ -406,6 +402,7 @@ export async function markWinnerDelivered(winnerId: string, notes: string | null
         ...(cleanNotes ? { notes: cleanNotes } : {}),
       },
     });
+    if (delivered.count === 0) throw new ValidationError('Primero debe constar que la persona aceptó el premio.');
     await audit(actor, 'winner.delivered', 'winner', winnerId, { photo });
   });
   revalidateWinners();

@@ -1,0 +1,226 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { actAs, createRaffle, createUser, prisma, resetDatabase } from './helpers';
+import { markWinnerContacted, markWinnerDelivered } from '../../src/lib/actions/admin';
+import { acceptMyPrize, declineMyPrize, disqualifyWinner, registerAcceptance } from '../../src/lib/actions/prizes';
+import { pauseRaffle, resumeRaffle } from '../../src/lib/actions/raffle-control';
+import { SYSTEM_ACTOR } from '../../src/lib/audit';
+import { selectWinningTickets, verifyDraw } from '../../src/lib/raffle/draw-algorithm';
+import { createRaffleEntries } from '../../src/lib/raffle/entries';
+import { advanceAllRaffles, advanceRaffle } from '../../src/lib/raffle/lifecycle';
+import { closeRaffle, executeRaffleDraw } from '../../src/lib/raffle/raffle-algorithm';
+import { acceptPrize, forfeitPrize, processPrizeDeadlines } from '../../src/lib/raffle/winners';
+
+beforeEach(resetDatabase);
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const NOW = new Date();
+const at = (ms: number) => new Date(NOW.getTime() + ms);
+
+/** Sorteo ya realizado en NOW, con un boleto por persona */
+async function drawn({ people = 5, winners = 1 } = {}) {
+  const raffle = await createRaffle({ entry_mode: 'tickets_only', total_winners: winners, claim_days: 7 });
+  for (let i = 0; i < people; i += 1) {
+    const user = await createUser();
+    await prisma.$transaction((tx) => createRaffleEntries(tx, { raffleId: raffle.id, userId: user.id, entrySource: 'manual_purchase', count: 1 }));
+  }
+  await prisma.$transaction((tx) => closeRaffle(tx, raffle.id, SYSTEM_ACTOR, NOW));
+  await executeRaffleDraw(raffle.id, SYSTEM_ACTOR, NOW);
+  const { draw_seed: seed } = await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } });
+  const entries = await prisma.raffle_entries.findMany({ where: { raffle_id: raffle.id } });
+  const order = await selectWinningTickets(entries.map((entry) => entry.ticket_number), entries.length, seed!);
+  return { raffle, seed: seed!, order, ownerOf: (ticket: string) => entries.find((entry) => entry.ticket_number === ticket)!.user_id };
+}
+
+const listWinners = (raffleId: string) =>
+  prisma.winners.findMany({ where: { raffle_id: raffleId }, orderBy: { draw_order: 'asc' }, include: { raffle_entries: { select: { ticket_number: true, is_winner: true } } } });
+
+describe('suplentes', () => {
+  it('sin respuesta en 7 días pasa al suplente con el orden siguiente y plazo nuevo', async () => {
+    const { raffle, order, ownerOf } = await drawn({ winners: 2 });
+    const [first, second] = await listWinners(raffle.id);
+    await acceptPrize(second.id, { actor: SYSTEM_ACTOR, now: NOW });
+    await processPrizeDeadlines(at(7 * DAY - 1000));
+    expect(await listWinners(raffle.id)).toHaveLength(2);
+
+    await Promise.all([processPrizeDeadlines(at(7 * DAY)), processPrizeDeadlines(at(7 * DAY))]);
+    const winners = await listWinners(raffle.id);
+    expect(winners).toHaveLength(3);
+    expect(winners[0]).toMatchObject({ status: 'forfeited', forfeit_reason: 'no_response', forfeited_at: at(7 * DAY), raffle_entries: { is_winner: false } });
+    expect(winners[2]).toMatchObject({
+      user_id: ownerOf(order[2]), draw_order: 3, prize_position: 1, replaces_id: first.id, status: 'pending_contact', claim_deadline: at(14 * DAY),
+      raffle_entries: { ticket_number: order[2], is_winner: true },
+    });
+    expect(await prisma.notifications.count({ where: { user_id: winners[2].user_id, type: 'prize' } })).toBe(1);
+    expect(await prisma.notifications.count({ where: { user_id: first.user_id, dedupe_key: `prize-lost:${first.id}` } })).toBe(1);
+  });
+
+  it('omite suspendidos; sin boletos declara desierto y alerta', async () => {
+    const admin = await createUser('admin');
+    const { raffle, order, ownerOf } = await drawn({ people: 3 });
+    await prisma.users.update({ where: { id: ownerOf(order[1]) }, data: { suspended_at: NOW } });
+    await processPrizeDeadlines(at(7 * DAY));
+    expect((await listWinners(raffle.id)).map((winner) => winner.draw_order)).toEqual([1, 3]);
+    expect(await prisma.notifications.count({ where: { user_id: admin.id } })).toBe(0);
+
+    await processPrizeDeadlines(at(14 * DAY));
+    const winners = await listWinners(raffle.id);
+    expect(winners.map((winner) => winner.status)).toEqual(['forfeited', 'forfeited']);
+    expect(await prisma.notifications.count({ where: { user_id: admin.id, title: 'Premio desierto' } })).toBe(1);
+    expect(await advanceRaffle(raffle.id, at(14 * DAY))).toBe('completed');
+  });
+
+  it('una lista alterada no produce suplentes y no detiene a los demás sorteos', async () => {
+    const broken = await drawn();
+    const healthy = await drawn();
+    await prisma.raffle_entries.create({ data: { raffle_id: broken.raffle.id, user_id: (await createUser()).id, ticket_number: '999999', eligible: true } });
+    await expect(processPrizeDeadlines(at(7 * DAY))).rejects.toThrow(/cambiaron/);
+    expect(await listWinners(broken.raffle.id)).toHaveLength(1);
+    expect(await listWinners(healthy.raffle.id)).toHaveLength(2);
+  });
+
+  it('la verificación pública incluye a los suplentes por draw_order', async () => {
+    const { raffle, order, ownerOf } = await drawn({ winners: 2 });
+    await prisma.users.update({ where: { id: ownerOf(order[2]) }, data: { suspended_at: NOW } });
+    await processPrizeDeadlines(at(7 * DAY));
+    const published = await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } });
+    const winners = await listWinners(raffle.id);
+    const result = await verifyDraw({
+      seed: published.draw_seed!, commitment: published.draw_commitment!, entriesHash: published.entries_hash!, ticketNumbers: order,
+      winningTickets: winners.map((winner) => winner.raffle_entries!.ticket_number), drawOrders: winners.map((winner) => winner.draw_order!),
+    });
+    expect(winners.map((winner) => winner.draw_order)).toEqual([1, 2, 4, 5]);
+    expect(result).toMatchObject({ commitmentMatches: true, entriesHashMatches: true, winnersMatch: true, skippedTickets: [order[2]] });
+  });
+});
+
+describe('aceptación', () => {
+  it('aceptar en el último instante: un solo titular', async () => {
+    const outcomes = new Set<string>();
+    for (let i = 0; i < 20; i += 1) {
+      const { raffle } = await drawn({ people: 3 });
+      const [winner] = await listWinners(raffle.id);
+      const deadline = winner.claim_deadline!;
+      const accept = () => acceptPrize(winner.id, { userId: winner.user_id, actor: SYSTEM_ACTOR, now: deadline }).then(() => 'accepted', () => 'late');
+      const [accepted] = i % 2
+        ? await Promise.all([accept(), processPrizeDeadlines(deadline)])
+        : (await Promise.all([processPrizeDeadlines(deadline), accept()])).reverse();
+      const open = (await listWinners(raffle.id)).filter((row) => row.status !== 'forfeited');
+      expect(open).toHaveLength(1);
+      expect(open[0].id === winner.id).toBe(accepted === 'accepted');
+      outcomes.add(accepted as string);
+    }
+    expect(outcomes.size).toBeGreaterThan(0);
+  });
+
+  it('aceptar detiene el plazo; solo se entrega un premio aceptado', async () => {
+    const { raffle } = await drawn();
+    const [winner] = await listWinners(raffle.id);
+    const staff = await createUser('staff');
+    actAs(staff);
+    expect((await markWinnerContacted(winner.id, null)).error).toBeNull();
+    expect((await markWinnerDelivered(winner.id, null, null)).error).toMatch(/acept/);
+    actAs({ id: winner.user_id, role: 'participant' });
+    expect((await acceptMyPrize(winner.id)).success).toBe(true);
+    expect((await acceptMyPrize(winner.id)).success).toBe(false);
+    await processPrizeDeadlines(at(30 * DAY));
+    actAs(staff);
+    // Registrar otra llamada no borra la aceptación
+    expect((await markWinnerContacted(winner.id, 'Segunda llamada')).error).toBeNull();
+    expect((await listWinners(raffle.id))[0]).toMatchObject({ status: 'accepted', contact_attempts: 2 });
+    expect((await markWinnerDelivered(winner.id, null, null)).error).toBeNull();
+    expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['prize_delivered']);
+  });
+
+  it('nadie acepta ni rechaza el premio de otro', async () => {
+    const { raffle } = await drawn();
+    const [winner] = await listWinners(raffle.id);
+    for (const user of [await createUser(), await createUser('admin'), null]) {
+      actAs(user);
+      expect((await acceptMyPrize(winner.id)).success).toBe(false);
+      expect((await declineMyPrize(winner.id)).success).toBe(false);
+    }
+    expect((await listWinners(raffle.id))[0].status).toBe('pending_contact');
+  });
+
+  it('renunciar pasa el puesto de inmediato', async () => {
+    const { raffle } = await drawn();
+    const [winner] = await listWinners(raffle.id);
+    actAs({ id: winner.user_id, role: 'participant' });
+    expect((await declineMyPrize(winner.id)).success).toBe(true);
+    expect((await listWinners(raffle.id)).map((row) => [row.status, row.forfeit_reason])).toEqual([['forfeited', 'declined'], ['pending_contact', null]]);
+  });
+
+  it('el equipo registra la aceptación con nota; solo un admin que no participa descalifica con motivo', async () => {
+    const { raffle, ownerOf, order } = await drawn({ winners: 2 });
+    const [first, second] = await listWinners(raffle.id);
+    const staff = await createUser('staff');
+    const admin = await createUser('admin');
+    actAs(staff);
+    expect((await registerAcceptance(first.id, '')).success).toBe(false);
+    expect((await registerAcceptance(first.id, 'Aceptó por teléfono')).success).toBe(true);
+    expect((await disqualifyWinner(second.id, 'Usó la cédula de otra persona')).success).toBe(false);
+    actAs(admin);
+    expect((await disqualifyWinner(second.id, 'corto')).success).toBe(false);
+    await prisma.profiles.update({ where: { id: ownerOf(order[4]) }, data: { role: 'admin' } });
+    actAs({ id: ownerOf(order[4]), role: 'admin' });
+    expect((await disqualifyWinner(second.id, 'Usó la cédula de otra persona')).error).toMatch(/participas/);
+    actAs(admin);
+    expect((await disqualifyWinner(second.id, 'Usó la cédula de otra persona')).success).toBe(true);
+    expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['accepted', 'forfeited', 'pending_contact']);
+    expect(await prisma.audit_logs.count({ where: { action: 'winner.forfeit', actor_id: admin.id } })).toBe(1);
+  });
+});
+
+describe('plazos', () => {
+  it('recordatorios a mitad del plazo y 24 h antes, una vez cada uno', async () => {
+    const { raffle } = await drawn();
+    const [winner] = await listWinners(raffle.id);
+    const reminders = async (ms: number) => {
+      await processPrizeDeadlines(at(ms));
+      await processPrizeDeadlines(at(ms + 60_000));
+      return prisma.notifications.count({ where: { user_id: winner.user_id, dedupe_key: { startsWith: 'prize-reminder' } } });
+    };
+    expect(await reminders(3 * DAY)).toBe(0);
+    expect(await reminders(3.5 * DAY)).toBe(1);
+    expect(await reminders(5 * DAY)).toBe(1);
+    expect(await reminders(6 * DAY)).toBe(2);
+    expect(await reminders(6.9 * DAY)).toBe(2);
+  });
+
+  it('una pausa no consume el plazo del ganador', async () => {
+    const { raffle } = await drawn();
+    actAs(await createUser('admin'));
+    await pauseRaffle(raffle.id, 'Revisamos un reclamo');
+    await processPrizeDeadlines(at(8 * DAY));
+    expect(await listWinners(raffle.id)).toHaveLength(1);
+    // La pausa empezó hace dos días
+    await prisma.raffles.update({ where: { id: raffle.id }, data: { automation_paused_at: new Date(Date.now() - 2 * DAY) } });
+    await resumeRaffle(raffle.id);
+    const [winner] = await listWinners(raffle.id);
+    expect(Math.abs(winner.claim_deadline!.getTime() - at(9 * DAY).getTime())).toBeLessThan(60_000);
+  });
+
+  it('el sorteo se completa cuando todos los puestos están entregados o desiertos', async () => {
+    const { raffle } = await drawn({ people: 2, winners: 2 });
+    const [first, second] = await listWinners(raffle.id);
+    await acceptPrize(first.id, { actor: SYSTEM_ACTOR, now: NOW });
+    expect(await advanceRaffle(raffle.id, NOW)).toBe('none');
+    actAs(await createUser('staff'));
+    await markWinnerDelivered(first.id, null, null);
+    expect(await advanceRaffle(raffle.id, NOW)).toBe('none');
+    expect(await forfeitPrize(second.id, { reason: 'declined', actor: SYSTEM_ACTOR, now: NOW })).toEqual({ replacementId: null });
+    await advanceAllRaffles(NOW);
+    expect((await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } })).status).toBe('completed');
+  });
+
+  it('ganadores anteriores sin plazo no se pierden', async () => {
+    const { raffle } = await drawn();
+    await prisma.winners.updateMany({ data: { claim_deadline: null } });
+    await processPrizeDeadlines(at(400 * DAY));
+    const [winner] = await listWinners(raffle.id);
+    expect(winner.status).toBe('pending_contact');
+    await acceptPrize(winner.id, { actor: SYSTEM_ACTOR, now: at(400 * DAY) });
+    expect((await listWinners(raffle.id))[0].status).toBe('accepted');
+  });
+});
