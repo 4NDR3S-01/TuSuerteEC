@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { signOut } from 'next-auth/react';
 import { Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react';
 import { changePassword } from '../../lib/actions/auth';
+import { orOffline } from '../../lib/offline';
 import { Button, Field, Input, Notice } from '../ui/kit';
 
 /** Cambio de contraseña. Al guardarla se cierran todas las sesiones y se vuelve a iniciar sesión. */
@@ -23,7 +24,7 @@ export function SecuritySettings({ mustChangePassword = false }: { mustChangePas
     if (form.next !== form.confirm) return setError('Las contraseñas nuevas no coinciden.');
 
     setSaving(true);
-    const result = await changePassword(form.current, form.next);
+    const result = await orOffline(changePassword(form.current, form.next));
     if (!result.success) {
       setSaving(false);
       return setError(result.error ?? 'No se pudo cambiar la contraseña.');

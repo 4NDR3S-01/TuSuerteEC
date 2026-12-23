@@ -89,6 +89,14 @@ describe('borrador guardado en el navegador', () => {
     clearDraft(storage);
     expect(loadDraft(storage)).toBeNull();
   });
+  it('una copia y un sorteo nuevo no se pisan', () => {
+    const storage = memory();
+    saveDraft(storage, valid);
+    saveDraft(storage, { ...valid, title: 'Copia' }, 'abc');
+    expect([loadDraft(storage)?.title, loadDraft(storage, 'abc')?.title]).toEqual([valid.title, 'Copia']);
+    clearDraft(storage, 'abc');
+    expect([loadDraft(storage)?.title, loadDraft(storage, 'abc')]).toEqual([valid.title, null]);
+  });
   it('no falla si el navegador no permite guardar', () => {
     const blocked = { getItem: () => { throw new Error(); }, setItem: () => { throw new Error(); }, removeItem: () => { throw new Error(); } } as unknown as Storage;
     expect(() => { saveDraft(blocked, valid); clearDraft(blocked); }).not.toThrow();

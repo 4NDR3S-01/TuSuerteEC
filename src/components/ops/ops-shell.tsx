@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AlertTriangle, Bell, KeyRound, LogOut, X, type LucideIcon } from 'lucide-react';
@@ -41,24 +41,19 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
   const [menuOpen, setMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [inbox, setInbox] = useState<{ items: InboxItem[]; total: number; workerDown: boolean }>({ items: [], total: 0, workerDown: false });
-  const sidebarRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     setMenuOpen(false);
     setAlertsOpen(false);
   }, [pathname]);
 
-  // El menú abierto en celular se cierra con Escape y recibe el foco
-  useEffect(() => {
+  // `<dialog>` retiene el foco, se cierra con Escape y lo devuelve al botón que lo abrió
+  useLayoutEffect(() => {
     if (!menuOpen) return;
-    const previous = document.activeElement as HTMLElement | null;
-    sidebarRef.current?.querySelector<HTMLElement>('button, a')?.focus();
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setMenuOpen(false);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      previous?.focus();
-    };
+    const menu = menuRef.current;
+    menu?.showModal();
+    return () => menu?.close();
   }, [menuOpen]);
 
   // Pendientes reales; se refrescan al navegar y cada minuto
@@ -124,10 +119,18 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
     <div className="flex min-h-screen bg-[color:var(--background)] text-[color:var(--foreground)]">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-[color:var(--border)] bg-[color:var(--card)] lg:block">{sidebar}</aside>
       {menuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setMenuOpen(false)} aria-hidden />
-          <aside ref={sidebarRef} role="dialog" aria-modal="true" aria-label="Menú" className="relative h-full w-72 max-w-[85vw] border-r border-[color:var(--border)] bg-[color:var(--card)]">{sidebar}</aside>
-        </div>
+        <dialog
+          ref={menuRef}
+          aria-label="Menú"
+          onCancel={(event) => {
+            event.preventDefault();
+            setMenuOpen(false);
+          }}
+          onMouseDown={(event) => event.target === menuRef.current && setMenuOpen(false)}
+          className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-[color:var(--border)] bg-[color:var(--card)] p-0 text-[color:var(--foreground)] backdrop:bg-black/50 lg:hidden"
+        >
+          {sidebar}
+        </dialog>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">

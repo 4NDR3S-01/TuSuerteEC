@@ -467,7 +467,8 @@ function optionalAmount(value: unknown, label: string) {
   return Math.round(amount * 100) / 100;
 }
 
-function raffleData(input: RaffleInput) {
+/** `finished`: un sorteo antiguo ya realizado puede no tener fechas; aun así se corrigen sus textos */
+function raffleData(input: RaffleInput, finished = false) {
   const title = optionalText(input.title, 120, 'El título');
   if (!title) throw new ValidationError('El título es requerido');
   const prizeDescription = optionalText(input.prize_description, 500, 'La descripción del premio');
@@ -501,9 +502,9 @@ function raffleData(input: RaffleInput) {
   const startDate = toDate(input.start_date, 'La fecha de inicio');
   const endDate = toDate(input.end_date, 'La fecha de cierre');
   const drawDate = toDate(input.draw_date, 'La fecha del sorteo');
-  if (!endDate || !drawDate) throw new ValidationError('Indica la fecha de cierre y la fecha del sorteo');
-  if (startDate && startDate >= endDate) throw new ValidationError('La fecha de inicio debe ser anterior al cierre');
-  if (endDate > drawDate) throw new ValidationError('El sorteo debe realizarse después del cierre de participaciones');
+  if (!finished && (!endDate || !drawDate)) throw new ValidationError('Indica la fecha de cierre y la fecha del sorteo');
+  if (startDate && endDate && startDate >= endDate) throw new ValidationError('La fecha de inicio debe ser anterior al cierre');
+  if (endDate && drawDate && endDate > drawDate) throw new ValidationError('El sorteo debe realizarse después del cierre de participaciones');
 
   const imageUrl = input.image_url ? safeStoredFileUrl(input.image_url, 'raffle-prizes') : null;
   if (input.image_url && !imageUrl) throw new ValidationError('La imagen del premio no es válida');
@@ -577,7 +578,7 @@ function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after:
 
   if (before.entry_mode !== after.entry_mode) throw new ValidationError('No puedes cambiar la modalidad: ya hay participaciones.');
   if (before.ticket_price !== after.ticket_price) throw new ValidationError('No puedes cambiar el precio del boleto: ya hay participaciones o pagos.');
-  if (before.prize_description !== after.prize_description || before.prize_category !== after.prize_category) {
+  if (before.prize_description !== after.prize_description || (before.prize_category ?? 'other') !== after.prize_category) {
     throw new ValidationError('No puedes cambiar el premio: ya hay participaciones o pagos.');
   }
   if (after.total_winners < before.total_winners || (before.status === 'closed' && after.total_winners !== before.total_winners)) {
@@ -636,7 +637,8 @@ export async function createRaffle(input: RaffleInput): Promise<MutationResult<{
 
 export async function updateRaffle(raffleId: string, input: RaffleInput): Promise<MutationResult> {
   const result = await guarded('raffles.manage', 'Error al actualizar el sorteo', async (actor) => {
-    const data = raffleData(input);
+    const current = await prisma.raffles.findUnique({ where: { id: String(raffleId) }, select: { status: true } });
+    const data = raffleData(input, ['drawn', 'completed'].includes(current?.status ?? ''));
     const raffle = await prisma.$transaction(async (tx) => {
       // Bloqueado: el proceso automático puede estar cerrando este mismo sorteo
       await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${String(raffleId)}::uuid FOR UPDATE`;

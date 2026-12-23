@@ -92,6 +92,7 @@ export async function notifyMany(tx: Tx, userIds: readonly string[], notice: Not
         body_text: text,
         body_html: html,
         expires_at,
+        deadline: notice.expiresAt ?? null,
         dedupe_key: `${notice.dedupeKey}:${profile.id}`,
       })),
       skipDuplicates: true,

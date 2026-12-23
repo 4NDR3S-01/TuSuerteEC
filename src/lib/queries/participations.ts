@@ -15,6 +15,9 @@ const DAY_MS = 86_400_000;
 const REJECTED_DAYS = 7;
 const PAID = ['approved', 'completed'];
 
+/** Todavía se puede comprar: solo entonces tiene sentido pedir que envíe otro pago */
+const onSale = (now: Date): Prisma.rafflesWhereInput => ({ status: 'active', automation_paused_at: null, OR: [{ end_date: null }, { end_date: { gt: now } }] });
+
 export type Todo = { id: string; kind: 'prize' | 'refund' | 'payment'; title: string; detail: string; deadline: string | null; href: string };
 
 /** Lo que la persona debe hacer, de lo más urgente a lo menos */
@@ -28,7 +31,7 @@ export async function loadTodos(userId: string, now: Date): Promise<Todo[]> {
     }),
     prisma.refunds.findMany({ where: { ...mine, status: 'requested' }, orderBy: { created_at: 'asc' }, select: { id: true, transaction_id: true, amount: true, currency: true, raffles: { select: { title: true } } } }),
     prisma.payment_transactions.findMany({
-      where: { ...mine, status: 'rejected', reviewed_at: { gt: new Date(now.getTime() - REJECTED_DAYS * DAY_MS) }, refund: null },
+      where: { ...mine, status: 'rejected', reviewed_at: { gt: new Date(now.getTime() - REJECTED_DAYS * DAY_MS) }, refund: null, OR: [{ raffle_id: null }, { raffles: onSale(now) }] },
       orderBy: { reviewed_at: 'desc' },
       take: 10,
       select: { id: true, raffle_id: true, transaction_type: true, rejection_reason: true, created_at: true, raffles: { select: { title: true } } },

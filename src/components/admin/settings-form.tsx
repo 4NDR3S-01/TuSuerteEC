@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { sendTestMail, updateSettings } from '../../lib/actions/settings';
 import type { ContactSettings, MailSettings, OrganizerSettings, RaffleSettings, SettingsGroup } from '../../lib/settings';
 import { useToast } from '../../hooks/use-toast';
+import { orOffline } from '../../lib/offline';
 import { Button, Card, Field, Input } from '../ui/kit';
 
 type FieldDef = { name: string; label: string; hint?: string; type?: string; min?: number; max?: number; placeholder?: string };
@@ -28,7 +29,7 @@ function SettingsCard({ group, title, description, fields, initial, children }: 
   const save = async () => {
     setSaving(true);
     setError(null);
-    const result = await updateSettings(group, values);
+    const result = await orOffline(updateSettings(group, values));
     setSaving(false);
     if (!result.success) return setError(result.error ?? 'No se pudo guardar.');
     showToast({ type: 'success', description: 'Configuración guardada.' });
@@ -128,7 +129,7 @@ function TestMailButton() {
   const [sending, setSending] = useState(false);
   const send = async () => {
     setSending(true);
-    const result = await sendTestMail();
+    const result = await orOffline(sendTestMail());
     setSending(false);
     showToast(result.success ? { type: 'success', description: 'Correo enviado. Revisa tu bandeja.' } : { type: 'error', description: result.error ?? 'No se pudo enviar.' });
   };

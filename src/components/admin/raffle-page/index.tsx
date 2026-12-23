@@ -27,7 +27,7 @@ export async function RafflePage({ id, user, query, basePath }: Props) {
     <div className="space-y-8">
       <RafflePageHeader raffle={raffle} listHref={basePath} canDraw={can(user.role, 'raffles.draw')} />
       <DetailTabs label={`Secciones de ${raffle.title}`} tabs={raffle.tabs.map(({ key, ...item }) => ({ ...item, href: hrefOf(key) }))} activeHref={hrefOf(tab)} />
-      <Block key={tab}>
+      <Block key={JSON.stringify(listQuery)}>
         {tab === 'resumen' && <SummaryTab id={id} role={user.role} eventsHref={`${basePath}/transmisiones`} />}
         {tab === 'pagos' && <PaymentsView query={listQuery} user={user} raffleId={id} />}
         {tab === 'boletos' && <TicketsTab id={id} query={query} />}

@@ -591,6 +591,8 @@ model email_outbox {
   last_error      String?
   /// Después de esta fecha el correo ya no se envía
   expires_at      DateTime? @db.Timestamptz(6)
+  /// Plazo propio del aviso: pasado, no se reenvía aunque se pida
+  deadline        DateTime? @db.Timestamptz(6)
   sent_at         DateTime? @db.Timestamptz(6)
   dedupe_key      String?   @unique
   created_at      DateTime  @default(now()) @db.Timestamptz(6)

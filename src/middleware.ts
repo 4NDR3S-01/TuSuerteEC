@@ -1,6 +1,7 @@
 import NextAuth from 'next-auth';
 import { NextResponse } from 'next/server';
 import { authConfig } from './auth.config';
+import { withSearch } from './lib/auth/roles';
 
 const { auth } = NextAuth(authConfig);
 
@@ -31,7 +32,7 @@ export default auth((request) => {
   // Sin sesión: redirigir a login recordando la ruta solicitada
   if (!user) {
     const redirectUrl = new URL('/iniciar-sesion', request.url);
-    redirectUrl.searchParams.set('redirectTo', pathname);
+    redirectUrl.searchParams.set('redirectTo', withSearch(pathname, request.nextUrl.search));
     return NextResponse.redirect(redirectUrl);
   }
 

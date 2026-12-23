@@ -263,6 +263,15 @@ describe('publicación y cambios', () => {
     expect((await updateRaffle(raffle.id, input({ min_tickets: 80 }))).error).toBeNull();
   });
 
+  it('un sorteo antiguo ya realizado, sin fechas ni categoría, permite corregir textos', async () => {
+    actAs(await createUser('admin'));
+    const raffle = await createRaffle({ status: 'completed', end_date: null, draw_date: null, start_date: null, prize_category: null });
+    const same = { prize_description: raffle.prize_description, entry_mode: raffle.entry_mode, ticket_price: raffle.ticket_price, total_winners: raffle.total_winners, max_entries_per_user: null, start_date: null, end_date: null, draw_date: null, prize_category: 'other' };
+    expect((await updateRaffle(raffle.id, input({ ...same, description: 'Texto corregido' }))).error).toBeNull();
+    expect((await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } })).description).toBe('Texto corregido');
+    expect((await updateRaffle(raffle.id, input({ ...same, ticket_price: 9 }))).error).toMatch(/ya se ejecutó/);
+  });
+
   it('un formulario abierto antes de otro cambio no lo sobrescribe', async () => {
     actAs(await createUser('admin'));
     await createRaffleAction(input());

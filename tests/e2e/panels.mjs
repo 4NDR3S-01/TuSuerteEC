@@ -90,7 +90,7 @@ async function main() {
   await staff.getByRole('button', { name: 'Confirmar aprobación' }).click();
   await staff.getByText(/Pago aprobado\./).waitFor();
   await staff.goto(`${BASE}/staff`);
-  await staff.getByRole('heading', { name: 'Hoy' }).waitFor();
+  await staff.getByRole('heading', { name: 'Hoy', exact: true }).waitFor();
   assert((await staff.getByRole('link', { name: new RegExp(`Revisar: .*${TITLE}`) }).count()) === 0, 'El pago resuelto sale de la bandeja');
   await beto.reload();
   await beto.locator('main').getByText('Tus boletos (1)').first().waitFor();
@@ -147,6 +147,68 @@ async function main() {
 
   await admin.goto(`${BASE}/administrador/devoluciones?x=1`);
   assert(admin.url().endsWith('/administrador/dinero/devoluciones?x=1'), 'La dirección antigua lleva a la nueva');
+
+  // 6. Lo que se escribe mientras sube la foto no se pierde, ni siquiera al recargar
+  await admin.goto(`${BASE}/administrador/sorteos/nuevo`);
+  await admin.route('**/api/upload', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await admin.locator('input[type=file]').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: PNG });
+  await admin.locator('#rf-title').fill(`Con foto ${suffix}`);
+  await admin.getByAltText('Foto del premio').first().waitFor();
+  assert((await admin.locator('#rf-title').inputValue()) === `Con foto ${suffix}`, 'Al terminar de subir la foto se conserva lo escrito');
+  await admin.reload();
+  await admin.getByText('Recuperamos lo que estabas escribiendo').waitFor();
+  assert((await admin.locator('#rf-title').inputValue()) === `Con foto ${suffix}`, 'Y también al recargar');
+  await admin.unroute('**/api/upload');
+
+  // 7. Duplicar guarda su propio borrador y no toca el anterior
+  await admin.goto(`${BASE}/administrador/sorteos/nuevo?copiar=${id}`);
+  await admin.locator('#rf-title').fill(`Copia ${suffix}`);
+  await admin.reload();
+  await admin.getByText('Recuperamos lo que estabas escribiendo').waitFor();
+  assert((await admin.locator('#rf-title').inputValue()) === `Copia ${suffix}`, 'La copia a medias se recupera');
+  await admin.goto(`${BASE}/administrador/sorteos/nuevo`);
+  await admin.getByText('Recuperamos lo que estabas escribiendo').waitFor();
+  assert((await admin.locator('#rf-title').inputValue()) === `Con foto ${suffix}`, 'El sorteo nuevo a medias sigue ahí');
+  await admin.getByRole('button', { name: 'Empezar de cero' }).click();
+  console.log('✔ borradores con foto y al duplicar');
+
+  // 8. Sin conexión, el botón se libera y lo dice
+  await admin.goto(`${BASE}/administrador/ajustes/negocio`);
+  await admin.context().setOffline(true);
+  const saveButton = admin.getByRole('button', { name: /Guardar/ }).first();
+  await saveButton.click();
+  await admin.getByText(/No hay conexión/).first().waitFor();
+  assert(await saveButton.isEnabled(), 'El botón vuelve a estar disponible');
+  await admin.context().setOffline(false);
+  console.log('✔ guardar sin conexión');
+
+  // 9. Sin sesión, el enlace conserva sus filtros; una búsqueda rara no rompe la página
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(`${BASE}/app/participaciones?estado=terminados`);
+  assert(new URL(guest.url()).searchParams.get('redirectTo') === '/app/participaciones?estado=terminados', 'El enlace recuerda los filtros');
+  for (const path of ['/administrador/personas/participantes', '/administrador/dinero/pagos', '/administrador/sorteos', '/sorteos']) {
+    const response = await admin.request.get(`${BASE}${path}?q=%00`);
+    assert(response.status() === 200 && !(await response.text()).includes('No se pudo cargar'), `La búsqueda rara no rompe ${path}`);
+  }
+  console.log('✔ enlaces sin sesión y búsquedas');
+
+  // 10. El menú del celular retiene el foco y lo devuelve
+  await staff.setViewportSize({ width: 390, height: 844 });
+  await staff.goto(`${BASE}/staff`);
+  const moreMenu = staff.getByRole('button', { name: 'Más', exact: true });
+  await moreMenu.focus();
+  await staff.keyboard.press('Enter');
+  await staff.getByRole('dialog', { name: 'Menú' }).waitFor();
+  for (let i = 0; i < 25; i += 1) {
+    await staff.keyboard.press('Tab');
+    assert(await staff.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement?.closest('dialog'))), 'El foco no sale del menú');
+  }
+  await staff.keyboard.press('Escape');
+  assert(await moreMenu.evaluate((node) => node === document.activeElement), 'Al cerrar el menú el foco vuelve a «Más»');
+  console.log('✔ menú del celular con teclado');
 
   await browser.close();
   assert(errors.length === 0, `Errores de JavaScript: ${errors.join(' | ')}`);

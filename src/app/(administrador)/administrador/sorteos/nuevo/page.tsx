@@ -13,7 +13,7 @@ export default async function NewRafflePage({ searchParams }: { searchParams?: S
   await requirePagePermission('raffles.manage', '/administrador/sorteos/nuevo');
   const { copiar } = await readParams(searchParams);
   const [deadlines, source] = await Promise.all([getRaffleSettings(), isUuid(copiar) ? prisma.raffles.findUnique({ where: { id: copiar } }) : null]);
-  const copy = source && { title: source.title, form: { ...toRaffleForm(toPlain(source)), title: `${source.title} (copia)`.slice(0, 120), start_date: '', end_date: '', draw_date: '', is_trending: false } };
+  const copy = source && { id: source.id, title: source.title, form: { ...toRaffleForm(toPlain(source)), title: `${source.title} (copia)`.slice(0, 120), start_date: '', end_date: '', draw_date: '', is_trending: false } };
   return (
     <div className="space-y-6">
       <Link href="/administrador/sorteos" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"><ArrowLeft className="size-4" aria-hidden /> Todos los sorteos</Link>
