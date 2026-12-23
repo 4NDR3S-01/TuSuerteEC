@@ -431,6 +431,14 @@
   --field: #14235c;
   --on-field: #ffffff;
 }
+/* En pantallas altas el fondo llega hasta el pie de página */
+.site:has(.auth-page) main {
+  display: flex;
+  flex-direction: column;
+}
+.auth-page {
+  flex: 1 0 auto;
+}
 .auth-page .auth-mark {
   color: #ff9142;
 }
