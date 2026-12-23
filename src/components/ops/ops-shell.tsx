@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AlertTriangle, Bell, KeyRound, LogOut, X, type LucideIcon } from 'lucide-react';
@@ -10,6 +10,7 @@ import { useAuthContext } from '../auth/auth-provider';
 import { getInbox } from '../../lib/actions/ops';
 import type { InboxItem } from '../../lib/ops/inbox';
 import { BottomNav } from './bottom-nav';
+import { MenuDialog } from './menu-dialog';
 import { cn } from '../../lib/utils';
 
 /** `section` es el prefijo que mantiene marcada la opción dentro de su sección; `short` se usa en la barra inferior */
@@ -41,20 +42,11 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
   const [menuOpen, setMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [inbox, setInbox] = useState<{ items: InboxItem[]; total: number; workerDown: boolean }>({ items: [], total: 0, workerDown: false });
-  const menuRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     setMenuOpen(false);
     setAlertsOpen(false);
   }, [pathname]);
-
-  // `<dialog>` retiene el foco, se cierra con Escape y lo devuelve al botón que lo abrió
-  useLayoutEffect(() => {
-    if (!menuOpen) return;
-    const menu = menuRef.current;
-    menu?.showModal();
-    return () => menu?.close();
-  }, [menuOpen]);
 
   // Pendientes reales; se refrescan al navegar y cada minuto
   useEffect(() => {
@@ -118,20 +110,7 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
   return (
     <div className="flex min-h-screen bg-[color:var(--background)] text-[color:var(--foreground)]">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-[color:var(--border)] bg-[color:var(--card)] lg:block">{sidebar}</aside>
-      {menuOpen && (
-        <dialog
-          ref={menuRef}
-          aria-label="Menú"
-          onCancel={(event) => {
-            event.preventDefault();
-            setMenuOpen(false);
-          }}
-          onMouseDown={(event) => event.target === menuRef.current && setMenuOpen(false)}
-          className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-[color:var(--border)] bg-[color:var(--card)] p-0 text-[color:var(--foreground)] backdrop:bg-black/50 lg:hidden"
-        >
-          {sidebar}
-        </dialog>
-      )}
+      {menuOpen && <MenuDialog onClose={() => setMenuOpen(false)}>{sidebar}</MenuDialog>}
 
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[color:var(--border)] bg-[color:var(--background)]/90 px-4 backdrop-blur sm:px-6 lg:px-8">
