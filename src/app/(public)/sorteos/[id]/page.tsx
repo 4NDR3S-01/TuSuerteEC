@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Fingerprint, Info, ShieldCheck, Trophy } from "lucide-react";
 
 import { FavoriteButton } from "../../../../components/raffles/favorite-button";
+import { GoalProgress } from "../../../../components/raffles/goal-progress";
 import { RaffleFacts } from "../../../../components/raffles/raffle-facts";
+import { RaffleStateNotice } from "../../../../components/raffles/raffle-state-notice";
 import { ShareButtons } from "../../../../components/raffles/share-buttons";
 import { Badge, ButtonLink, Card, Notice } from "../../../../components/ui/kit";
 import { SITE } from "../../../../config/site";
@@ -41,7 +43,8 @@ export default async function PublicRaffleDetailPage({ params }: PageProps) {
 
   const category = prizeCategory(raffle.prize_category);
   const status = RAFFLE_STATUS[raffle.status] ?? RAFFLE_STATUS.active;
-  const isOpen = raffle.status === "active" && (!raffle.end_date || new Date(raffle.end_date) > new Date());
+  const now = new Date();
+  const isOpen = raffle.status === "active" && !raffle.automation_paused_at && (!raffle.start_date || new Date(raffle.start_date) <= now) && (!raffle.end_date || new Date(raffle.end_date) > now);
   const participateHref = `/app/sorteos/${raffle.id}`;
   const shareUrl = `${SITE.url}/sorteos/${raffle.id}`;
 
@@ -77,7 +80,7 @@ export default async function PublicRaffleDetailPage({ params }: PageProps) {
             <ul className="space-y-2 text-sm text-[color:var(--muted-foreground)]">
               <li>• {ENTRY_MODES[raffle.entry_mode]?.description}</li>
               <li>• Los boletos se emiten cuando nuestro equipo verifica el pago. Los pagos en revisión cuentan para el máximo por persona.</li>
-              <li>• Si el sorteo cierra antes de aprobar tu pago, te devolvemos el dinero según la <Link href="/reembolsos" className="font-semibold text-[color:var(--accent)] hover:underline">política de reembolsos</Link>.</li>
+              <li>• Los pagos enviados antes del cierre se revisan aunque el sorteo ya haya cerrado. Si el sorteo se cancela, te devolvemos el dinero según la <Link href="/reembolsos" className="font-semibold text-[color:var(--accent)] hover:underline">política de reembolsos</Link>.</li>
               <li>• Participación exclusiva para mayores de 18 años con cédula ecuatoriana.</li>
             </ul>
             {raffle.terms && (
@@ -122,6 +125,8 @@ export default async function PublicRaffleDetailPage({ params }: PageProps) {
               </p>
             </div>
 
+            <GoalProgress percent={raffle.goal_percent} rule={{ postponeDays: raffle.postpone_days, postponed: raffle.postponed_count > 0 }} />
+
             {isOpen ? (
               raffle.entry_mode === "subscribers_only" ? (
                 <div className="space-y-3">
@@ -143,9 +148,7 @@ export default async function PublicRaffleDetailPage({ params }: PageProps) {
                 Ver resultados y verificar
               </ButtonLink>
             ) : (
-              <Notice tone="warning" icon={Info}>
-                La participación está cerrada. El sorteo se realizará el {formatDateTime(raffle.draw_date)}.
-              </Notice>
+              <RaffleStateNotice raffle={raffle} />
             )}
 
             <div className="flex items-center justify-between gap-3 border-t border-[color:var(--border)] pt-5">

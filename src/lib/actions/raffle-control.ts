@@ -1,0 +1,75 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { recordAudit } from '../audit';
+import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
+import { prisma } from '../db';
+import { CancelError, cancelRaffle } from '../raffle/cancel';
+
+type ActionResult = { success: boolean; error?: string };
+
+class ControlError extends Error {}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Estados en los que el proceso automático todavía tiene algo que hacer */
+const RUNNING_STATUSES = ['active', 'verifying', 'closed', 'drawn'];
+
+function reasonOf(value: unknown): string {
+  const reason = String(value ?? '').trim();
+  if (reason.length < 10 || reason.length > 300) throw new ControlError('Escribe el motivo (entre 10 y 300 caracteres).');
+  return reason;
+}
+
+async function control(raffleId: string, fn: (admin: User, id: string) => Promise<void>): Promise<ActionResult> {
+  try {
+    const admin = await requirePermission('raffles.manage');
+    const id = String(raffleId ?? '');
+    if (!UUID_PATTERN.test(id)) throw new ControlError('Sorteo no encontrado.');
+    await fn(admin, id);
+    revalidatePath('/', 'layout');
+    return { success: true };
+  } catch (error) {
+    if (error instanceof ControlError || error instanceof CancelError || error instanceof AuthorizationError) return { success: false, error: error.message };
+    console.error('[raffle-control]', error);
+    return { success: false, error: 'No se pudo completar la operación. Intenta nuevamente.' };
+  }
+}
+
+/** Cancela un sorteo y crea las devoluciones. Pide escribir el título porque no se puede deshacer. */
+export async function cancelRaffleAction(raffleId: string, input: { reason: string; confirmTitle: string }): Promise<ActionResult> {
+  return control(raffleId, async (admin, id) => {
+    const reason = reasonOf(input?.reason);
+    const raffle = await prisma.raffles.findUnique({ where: { id }, select: { title: true } });
+    if (!raffle) throw new ControlError('Sorteo no encontrado.');
+    if (String(input?.confirmTitle ?? '').trim() !== raffle.title.trim()) throw new ControlError('Escribe el título exacto del sorteo para confirmar.');
+    await prisma.$transaction((tx) => cancelRaffle(tx, { raffleId: id, reason, actor: admin, now: new Date() }), { timeout: 60_000 });
+  });
+}
+
+/** Freno de emergencia: el sistema no vende, cierra ni sortea hasta que se reanude */
+export async function pauseRaffle(raffleId: string, reason: string): Promise<ActionResult> {
+  return control(raffleId, async (admin, id) => {
+    const cleanReason = reasonOf(reason);
+    await prisma.$transaction(async (tx) => {
+      const paused = await tx.raffles.updateMany({
+        where: { id, status: { in: RUNNING_STATUSES }, automation_paused_at: null },
+        data: { automation_paused_at: new Date(), pause_reason: cleanReason },
+      });
+      if (paused.count === 0) throw new ControlError('Este sorteo no se puede pausar o ya está en pausa.');
+      await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'raffle.pause', entityType: 'raffle', entityId: id, data: { reason: cleanReason } }, tx);
+    });
+  });
+}
+
+export async function resumeRaffle(raffleId: string): Promise<ActionResult> {
+  return control(raffleId, async (admin, id) => {
+    await prisma.$transaction(async (tx) => {
+      const resumed = await tx.raffles.updateMany({
+        where: { id, automation_paused_at: { not: null } },
+        data: { automation_paused_at: null, pause_reason: null },
+      });
+      if (resumed.count === 0) throw new ControlError('Este sorteo no está en pausa.');
+      await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'raffle.resume', entityType: 'raffle', entityId: id }, tx);
+    });
+  });
+}

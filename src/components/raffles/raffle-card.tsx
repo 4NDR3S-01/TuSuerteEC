@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CalendarClock, Ticket, Trophy, Users } from 'lucide-react';
 import { Badge } from '../ui/kit';
+import { GoalProgress } from './goal-progress';
 import { ENTRY_MODES, RAFFLE_STATUS, formatDate, formatPrice, prizeCategory } from '../../lib/raffle/labels';
 
 export type RaffleCardData = {
@@ -16,7 +17,10 @@ export type RaffleCardData = {
   end_date: string | null;
   draw_date: string | null;
   is_trending?: boolean;
-  entries_count?: number;
+  /** Nulo mientras se vende: la cantidad se publica al cerrar */
+  entries_count?: number | null;
+  goal_percent?: number | null;
+  automation_paused_at?: string | null;
 };
 
 function closingLabel(endDate: string | null) {
@@ -53,7 +57,7 @@ export function RaffleCard({ raffle, href, footer }: { raffle: RaffleCardData; h
           </div>
         )}
         <div className="absolute left-3 top-3 flex flex-wrap gap-2">
-          <Badge tone={status.tone} className="bg-[color:var(--card)]/95 shadow-sm backdrop-blur">{status.label}</Badge>
+          <Badge tone={status.tone} className="bg-[color:var(--card)]/95 shadow-sm backdrop-blur">{raffle.automation_paused_at ? 'En pausa' : status.label}</Badge>
           {raffle.is_trending && raffle.status === 'active' && <Badge tone="accent" className="bg-[color:var(--card)]/95 shadow-sm backdrop-blur">Destacado</Badge>}
         </div>
       </div>
@@ -102,6 +106,8 @@ export function RaffleCard({ raffle, href, footer }: { raffle: RaffleCardData; h
             </div>
           )}
         </dl>
+
+        <GoalProgress percent={raffle.goal_percent ?? null} />
 
         <div className="relative z-10 flex items-center justify-between gap-2 text-xs">
           <span className="text-[color:var(--muted-foreground)]">{ENTRY_MODES[raffle.entry_mode]?.label}</span>

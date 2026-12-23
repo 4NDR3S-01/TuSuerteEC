@@ -9,7 +9,8 @@ type Facts = {
   start_date: string | null;
   end_date: string | null;
   draw_date: string | null;
-  entries_count?: number;
+  /** Nulo mientras se vende: la cantidad se publica al cerrar */
+  entries_count?: number | null;
 };
 
 /** Ficha con las condiciones clave del sorteo, igual en la página pública y en la del participante */
@@ -31,7 +32,7 @@ export function RaffleFacts({ raffle }: { raffle: Facts }) {
     { icon: CalendarX2, label: 'Cierra la participación', value: formatDateTime(raffle.end_date) },
     { icon: CalendarClock, label: 'Fecha del sorteo', value: formatDateTime(raffle.draw_date) },
     ...(typeof raffle.entries_count === 'number'
-      ? [{ icon: Users, label: 'Boletos emitidos hasta ahora', value: String(raffle.entries_count) }]
+      ? [{ icon: Users, label: 'Boletos participantes', value: String(raffle.entries_count) }]
       : []),
   ];
 

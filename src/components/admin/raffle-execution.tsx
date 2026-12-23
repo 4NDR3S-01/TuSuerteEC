@@ -14,6 +14,7 @@ type Raffle = {
   prize_category: string | null;
   image_url: string | null;
   status: string;
+  automation_paused_at: string | null;
   total_winners: number;
   draw_date: string | null;
   draw_seed: string | null;
@@ -51,7 +52,9 @@ export function RaffleExecution({ raffle, stats, existingWinners = [] }: Props) 
   const [error, setError] = useState<string | null>(null);
   const category = prizeCategory(raffle.prize_category);
 
-  const canDraw = raffle.status === 'closed' && stats.totalEntries > 0 && phase === 'ready';
+  // Botón de respaldo: el sistema sortea solo; se habilita si lleva 10 minutos de atraso (el servidor lo vuelve a comprobar)
+  const late = Boolean(raffle.draw_date) && Date.now() >= new Date(raffle.draw_date!).getTime() + 10 * 60_000;
+  const canDraw = raffle.status === 'closed' && late && !raffle.automation_paused_at && stats.totalEntries > 0 && phase === 'ready';
 
   const start = async () => {
     setError(null);
@@ -109,10 +112,14 @@ export function RaffleExecution({ raffle, stats, existingWinners = [] }: Props) 
             <>
               {raffle.status !== 'closed' ? (
                 <p className="max-w-md text-center text-white/75">
-                  {raffle.status === 'active' ? 'Cierra la participación desde el panel antes de ejecutar el sorteo.' : 'Este sorteo no está listo para ejecutarse.'}
+                  {['active', 'verifying'].includes(raffle.status) ? 'La participación todavía no se cierra.' : 'Este sorteo no está listo para ejecutarse.'}
                 </p>
               ) : stats.totalEntries === 0 ? (
                 <p className="text-white/75">No hay boletos participantes.</p>
+              ) : raffle.automation_paused_at ? (
+                <p className="text-white/75">El sorteo está en pausa. Reanúdalo desde el panel.</p>
+              ) : !late ? (
+                <p className="max-w-md text-center text-white/75">El sistema realizará el sorteo a su hora. Si pasan 10 minutos y no ocurre, aquí aparecerá un botón para ejecutarlo.</p>
               ) : (
                 <Button size="lg" onClick={start} disabled={!canDraw} className="h-16 px-10 text-lg">
                   <Trophy aria-hidden /> Iniciar sorteo

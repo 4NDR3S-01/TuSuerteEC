@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, CalendarClock, Clock, Info, Sparkles, Trophy } from 'lucide-react';
+import { ArrowLeft, Clock, Sparkles, Trophy } from 'lucide-react';
 import { prisma } from '../../../../../lib/db';
 import { requirePageUser } from '../../../../../lib/auth/get-user';
 import { fetchActivePaymentMethods } from '../../../../../lib/payments/server';
 import { getPublicRaffle } from '../../../../../lib/queries/public';
 import { ENTRY_MODES, PAYMENT_STATUS, RAFFLE_STATUS, formatDateTime, formatPrice, prizeCategory } from '../../../../../lib/raffle/labels';
+import { GoalProgress } from '../../../../../components/raffles/goal-progress';
+import { RaffleStateNotice } from '../../../../../components/raffles/raffle-state-notice';
 import { RaffleFacts } from '../../../../../components/raffles/raffle-facts';
 import { RafflePurchasePanel } from '../../../../../components/raffles/raffle-purchase-panel';
 import { FavoriteButton } from '../../../../../components/raffles/favorite-button';
@@ -50,7 +52,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
   const category = prizeCategory(raffle.prize_category);
   const status = RAFFLE_STATUS[raffle.status] ?? RAFFLE_STATUS.active;
   const now = new Date();
-  const isOpen = raffle.status === 'active' && (!raffle.end_date || new Date(raffle.end_date) > now) && (!raffle.start_date || new Date(raffle.start_date) <= now);
+  const isOpen = raffle.status === 'active' && !raffle.automation_paused_at && (!raffle.end_date || new Date(raffle.end_date) > now) && (!raffle.start_date || new Date(raffle.start_date) <= now);
   const sellsTickets = raffle.entry_mode !== 'subscribers_only';
   const shareUrl = `${SITE.url}/sorteos/${raffle.id}${referral?.referral_code ? `?ref=${referral.referral_code}` : ''}`;
 
@@ -93,6 +95,8 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
               {isOpen && <FavoriteButton raffleId={raffle.id} initialFavorite={Boolean(favorite)} isAuthenticated />}
             </div>
 
+            <GoalProgress percent={raffle.goal_percent} rule={{ postponeDays: raffle.postpone_days, postponed: raffle.postponed_count > 0 }} />
+
             {isOpen ? (
               <>
                 {raffle.entry_mode !== 'tickets_only' && (
@@ -123,11 +127,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
                 <ButtonLink href={`/resultados/${raffle.id}`} block>Ver resultados y verificar</ButtonLink>
               </>
             ) : (
-              <Notice tone="warning" icon={raffle.status === 'active' ? CalendarClock : Info}>
-                {raffle.status === 'active' && raffle.start_date && new Date(raffle.start_date) > now
-                  ? `La participación abre el ${formatDateTime(raffle.start_date)}.`
-                  : `La participación está cerrada. El sorteo será el ${formatDateTime(raffle.draw_date)}.`}
-              </Notice>
+              <RaffleStateNotice raffle={raffle} />
             )}
           </Card>
 
@@ -185,8 +185,10 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
             <p className="text-sm text-[color:var(--muted-foreground)]">{ENTRY_MODES[raffle.entry_mode]?.description}</p>
             {raffle.terms && <Card className="whitespace-pre-line p-5 text-sm text-[color:var(--muted-foreground)]">{raffle.terms}</Card>}
             <p className="text-sm text-[color:var(--muted-foreground)]">
-              Consulta las <Link href="/bases" className="font-semibold text-[color:var(--accent)] hover:underline">bases generales</Link> y{' '}
-              <Link href={`/resultados/${raffle.id}`} className="font-semibold text-[color:var(--accent)] hover:underline">cómo verificar el resultado</Link>.
+              Consulta las <Link href="/bases" className="font-semibold text-[color:var(--accent)] hover:underline">bases generales</Link>
+              {['closed', 'drawn', 'completed'].includes(raffle.status) && (
+                <> y <Link href={`/resultados/${raffle.id}`} className="font-semibold text-[color:var(--accent)] hover:underline">cómo verificar el resultado</Link></>
+              )}.
             </p>
           </section>
         </div>

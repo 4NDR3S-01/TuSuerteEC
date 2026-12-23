@@ -3,13 +3,14 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Archive,
+  Ban,
   Copy,
   Eye,
   Gift,
   Loader2,
   Lock,
   Pencil,
+  Pause,
   Play,
   Plus,
   Search,
@@ -23,6 +24,9 @@ import { uploadFile } from '../../lib/upload-client';
 import { useToast } from '../../hooks/use-toast';
 import { ENTRY_MODES, PRIZE_CATEGORIES, RAFFLE_STATUS, formatDateTime, formatPrice, prizeCategory } from '../../lib/raffle/labels';
 import { fromLocalInput, toLocalInput } from '../../lib/datetime-input';
+import { goalPercent } from '../../lib/raffle/goal';
+import { RaffleControlDialog, type RaffleControl } from './raffle-control-dialog';
+import { RaffleCosts } from './raffle-costs';
 import { Badge, Button, ButtonLink, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
 import { cn } from '../../lib/utils';
 
@@ -45,6 +49,14 @@ type Raffle = {
   terms: string | null;
   draw_commitment: string | null;
   created_at: string;
+  min_tickets: number | null;
+  prize_cost: number | null;
+  extra_costs: number | null;
+  postponed_count: number;
+  automation_paused_at: string | null;
+  pause_reason: string | null;
+  cancel_reason: string | null;
+  tickets_sold: number;
   _count: { raffle_entries: number; payment_transactions: number };
 };
 
@@ -61,6 +73,9 @@ type FormState = {
   total_winners: string;
   max_entries_per_user: string;
   ticket_price: string;
+  min_tickets: string;
+  prize_cost: string;
+  extra_costs: string;
   is_trending: boolean;
   terms: string;
 };
@@ -78,6 +93,9 @@ const EMPTY_FORM: FormState = {
   total_winners: '1',
   max_entries_per_user: '',
   ticket_price: '',
+  min_tickets: '',
+  prize_cost: '',
+  extra_costs: '',
   is_trending: false,
   terms: '',
 };
@@ -96,6 +114,9 @@ function toForm(raffle: Raffle): FormState {
     total_winners: String(raffle.total_winners),
     max_entries_per_user: raffle.max_entries_per_user ? String(raffle.max_entries_per_user) : '',
     ticket_price: raffle.ticket_price ? String(raffle.ticket_price) : '',
+    min_tickets: raffle.min_tickets ? String(raffle.min_tickets) : '',
+    prize_cost: raffle.prize_cost === null ? '' : String(raffle.prize_cost),
+    extra_costs: raffle.extra_costs === null ? '' : String(raffle.extra_costs),
     is_trending: raffle.is_trending,
     terms: raffle.terms ?? '',
   };
@@ -115,26 +136,23 @@ function toInput(form: FormState): RaffleInput {
     total_winners: Number(form.total_winners),
     max_entries_per_user: form.max_entries_per_user ? Number(form.max_entries_per_user) : null,
     ticket_price: form.entry_mode === 'subscribers_only' || !form.ticket_price ? null : Number(form.ticket_price),
+    min_tickets: form.entry_mode === 'subscribers_only' || !form.min_tickets ? null : Number(form.min_tickets),
+    prize_cost: form.prize_cost ? Number(form.prize_cost) : null,
+    extra_costs: form.extra_costs ? Number(form.extra_costs) : null,
     is_trending: form.is_trending,
     terms: form.terms || null,
   };
 }
 
-type Confirm = { raffle: Raffle; action: 'active' | 'closed' | 'draft' | 'completed' | 'delete' } | null;
+type Confirm = { raffle: Raffle; action: 'active' | 'draft' | 'delete' } | null;
 
 const CONFIRM_TEXT: Record<NonNullable<Confirm>['action'], { title: string; body: string; cta: string }> = {
   active: {
     title: 'Publicar sorteo',
-    body: 'El sorteo será visible y aceptará participaciones. Los suscriptores activos se inscribirán automáticamente si la modalidad lo permite. Después, el premio, el precio y la modalidad quedarán bloqueados cuando haya participantes.',
+    body: 'El sorteo será visible y aceptará participaciones. Los suscriptores activos se inscribirán automáticamente si la modalidad lo permite. Después, el premio, el precio y la modalidad quedarán bloqueados cuando haya participantes. El sistema cerrará, revisará la meta y sorteará en las fechas indicadas.',
     cta: 'Publicar',
   },
-  closed: {
-    title: 'Cerrar participación',
-    body: 'Se dejarán de aceptar boletos, se fijará la lista de participantes y se publicará el compromiso de la semilla. Esta acción no se puede deshacer. Los pagos pendientes de este sorteo deberán rechazarse para su devolución.',
-    cta: 'Cerrar participación',
-  },
   draft: { title: 'Volver a borrador', body: 'El sorteo dejará de ser visible. Solo es posible si aún no tiene participaciones ni pagos.', cta: 'Volver a borrador' },
-  completed: { title: 'Marcar como finalizado', body: 'Úsalo cuando todos los premios estén entregados. El resultado seguirá siendo público y verificable.', cta: 'Finalizar' },
   delete: { title: 'Eliminar sorteo', body: 'Solo se pueden eliminar borradores sin participaciones ni pagos. Esta acción no se puede deshacer.', cta: 'Eliminar' },
 };
 
@@ -147,6 +165,7 @@ export function RafflesTable({ initialRaffles, openCreate = false }: { initialRa
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [control, setControl] = useState<{ raffle: Raffle; action: RaffleControl } | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
 
@@ -217,7 +236,7 @@ export function RafflesTable({ initialRaffles, openCreate = false }: { initialRa
 
   return (
     <div className="space-y-6">
-      <SectionHeader as="h1" title="Sorteos" description="Borrador → Abierto → Cerrado (compromiso publicado) → Sorteado → Finalizado." action={<Button onClick={() => openForm('new')}><Plus aria-hidden /> Nuevo sorteo</Button>} />
+      <SectionHeader as="h1" title="Sorteos" description="Tú publicas; el sistema cierra la venta, comprueba la meta, sortea a la hora y finaliza cuando se entregan los premios." action={<Button onClick={() => openForm('new')}><Plus aria-hidden /> Nuevo sorteo</Button>} />
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <label className="relative flex-1">
@@ -238,8 +257,9 @@ export function RafflesTable({ initialRaffles, openCreate = false }: { initialRa
           {visible.map((raffle) => {
             const status = RAFFLE_STATUS[raffle.status] ?? RAFFLE_STATUS.draft;
             const category = prizeCategory(raffle.prize_category);
-            const overdue = raffle.status === 'active' && raffle.end_date && new Date(raffle.end_date) <= new Date();
-            const readyToDraw = raffle.status === 'closed' && raffle.draw_date && new Date(raffle.draw_date) <= new Date();
+            const goal = goalPercent(raffle.tickets_sold, raffle.min_tickets);
+            const cancelable = ['active', 'verifying', 'closed'].includes(raffle.status);
+            const publicHref = ['closed', 'drawn', 'completed'].includes(raffle.status) ? `/resultados/${raffle.id}` : `/sorteos/${raffle.id}`;
             return (
               <Card key={raffle.id} className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center">
                 <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[color:var(--muted)]">
@@ -253,26 +273,33 @@ export function RafflesTable({ initialRaffles, openCreate = false }: { initialRa
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={status.tone}>{status.label}</Badge>
-                    {overdue && <Badge tone="danger">Pasó la fecha de cierre</Badge>}
-                    {readyToDraw && <Badge tone="warning">Listo para sortear</Badge>}
+                    {raffle.automation_paused_at && <Badge tone="danger">En pausa</Badge>}
+                    {raffle.postponed_count > 0 && <Badge tone="warning">Postergado</Badge>}
+                    {goal !== null && ['active', 'verifying'].includes(raffle.status) && <Badge tone={goal >= 100 ? 'success' : 'neutral'}>Meta: {raffle.tickets_sold} de {raffle.min_tickets} ({goal} %)</Badge>}
                     {raffle._count.payment_transactions > 0 && <Badge tone="warning">{raffle._count.payment_transactions} pago(s) pendiente(s)</Badge>}
                   </div>
                   <p className="mt-1 truncate font-semibold">{raffle.title}</p>
                   <p className="text-xs text-[color:var(--muted-foreground)]">
                     {ENTRY_MODES[raffle.entry_mode]?.label} · {raffle.ticket_price ? `${formatPrice(raffle.ticket_price)} por boleto` : 'sin venta de boletos'} · {raffle._count.raffle_entries} boleto(s) · cierre {formatDateTime(raffle.end_date)} · sorteo {formatDateTime(raffle.draw_date)}
                   </p>
+                  {raffle.automation_paused_at && <p className="mt-1 text-xs text-[color:var(--danger)]">Motivo de la pausa: {raffle.pause_reason}</p>}
+                  {raffle.cancel_reason && <p className="mt-1 text-xs text-[color:var(--muted-foreground)]">Cancelado: {raffle.cancel_reason}</p>}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {raffle.status === 'draft' && <Button size="sm" onClick={() => setConfirm({ raffle, action: 'active' })}><Play aria-hidden /> Publicar</Button>}
-                  {raffle.status === 'active' && <Button size="sm" variant={overdue ? 'primary' : 'secondary'} onClick={() => setConfirm({ raffle, action: 'closed' })}><Lock aria-hidden /> Cerrar</Button>}
-                  {raffle.status === 'closed' && <ButtonLink size="sm" href={`/sorteo/${raffle.id}/ejecutar`}><Trophy aria-hidden /> Ejecutar sorteo</ButtonLink>}
-                  {raffle.status === 'drawn' && <Button size="sm" variant="secondary" onClick={() => setConfirm({ raffle, action: 'completed' })}><Archive aria-hidden /> Finalizar</Button>}
+                  {raffle.status === 'closed' && <ButtonLink size="sm" variant="secondary" href={`/sorteo/${raffle.id}/ejecutar`}><Trophy aria-hidden /> Pantalla del sorteo</ButtonLink>}
                   {raffle.status !== 'draft' && (
-                    <ButtonLink size="sm" variant="ghost" href={raffle.status === 'active' ? `/sorteos/${raffle.id}` : `/resultados/${raffle.id}`} aria-label="Ver página pública">
+                    <ButtonLink size="sm" variant="ghost" href={publicHref} aria-label="Ver página pública">
                       <Eye aria-hidden />
                     </ButtonLink>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => openForm(raffle)} aria-label={`Editar ${raffle.title}`}><Pencil aria-hidden /></Button>
+                  {raffle.status !== 'canceled' && <Button size="sm" variant="ghost" onClick={() => openForm(raffle)} aria-label={`Editar ${raffle.title}`}><Pencil aria-hidden /></Button>}
+                  {raffle.automation_paused_at ? (
+                    raffle.status !== 'canceled' && <Button size="sm" onClick={() => setControl({ raffle, action: 'resume' })}><Play aria-hidden /> Reanudar</Button>
+                  ) : (
+                    (cancelable || raffle.status === 'drawn') && <Button size="sm" variant="ghost" onClick={() => setControl({ raffle, action: 'pause' })} aria-label={`Pausar ${raffle.title}`}><Pause aria-hidden /></Button>
+                  )}
+                  {cancelable && <Button size="sm" variant="ghost" onClick={() => setControl({ raffle, action: 'cancel' })} aria-label={`Cancelar ${raffle.title}`}><Ban aria-hidden /></Button>}
                   <Button size="sm" variant="ghost" onClick={() => duplicate(raffle)} aria-label={`Duplicar ${raffle.title}`}><Copy aria-hidden /></Button>
                   {raffle.status === 'active' && raffle._count.raffle_entries === 0 && raffle._count.payment_transactions === 0 && (
                     <Button size="sm" variant="ghost" onClick={() => setConfirm({ raffle, action: 'draft' })} aria-label="Volver a borrador"><Undo2 aria-hidden /></Button>
@@ -286,6 +313,8 @@ export function RafflesTable({ initialRaffles, openCreate = false }: { initialRa
           })}
         </div>
       )}
+
+      {control && <RaffleControlDialog key={`${control.raffle.id}-${control.action}`} raffle={control.raffle} control={control.action} onClose={() => setControl(null)} />}
 
       {confirm && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onClick={() => !busy && setConfirm(null)}>
@@ -313,7 +342,7 @@ export function RafflesTable({ initialRaffles, openCreate = false }: { initialRa
 
             {locked && (
               <Notice tone="warning" icon={Lock} className="mt-4" title="Condiciones protegidas">
-                Este sorteo ya tiene participantes o está publicado: no puedes cambiar el premio, el precio ni la modalidad, reducir ganadores o límites, ni adelantar fechas.
+                Este sorteo ya tiene participantes o está publicado: no puedes cambiar el premio, el precio ni la modalidad, reducir ganadores o límites, ni adelantar fechas. La meta mínima solo puede bajar.
               </Notice>
             )}
             {formError && <Notice tone="danger" className="mt-4">{formError}</Notice>}
@@ -344,6 +373,7 @@ export function RafflesTable({ initialRaffles, openCreate = false }: { initialRa
                   <Input id="rf-price" type="number" min={0.01} step="0.01" value={form.ticket_price} onChange={(event) => set('ticket_price', event.target.value)} disabled={locked} />
                 </Field>
               )}
+              {form.entry_mode !== 'subscribers_only' && <RaffleCosts values={form} ticketsSold={editingRaffle?.tickets_sold ?? 0} onChange={set} />}
               <Field label="Cantidad de ganadores" htmlFor="rf-winners" required>
                 <Input id="rf-winners" type="number" min={1} value={form.total_winners} onChange={(event) => set('total_winners', event.target.value)} disabled={editingRaffle?.status === 'closed'} />
               </Field>

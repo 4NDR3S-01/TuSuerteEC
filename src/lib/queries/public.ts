@@ -2,9 +2,11 @@ import 'server-only';
 
 import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
+import { goalPercent } from '../raffle/goal';
+import { getRaffleSettings } from '../settings';
 
 /** Campos públicos de un sorteo (nunca incluye semillas secretas ni datos internos) */
-export const PUBLIC_RAFFLE_SELECT = {
+const PUBLIC_RAFFLE_SELECT = {
   id: true,
   title: true,
   description: true,
@@ -16,6 +18,10 @@ export const PUBLIC_RAFFLE_SELECT = {
   ticket_price: true,
   total_winners: true,
   max_entries_per_user: true,
+  postponed_count: true,
+  postpone_days: true,
+  cancel_reason: true,
+  automation_paused_at: true,
   start_date: true,
   end_date: true,
   draw_date: true,
@@ -32,6 +38,34 @@ export const PUBLIC_RAFFLE_SELECT = {
 
 /** Estados que el público puede ver (los borradores son internos) */
 export const PUBLIC_STATUSES = ['active', 'verifying', 'closed', 'drawn', 'completed', 'canceled'];
+
+/** Lo que hace falta para calcular el avance; `toPublic` no deja salir la meta */
+const QUERY_SELECT = { ...PUBLIC_RAFFLE_SELECT, min_tickets: true } satisfies Prisma.rafflesSelect;
+type QueryRow = Prisma.rafflesGetPayload<{ select: typeof QUERY_SELECT }>;
+
+/**
+ * Durante la venta el público solo ve el porcentaje de la meta: con la cantidad de boletos podría deducirla.
+ * La cantidad se publica al cerrar, junto con la lista.
+ */
+async function toPublic(rows: QueryRow[]) {
+  const selling = (row: QueryRow) => ['active', 'verifying'].includes(row.status);
+  const withGoal = rows.filter((row) => selling(row) && row.min_tickets && row.entry_mode !== 'subscribers_only').map((row) => row.id);
+  const [sold, settings] = await Promise.all([
+    prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: { raffle_id: { in: withGoal }, entry_source: 'manual_purchase' }, _count: true }),
+    getRaffleSettings(),
+  ]);
+  const soldById = new Map(sold.map((row) => [row.raffle_id, row._count]));
+
+  return rows.map((row) => {
+    const { _count, min_tickets, ...raffle } = row;
+    return {
+      ...toPlain(raffle),
+      postpone_days: raffle.postpone_days ?? settings.postponeDays,
+      goal_percent: withGoal.includes(row.id) ? goalPercent(soldById.get(row.id) ?? 0, min_tickets) : null,
+      entries_count: ['closed', 'drawn', 'completed'].includes(row.status) ? _count.raffle_entries : null,
+    };
+  });
+}
 
 export type PublicRaffleFilters = {
   q?: string;
@@ -73,16 +107,15 @@ export async function listPublicRaffles(filters: PublicRaffleFilters = {}, take 
             ? [{ drawn_at: 'desc' }]
             : [{ is_trending: 'desc' }, { end_date: 'asc' }];
 
-  const raffles = await prisma.raffles.findMany({ where, select: PUBLIC_RAFFLE_SELECT, orderBy, take });
-  return toPlain(raffles).map(({ _count, ...raffle }) => ({ ...raffle, entries_count: _count.raffle_entries }));
+  const raffles = await prisma.raffles.findMany({ where, select: QUERY_SELECT, orderBy, take });
+  return toPublic(raffles);
 }
 
 export async function getPublicRaffle(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const raffle = await prisma.raffles.findFirst({ where: { id, status: { in: PUBLIC_STATUSES } }, select: PUBLIC_RAFFLE_SELECT });
+  const raffle = await prisma.raffles.findFirst({ where: { id, status: { in: PUBLIC_STATUSES } }, select: QUERY_SELECT });
   if (!raffle) return null;
-  const { _count, ...rest } = toPlain(raffle);
-  return { ...rest, entries_count: _count.raffle_entries };
+  return (await toPublic([raffle]))[0];
 }
 
 /** Indicadores reales para la portada (solo se muestran si son mayores que cero) */

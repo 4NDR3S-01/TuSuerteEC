@@ -113,11 +113,12 @@ export type RafflePurchaseInput = PaymentProof & { tickets: number; amount?: num
 export async function loadPurchasableRaffle(raffleId: string, db: Tx | typeof prisma = prisma) {
   const raffle = await db.raffles.findUnique({
     where: { id: String(raffleId ?? '') },
-    select: { id: true, title: true, status: true, ticket_price: true, entry_mode: true, max_entries_per_user: true, start_date: true, end_date: true },
+    select: { id: true, title: true, status: true, ticket_price: true, entry_mode: true, max_entries_per_user: true, start_date: true, end_date: true, automation_paused_at: true },
   });
 
   if (!raffle) throw new PaymentRequestError('No se encontró el sorteo seleccionado.');
   if (raffle.status !== 'active') throw new PaymentRequestError('Este sorteo ya no está recibiendo participaciones.');
+  if (raffle.automation_paused_at) throw new PaymentRequestError('Este sorteo está en pausa mientras lo revisamos. Intenta más tarde.');
   if (raffle.entry_mode === 'subscribers_only') {
     throw new PaymentRequestError('En este sorteo solo participan los suscriptores; no se venden boletos.');
   }

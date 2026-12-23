@@ -27,6 +27,7 @@ export default async function ExecuteRafflePage({ params }: PageProps) {
           prize_category: true,
           image_url: true,
           status: true,
+          automation_paused_at: true,
           total_winners: true,
           draw_date: true,
           entry_mode: true,
