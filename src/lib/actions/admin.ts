@@ -595,8 +595,8 @@ function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after:
   if (minuteOf(before.start_date) !== minuteOf(after.start_date)) throw new ValidationError('No puedes cambiar la fecha de inicio.');
   if (minuteOf(after.end_date)! < minuteOf(before.end_date)!) throw new ValidationError('La fecha de cierre solo puede postergarse.');
   if (minuteOf(after.draw_date)! < minuteOf(before.draw_date)!) throw new ValidationError('La fecha del sorteo solo puede postergarse.');
-  if (before.status === 'closed' && minuteOf(before.end_date) !== minuteOf(after.end_date)) {
-    throw new ValidationError('El sorteo está cerrado: no puedes cambiar la fecha de cierre.');
+  if (['verifying', 'closed'].includes(before.status) && minuteOf(before.end_date) !== minuteOf(after.end_date)) {
+    throw new ValidationError('La venta ya terminó: no puedes cambiar la fecha de cierre.');
   }
 }
 
@@ -620,7 +620,7 @@ async function raffleHasParticipants(raffleId: string, db: Prisma.TransactionCli
   return entries + payments > 0;
 }
 
-export async function createRaffle(input: RaffleInput): Promise<MutationResult> {
+export async function createRaffle(input: RaffleInput): Promise<MutationResult<{ id: string }>> {
   const result = await guarded('raffles.manage', 'Error al crear el sorteo', async (actor) => {
     const status = input.status === 'active' ? 'active' : 'draft';
     const data = raffleData(input);
@@ -628,6 +628,7 @@ export async function createRaffle(input: RaffleInput): Promise<MutationResult> 
     const raffle = await prisma.raffles.create({ data: { ...data, ...deadlines, status } });
     await audit(actor, 'raffle.create', 'raffle', raffle.id, { title: raffle.title, status });
     if (status === 'active') await enrollActiveSubscribersInRaffle(raffle.id);
+    return { id: raffle.id };
   });
   revalidateRaffles();
   return result;
@@ -642,7 +643,7 @@ export async function updateRaffle(raffleId: string, input: RaffleInput): Promis
       const before = await tx.raffles.findUniqueOrThrow({ where: { id: String(raffleId) } });
       if (before.status === 'canceled') throw new ValidationError('El sorteo está cancelado y ya no se puede editar.');
       if (input.version && input.version !== before.updated_at.toISOString()) {
-        throw new ValidationError('El sorteo cambió mientras lo editabas. Cierra el formulario, recarga la página y vuelve a intentarlo.');
+        throw new ValidationError('El sorteo cambió mientras lo editabas. Recarga la página y vuelve a intentarlo.');
       }
       const hasParticipants = await raffleHasParticipants(raffleId, tx);
       assertSafeRaffleChange(before, data, hasParticipants);

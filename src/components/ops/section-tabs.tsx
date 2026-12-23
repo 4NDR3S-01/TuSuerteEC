@@ -38,3 +38,8 @@ export function SectionTabs({ label, tabs }: { label: string; tabs: SectionTab[]
   if (!tabs.some((tab) => tab.href === pathname)) return null;
   return <div className="mb-6"><TabBar label={label} tabs={tabs} isActive={(tab) => tab.href === pathname} /></div>;
 }
+
+/** Pestañas dentro de una página de detalle: la activa la decide el servidor */
+export function DetailTabs({ label, tabs, activeHref }: { label: string; tabs: SectionTab[]; activeHref: string }) {
+  return <TabBar label={label} tabs={tabs} isActive={(tab) => tab.href === activeHref} />;
+}

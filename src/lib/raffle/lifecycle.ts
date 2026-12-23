@@ -186,7 +186,7 @@ async function pauseForIntegrity(raffleId: string, now: Date, reason: string) {
     await notifyTeam(tx, 'raffles.manage', {
       title: 'Sorteo detenido por seguridad',
       message: reason,
-      actionUrl: '/administrador/sorteos',
+      actionUrl: `/administrador/sorteos/${raffleId}`,
       dedupeKey: `raffle-integrity:${raffleId}`,
     });
     await recordAudit({ actorRole: SYSTEM_ACTOR.role, action: 'raffle.pause', entityType: 'raffle', entityId: raffleId, data: { reason } }, tx);
@@ -224,7 +224,7 @@ export async function advanceAllRaffles(now: Date): Promise<void> {
         notifyTeam(tx, 'raffles.manage', {
           title: 'Un sorteo no pudo avanzar',
           message: `"${raffle.title}": ${message} El sistema lo seguirá intentando.`,
-          actionUrl: '/administrador/sorteos',
+          actionUrl: `/administrador/sorteos/${raffle.id}`,
           dedupeKey: `raffle-error:${raffle.id}:${now.toISOString().slice(0, 10)}`,
         }),
       );

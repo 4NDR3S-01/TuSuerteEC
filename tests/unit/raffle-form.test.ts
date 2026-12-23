@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { fromLocalInput, toLocalInput } from '../../src/lib/datetime-input';
+import { EMPTY_RAFFLE_FORM, lockedFields, toRaffleInput, validateStep, type RaffleFormState } from '../../src/lib/raffle/form';
+import { clearDraft, loadDraft, saveDraft } from '../../src/components/admin/raffle-form/draft-storage';
+
+const now = new Date('2027-01-01T12:00:00Z');
+const opts = { reviewHours: 24, now };
+const valid: RaffleFormState = {
+  ...EMPTY_RAFFLE_FORM, title: 'Moto', prize_description: 'Una moto', ticket_price: '3', min_tickets: '100',
+  start_date: '2027-01-01T08:00', end_date: '2027-01-10T20:00', draw_date: '2027-01-11T21:00',
+};
+const fails = (change: Partial<RaffleFormState>, step: Parameters<typeof validateStep>[1]) => Object.keys(validateStep({ ...valid, ...change }, step, opts)).sort();
+
+describe('fechas de los formularios', () => {
+  it('son siempre la hora de Ecuador, sin importar el equipo', () => {
+    expect(toLocalInput('2027-01-11T02:00:00.000Z')).toBe('2027-01-10T21:00');
+    expect(fromLocalInput('2027-01-10T21:00')).toBe('2027-01-11T02:00:00.000Z');
+    expect([toLocalInput(null), toLocalInput('x'), fromLocalInput('')]).toEqual(['', '', null]);
+  });
+});
+
+describe('validateStep', () => {
+  it('un formulario completo no tiene errores', () => {
+    for (const step of ['premio', 'dinero', 'fechas', 'revisar'] as const) expect(fails({}, step), step).toEqual([]);
+  });
+
+  it('cada paso informa solo sus campos y revisar los reúne', () => {
+    const empty = { ...EMPTY_RAFFLE_FORM };
+    expect(fails(empty, 'premio')).toEqual(['prize_description', 'title']);
+    expect(fails(empty, 'dinero')).toEqual(['min_tickets', 'ticket_price']);
+    expect(fails(empty, 'fechas')).toEqual(['draw_date', 'end_date']);
+    expect(fails(empty, 'revisar')).toEqual(['draw_date', 'end_date', 'min_tickets', 'prize_description', 'ticket_price', 'title']);
+  });
+
+  it('solo suscriptores no pide precio ni meta', () => {
+    expect(fails({ entry_mode: 'subscribers_only', ticket_price: '', min_tickets: '' }, 'dinero')).toEqual([]);
+  });
+
+  it('rechaza cantidades imposibles', () => {
+    expect(fails({ ticket_price: '0', min_tickets: '1.5', prize_cost: '-1', extra_costs: 'x' }, 'dinero')).toEqual(['extra_costs', 'min_tickets', 'prize_cost', 'ticket_price']);
+    expect(fails({ total_winners: '0', max_entries_per_user: '2.5' }, 'fechas')).toEqual(['max_entries_per_user', 'total_winners']);
+  });
+
+  it('pide el margen para revisar pagos y dice cuántas horas', () => {
+    expect(validateStep({ ...valid, draw_date: '2027-01-11T20:59' }, 'fechas', opts).draw_date).toMatch(/25 horas/);
+    expect(fails({ draw_date: '2027-01-09T20:00' }, 'fechas')).toEqual(['draw_date']);
+    expect(fails({ start_date: '2027-01-10T20:00' }, 'fechas')).toEqual(['start_date']);
+    expect(fails({ start_date: '', end_date: '2026-12-31T20:00' }, 'fechas')).toEqual(['end_date']);
+  });
+});
+
+describe('toRaffleInput', () => {
+  it('convierte textos a los datos que espera el servidor', () => {
+    expect(toRaffleInput(valid)).toMatchObject({ ticket_price: 3, min_tickets: 100, total_winners: 1, max_entries_per_user: null, prize_cost: null, end_date: '2027-01-11T01:00:00.000Z' });
+    expect(toRaffleInput({ ...valid, entry_mode: 'subscribers_only' })).toMatchObject({ ticket_price: null, min_tickets: null });
+  });
+});
+
+describe('lockedFields', () => {
+  const locked = (status: string, hasParticipants = false) => Object.keys(lockedFields({ status, hasParticipants })).sort();
+  const conditions = ['entry_mode', 'prize_category', 'prize_description', 'start_date', 'ticket_price'];
+  it('coincide con lo que el servidor rechaza en cada estado', () => {
+    expect(locked('draft')).toEqual([]);
+    expect(locked('active')).toEqual([]);
+    expect(locked('active', true)).toEqual(conditions);
+    expect(locked('verifying')).toEqual([...conditions, 'end_date'].sort());
+    expect(locked('closed', true)).toEqual([...conditions, 'end_date', 'total_winners'].sort());
+    expect(locked('drawn', true)).toEqual([...conditions, 'draw_date', 'end_date', 'max_entries_per_user', 'min_tickets', 'total_winners'].sort());
+    expect(lockedFields({ status: 'active', hasParticipants: true }).ticket_price).toMatch(/\.$/);
+  });
+});
+
+describe('borrador guardado en el navegador', () => {
+  const memory = () => {
+    const data = new Map<string, string>();
+    return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value), removeItem: (key: string) => void data.delete(key), data } as unknown as Storage & { data: Map<string, string> };
+  };
+  it('devuelve lo guardado, tolera daños y se puede borrar', () => {
+    const storage = memory();
+    expect(loadDraft(storage)).toBeNull();
+    saveDraft(storage, valid);
+    expect(loadDraft(storage)).toEqual(valid);
+    const [key] = Array.from(storage.data.keys());
+    for (const bad of ['{', 'null', '{"version":0,"form":{}}', '{"version":1,"form":{"title":5}}']) {
+      storage.data.set(key, bad);
+      expect(loadDraft(storage), bad).toBeNull();
+    }
+    saveDraft(storage, valid);
+    clearDraft(storage);
+    expect(loadDraft(storage)).toBeNull();
+  });
+  it('no falla si el navegador no permite guardar', () => {
+    const blocked = { getItem: () => { throw new Error(); }, setItem: () => { throw new Error(); }, removeItem: () => { throw new Error(); } } as unknown as Storage;
+    expect(() => { saveDraft(blocked, valid); clearDraft(blocked); }).not.toThrow();
+    expect(loadDraft(blocked)).toBeNull();
+  });
+});

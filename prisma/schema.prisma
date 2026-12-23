@@ -381,6 +381,7 @@ model payment_transactions {
   refund              refunds?
 
   @@index([status])
+  @@index([raffle_id, status])
   @@index([user_id])
   @@index([payment_method_id, receipt_reference])
 }
@@ -567,6 +568,7 @@ model refunds {
   raffles              raffles?             @relation(fields: [raffle_id], references: [id], onDelete: SetNull)
 
   @@index([status])
+  @@index([raffle_id])
   @@index([user_id])
 }
 

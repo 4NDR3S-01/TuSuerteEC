@@ -116,7 +116,7 @@ export function RafflesCalendar({ raffles }: { raffles: Raffle[] }) {
                         const kind = KINDS[event.kind];
                         return (
                           <li key={`${event.raffle.id}-${event.kind}`}>
-                            <Link href="/administrador/sorteos" title={`${kind.label}: ${event.raffle.title}`} className="flex items-center gap-1 rounded-md bg-[color:var(--muted)] px-1.5 py-1 text-[11px] font-medium hover:bg-[color:var(--accent-soft)]">
+                            <Link href={`/administrador/sorteos/${event.raffle.id}`} title={`${kind.label}: ${event.raffle.title}`} className="flex items-center gap-1 rounded-md bg-[color:var(--muted)] px-1.5 py-1 text-[11px] font-medium hover:bg-[color:var(--accent-soft)]">
                               <kind.icon className={cn('size-3 shrink-0', kind.className)} aria-label={kind.label} />
                               <span className="truncate">{event.raffle.title}</span>
                             </Link>
@@ -143,7 +143,7 @@ export function RafflesCalendar({ raffles }: { raffles: Raffle[] }) {
               const kind = KINDS[event.kind];
               const status = RAFFLE_STATUS[event.raffle.status];
               return (
-                <Link key={`${event.raffle.id}-${event.kind}`} href="/administrador/sorteos" className="flex items-center gap-3 p-4">
+                <Link key={`${event.raffle.id}-${event.kind}`} href={`/administrador/sorteos/${event.raffle.id}`} className="flex items-center gap-3 p-4">
                   <span className="w-10 shrink-0 text-center">
                     <span className="block text-lg font-extrabold leading-none">{event.date.getUTCDate()}</span>
                     <span className="text-[11px] uppercase text-[color:var(--muted-foreground)]">{DAYS[(event.date.getUTCDay() + 6) % 7]}</span>

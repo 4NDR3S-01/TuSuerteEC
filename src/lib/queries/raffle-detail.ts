@@ -1,0 +1,206 @@
+import 'server-only';
+
+import { Prisma } from '@prisma/client';
+import { can } from '../auth/roles';
+import { prisma, toPlain } from '../db';
+import { describeAudit } from '../ops/history';
+import { CANCELABLE_STATUSES } from '../raffle/cancel';
+import { goalPercent } from '../raffle/goal';
+import { raffleStage, type StageInfo } from '../raffle/stage';
+import { isUuid, pageRange, type Page } from './page';
+
+export type RaffleTab = 'resumen' | 'pagos' | 'boletos' | 'ganadores' | 'devoluciones' | 'historial';
+export type RaffleAction = 'edit' | 'publish' | 'duplicate' | 'pause' | 'resume' | 'draft' | 'cancel' | 'delete';
+
+export type RaffleHeader = {
+  id: string;
+  title: string;
+  prize: string;
+  status: string;
+  imageUrl: string | null;
+  category: string | null;
+  stage: StageInfo;
+  tabs: Array<{ key: RaffleTab; label: string; count?: number }>;
+  actions: RaffleAction[];
+};
+
+const PAUSABLE_STATUSES = [...CANCELABLE_STATUSES, 'drawn'];
+
+/** Acciones que el servidor aceptaría ahora mismo; las demás no se muestran */
+function raffleActions(raffle: { status: string; automation_paused_at: Date | null }, untouched: boolean): RaffleAction[] {
+  const { status } = raffle;
+  const actions: RaffleAction[] = status === 'canceled' ? [] : ['edit'];
+  if (status === 'draft') actions.push('publish');
+  actions.push('duplicate');
+  if (PAUSABLE_STATUSES.includes(status)) actions.push(raffle.automation_paused_at ? 'resume' : 'pause');
+  if (status === 'active' && untouched) actions.push('draft');
+  if (CANCELABLE_STATUSES.includes(status)) actions.push('cancel');
+  if (status === 'draft' && untouched) actions.push('delete');
+  return actions;
+}
+
+/** El staff no ve borradores: todavía no son asunto suyo */
+const canOpen = (role: string, status: string) => can(role, 'raffles.view_all') && (status !== 'draft' || can(role, 'raffles.manage'));
+
+export async function loadRaffleHeader(id: string, role: string, now: Date): Promise<RaffleHeader | null> {
+  if (!isUuid(id) || !can(role, 'raffles.view_all')) return null;
+  const raffle = await prisma.raffles.findUnique({
+    where: { id },
+    select: {
+      id: true, title: true, prize_description: true, prize_category: true, image_url: true, status: true, end_date: true, draw_date: true,
+      automation_paused_at: true, pause_reason: true, postponed_count: true, cancel_reason: true,
+      winners: { where: { status: { not: 'forfeited' } }, select: { status: true, claim_deadline: true } },
+      _count: { select: { raffle_entries: true, refunds: true, winners: true } },
+    },
+  });
+  if (!raffle || !canOpen(role, raffle.status)) return null;
+
+  const payments = await prisma.payment_transactions.groupBy({ by: ['status'], where: { raffle_id: id }, _count: true });
+  const countOf = (...statuses: string[]) => payments.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row._count, 0);
+  const pending = countOf('pending');
+  const untouched = raffle._count.raffle_entries === 0 && countOf('pending', 'approved', 'completed') === 0;
+
+  const tabs: RaffleHeader['tabs'] = [{ key: 'resumen', label: 'Resumen' }];
+  if (can(role, 'payments.review')) tabs.push({ key: 'pagos', label: 'Pagos', ...(pending > 0 ? { count: pending } : {}) });
+  tabs.push({ key: 'boletos', label: 'Boletos', count: raffle._count.raffle_entries });
+  if (can(role, 'winners.manage')) tabs.push({ key: 'ganadores', label: 'Ganadores', ...(raffle._count.winners > 0 ? { count: raffle._count.winners } : {}) });
+  if (can(role, 'refunds.manage') && raffle._count.refunds > 0) tabs.push({ key: 'devoluciones', label: 'Devoluciones', count: raffle._count.refunds });
+  if (can(role, 'audit.view')) tabs.push({ key: 'historial', label: 'Historial' });
+
+  return {
+    id: raffle.id, title: raffle.title, prize: raffle.prize_description, status: raffle.status, imageUrl: raffle.image_url, category: raffle.prize_category,
+    stage: raffleStage({
+      status: raffle.status, endDate: raffle.end_date, drawDate: raffle.draw_date, pausedAt: raffle.automation_paused_at, pauseReason: raffle.pause_reason,
+      postponedCount: raffle.postponed_count, cancelReason: raffle.cancel_reason, pendingPayments: pending,
+      winners: raffle.winners.map((winner) => ({ status: winner.status, claimDeadline: winner.claim_deadline })),
+    }, now, 'team'),
+    tabs,
+    actions: can(role, 'raffles.manage') ? raffleActions(raffle, untouched) : [],
+  };
+}
+
+export async function loadRaffleSummary(id: string, role: string) {
+  if (!isUuid(id) || !can(role, 'raffles.view_all')) return null;
+  const raffle = await prisma.raffles.findUnique({
+    where: { id },
+    select: {
+      id: true, status: true, description: true, terms: true, entry_mode: true, ticket_price: true, total_winners: true, max_entries_per_user: true, start_date: true, end_date: true, draw_date: true,
+      review_hours: true, postpone_days: true, claim_days: true, is_trending: true, min_tickets: true, prize_cost: true, extra_costs: true,
+      live_events: { orderBy: { start_at: 'desc' }, take: 1, select: { id: true, title: true, start_at: true, status: true, stream_url: true, is_visible: true } },
+    },
+  });
+  if (!raffle || !canOpen(role, raffle.status)) return null;
+
+  const [bySource, people] = await Promise.all([
+    prisma.raffle_entries.groupBy({ by: ['entry_source'], where: { raffle_id: id }, _count: true }),
+    prisma.raffle_entries.findMany({ where: { raffle_id: id }, distinct: ['user_id'], select: { user_id: true } }),
+  ]);
+  const sold = bySource.find((row) => row.entry_source === 'manual_purchase')?._count ?? 0;
+  const { min_tickets, prize_cost, extra_costs, live_events, ...visible } = raffle;
+  const finance = can(role, 'reports.view') ? await raffleFinance(id, { minTickets: min_tickets, costs: (prize_cost ?? 0) + (extra_costs ?? 0) }) : null;
+
+  return toPlain({
+    ...visible,
+    sold,
+    free: bySource.reduce((sum, row) => sum + row._count, 0) - sold,
+    participants: people.length,
+    goalPercent: goalPercent(sold, min_tickets),
+    event: live_events[0] ?? null,
+    ...(finance ? { finance } : {}),
+  });
+}
+export type RaffleSummary = NonNullable<Awaited<ReturnType<typeof loadRaffleSummary>>>;
+
+/** Las devoluciones pendientes ya se restan: ese dinero no es del negocio */
+async function raffleFinance(raffleId: string, { minTickets, costs }: { minTickets: number | null; costs: number }) {
+  const [received, refunds] = await Promise.all([
+    prisma.payment_transactions.aggregate({ where: { raffle_id: raffleId, OR: [{ status: { in: ['approved', 'completed'] } }, { money_received: true }] }, _sum: { amount: true } }),
+    prisma.refunds.aggregate({ where: { raffle_id: raffleId, status: { not: 'dismissed' } }, _sum: { amount: true } }),
+  ]);
+  const [income, returned] = [received._sum.amount ?? 0, refunds._sum.amount ?? 0];
+  return { received: income, refunds: returned, costs, profit: Math.round((income - returned - costs) * 100) / 100, minTickets };
+}
+
+export async function loadRaffleTickets(id: string, params: { q?: string; page: number }) {
+  const q = params.q?.trim().slice(0, 100);
+  const where: Prisma.raffle_entriesWhereInput = {
+    raffle_id: id,
+    ...(q ? { OR: [{ ticket_number: { contains: q, mode: 'insensitive' } }, { profiles: { full_name: { contains: q, mode: 'insensitive' } } }] } : {}),
+  };
+  const total = await prisma.raffle_entries.count({ where });
+  const { page, pages, skip, take } = pageRange(total, params.page);
+  const entries = await prisma.raffle_entries.findMany({
+    where, skip, take, orderBy: [{ ticket_number: 'asc' }],
+    select: { id: true, ticket_number: true, entry_source: true, is_winner: true, created_at: true, profiles: { select: { full_name: true } } },
+  });
+  const rows = entries.map((entry) => ({ id: entry.id, number: entry.ticket_number, person: entry.profiles.full_name, source: entry.entry_source, winner: entry.is_winner, at: entry.created_at.toISOString() }));
+  return { rows, total, page, pages } satisfies Page<unknown>;
+}
+
+export type HistoryRow = { id: string; at: string; text: string };
+
+/** Lo que pasó con el sorteo, sus pagos, ganadores y devoluciones. Nunca envía los datos técnicos del registro. */
+export async function loadRaffleHistory(id: string, requested: number): Promise<Page<HistoryRow>> {
+  const scope = Prisma.sql`
+    (entity_type = 'raffle' AND entity_id = ${id})
+    OR (entity_type = 'payment' AND entity_id IN (SELECT id::text FROM payment_transactions WHERE raffle_id = ${id}::uuid))
+    OR (entity_type = 'winner' AND entity_id IN (SELECT id::text FROM winners WHERE raffle_id = ${id}::uuid))
+    OR (entity_type = 'refund' AND entity_id IN (SELECT id::text FROM refunds WHERE raffle_id = ${id}::uuid))`;
+  const [{ total }] = await prisma.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total FROM audit_logs WHERE ${scope}`;
+  const { page, pages, skip, take } = pageRange(total, requested);
+  const logs = await prisma.$queryRaw<Array<{ id: string; action: string; data: unknown; actor_role: string | null; full_name: string | null; created_at: Date }>>`
+    SELECT l.id, l.action, l.data, l.actor_role, p.full_name, l.created_at
+    FROM (SELECT * FROM audit_logs WHERE ${scope}) l LEFT JOIN profiles p ON p.id = l.actor_id
+    ORDER BY l.created_at DESC, l.id LIMIT ${take} OFFSET ${skip}`;
+  return { rows: logs.map((log) => ({ id: log.id, at: log.created_at.toISOString(), text: describeAudit(log, log.full_name) })), total, page, pages };
+}
+
+export const RAFFLE_FILTERS = {
+  'en-curso': ['active', 'verifying', 'closed', 'drawn'],
+  borradores: ['draft'],
+  terminados: ['completed', 'canceled'],
+  todos: ['draft', 'active', 'verifying', 'closed', 'drawn', 'completed', 'canceled'],
+} as const;
+export type RaffleFilter = keyof typeof RAFFLE_FILTERS;
+
+/** Lista de sorteos con su etapa. Mismas reglas de acceso que la ficha. */
+export async function loadRaffleList(role: string, params: { state?: RaffleFilter; q?: string; page: number }, now: Date) {
+  const allowed = (state: RaffleFilter) => RAFFLE_FILTERS[state].filter((status) => canOpen(role, status));
+  const state = params.state ?? 'en-curso';
+  const q = params.q?.trim().slice(0, 100);
+  const where: Prisma.rafflesWhereInput = {
+    status: { in: allowed(state) },
+    ...(q ? { OR: [{ title: { contains: q, mode: 'insensitive' } }, { prize_description: { contains: q, mode: 'insensitive' } }] } : {}),
+  };
+  const [total, grouped] = await Promise.all([prisma.raffles.count({ where }), prisma.raffles.groupBy({ by: ['status'], _count: true })]);
+  const { page, pages, skip, take } = pageRange(total, params.page);
+  const raffles = await prisma.raffles.findMany({
+    where, skip, take,
+    orderBy: state === 'en-curso' ? [{ draw_date: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }] : [{ created_at: 'desc' }, { id: 'asc' }],
+    select: {
+      id: true, title: true, status: true, prize_category: true, image_url: true, end_date: true, draw_date: true, min_tickets: true,
+      automation_paused_at: true, pause_reason: true, postponed_count: true, cancel_reason: true,
+      winners: { where: { status: { not: 'forfeited' } }, select: { status: true, claim_deadline: true } },
+      _count: { select: { raffle_entries: { where: { entry_source: 'manual_purchase' } }, payment_transactions: { where: { status: 'pending' } } } },
+    },
+  });
+  const counts = Object.fromEntries(
+    (Object.keys(RAFFLE_FILTERS) as RaffleFilter[]).map((key) => {
+      const statuses: readonly string[] = allowed(key);
+      return [key, grouped.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row._count, 0)];
+    }),
+  ) as Record<RaffleFilter, number>;
+  return {
+    rows: raffles.map((raffle) => ({
+      id: raffle.id, title: raffle.title, status: raffle.status, category: raffle.prize_category, imageUrl: raffle.image_url, paused: raffle.automation_paused_at !== null && raffle.status !== 'canceled',
+      sold: raffle._count.raffle_entries, pendingPayments: raffle._count.payment_transactions, goalPercent: goalPercent(raffle._count.raffle_entries, raffle.min_tickets),
+      stage: raffleStage({
+        status: raffle.status, endDate: raffle.end_date, drawDate: raffle.draw_date, pausedAt: raffle.automation_paused_at, pauseReason: raffle.pause_reason,
+        postponedCount: raffle.postponed_count, cancelReason: raffle.cancel_reason, pendingPayments: raffle._count.payment_transactions,
+        winners: raffle.winners.map((winner) => ({ status: winner.status, claimDeadline: winner.claim_deadline })),
+      }, now, 'team'),
+    })),
+    total, page, pages, counts,
+  };
+}
+export type RaffleListPage = Awaited<ReturnType<typeof loadRaffleList>>;

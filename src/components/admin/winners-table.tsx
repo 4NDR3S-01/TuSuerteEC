@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Ban, Camera, CheckCircle2, Download, Loader2, Mail, MessageSquare, Phone, PhoneCall, Trophy, X } from 'lucide-react';
+import { Ban, Camera, CheckCircle2, Download, Mail, MessageSquare, Phone, PhoneCall, Trophy } from 'lucide-react';
 import { markWinnerContacted, markWinnerDelivered, setWinnerTestimonial } from '../../lib/actions/admin';
 import { disqualifyWinner, registerAcceptance } from '../../lib/actions/prizes';
 import { uploadFile } from '../../lib/upload-client';
@@ -12,6 +12,7 @@ import { FORFEIT_REASONS, WINNER_STATUS, formatDateTime } from '../../lib/raffle
 import type { WinnersPage, WinnerRow } from '../../lib/queries/operations';
 import { ListFilters } from '../ops/list-filters';
 import { Pager } from '../ops/pager';
+import { Dialog } from '../ui/dialog';
 import { Badge, Button, Card, EmptyState, Field, buttonStyles, inputStyles } from '../ui/kit';
 
 type Action = 'contacted' | 'accepted' | 'delivered' | 'testimonial' | 'disqualify';
@@ -47,6 +48,7 @@ export function WinnersTable({ data, state, params, exportRaffleId, canDisqualif
   const [testimonial, setTestimonial] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const openAction = (winner: WinnerRow, next: Action) => {
     setSelected(winner);
@@ -54,11 +56,13 @@ export function WinnersTable({ data, state, params, exportRaffleId, canDisqualif
     setNotes(next === 'accepted' || next === 'disqualify' ? '' : (winner.notes ?? ''));
     setTestimonial(winner.testimonial ?? '');
     setPhoto(null);
+    setError(null);
   };
 
   const submit = async () => {
     if (!selected || !action) return;
     setBusy(true);
+    setError(null);
     try {
       let result: { error?: string | null };
       if (action === 'contacted') {
@@ -74,7 +78,7 @@ export function WinnersTable({ data, state, params, exportRaffleId, canDisqualif
         result = await setWinnerTestimonial(selected.id, testimonial);
       }
       if (result.error) {
-        showToast({ type: 'error', description: result.error });
+        setError(result.error);
         return;
       }
       showToast({ type: 'success', description: 'Seguimiento actualizado.' });
@@ -82,7 +86,7 @@ export function WinnersTable({ data, state, params, exportRaffleId, canDisqualif
       setSelected(null);
       router.refresh();
     } catch (error) {
-      showToast({ type: 'error', description: error instanceof Error ? error.message : 'No se pudo guardar.' });
+      setError(error instanceof Error && error.message ? error.message : 'No se pudo guardar. Vuelve a intentarlo.');
     } finally {
       setBusy(false);
     }
@@ -171,44 +175,31 @@ export function WinnersTable({ data, state, params, exportRaffleId, canDisqualif
       )}
 
       {selected && action && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={() => !busy && setAction(null)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="winner-dialog-title" className="max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-[color:var(--background)] p-6 shadow-2xl sm:rounded-3xl" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3">
-              <h2 id="winner-dialog-title" className="text-lg font-bold">
-                {ACTION_TITLE[action]}
-              </h2>
-              <button type="button" onClick={() => setAction(null)} className="rounded-lg p-1.5 hover:bg-[color:var(--muted)]" aria-label="Cerrar"><X className="size-5" aria-hidden /></button>
-            </div>
-            <p className="text-sm text-[color:var(--muted-foreground)]">{selected.profiles.full_name} · {selected.raffles.title}</p>
+        <Dialog title={ACTION_TITLE[action]} cta={action === 'disqualify' ? 'Descalificar' : 'Guardar'} danger={action === 'disqualify'} busy={busy} error={error} onClose={() => setAction(null)} onSubmit={submit}>
+          <p className="text-sm text-[color:var(--muted-foreground)]">{selected.profiles.full_name} · {selected.raffles.title}</p>
 
-            {action === 'testimonial' ? (
-              <Field label="Testimonio (solo con autorización del ganador)" htmlFor="w-testimonial" hint="Se muestra en la página pública. Déjalo vacío para quitarlo.">
-                <textarea id="w-testimonial" rows={4} maxLength={600} className={inputStyles} value={testimonial} onChange={(e) => setTestimonial(e.target.value)} />
-              </Field>
-            ) : (
-              <Field
-                label={action === 'disqualify' ? 'Causa según las bases' : action === 'accepted' ? '¿Cómo y cuándo aceptó?' : 'Notas internas'}
-                htmlFor="w-notes"
-                hint={action === 'disqualify' ? 'El premio pasa al suplente y no se puede deshacer. El público verá solo «Descalificado»; la causa queda en la auditoría.' : undefined}
-              >
-                <textarea id="w-notes" rows={3} maxLength={1000} className={inputStyles} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={{ contacted: 'Ej.: no contestó, volver a llamar mañana', accepted: 'Ej.: aceptó por teléfono el martes a las 10:00', delivered: 'Ej.: entregado en oficina, verificó cédula', disqualify: 'Ej.: la cédula no corresponde a la persona' }[action]} />
-              </Field>
-            )}
+          {action === 'testimonial' ? (
+            <Field label="Testimonio (solo con autorización del ganador)" htmlFor="w-testimonial" hint="Se muestra en la página pública. Déjalo vacío para quitarlo.">
+              <textarea id="w-testimonial" rows={4} maxLength={600} className={inputStyles} value={testimonial} onChange={(e) => setTestimonial(e.target.value)} />
+            </Field>
+          ) : (
+            <Field
+              label={action === 'disqualify' ? 'Causa según las bases' : action === 'accepted' ? '¿Cómo y cuándo aceptó?' : 'Notas internas'}
+              htmlFor="w-notes"
+              hint={action === 'disqualify' ? 'El premio pasa al suplente y no se puede deshacer. El público verá solo «Descalificado»; la causa queda en la auditoría.' : undefined}
+            >
+              <textarea id="w-notes" rows={3} maxLength={1000} className={inputStyles} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={{ contacted: 'Ej.: no contestó, volver a llamar mañana', accepted: 'Ej.: aceptó por teléfono el martes a las 10:00', delivered: 'Ej.: entregado en oficina, verificó cédula', disqualify: 'Ej.: la cédula no corresponde a la persona' }[action]} />
+            </Field>
+          )}
 
-            {action === 'delivered' && (
-              <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-[color:var(--border-strong)] p-4 text-sm hover:border-[color:var(--accent)]">
-                <Camera className="size-5 text-[color:var(--accent)]" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{photo ? photo.name : 'Foto de la entrega (opcional, con autorización)'}</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
-              </label>
-            )}
-
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setAction(null)} disabled={busy}>Cancelar</Button>
-              <Button variant={action === 'disqualify' ? 'danger' : 'primary'} onClick={submit} disabled={busy}>{busy && <Loader2 className="animate-spin" aria-hidden />} Guardar</Button>
-            </div>
-          </div>
-        </div>
+          {action === 'delivered' && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-[color:var(--border-strong)] p-4 text-sm hover:border-[color:var(--accent)]">
+              <Camera className="size-5 text-[color:var(--accent)]" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{photo ? photo.name : 'Foto de la entrega (opcional, con autorización)'}</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
+            </label>
+          )}
+        </Dialog>
       )}
     </div>
   );
