@@ -4,7 +4,7 @@
  * o errores de JavaScript.
  *
  *   BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN_RAFFLE_ID=… \
- *     CANCELED_RAFFLE_ID=… LIVE_RAFFLE_ID=… PAYMENT_ID=… \
+ *     CANCELED_RAFFLE_ID=… LIVE_RAFFLE_ID=… PAYMENT_ID=… PERSON_ID=… \
  *     node tests/e2e/visual-review.mjs
  */
 import { mkdirSync } from 'node:fs';
@@ -14,13 +14,13 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:3100';
 const OUT = process.env.SCREENSHOTS_DIR ?? null;
 // ROLE=staff limita la revisión a un rol, para repartirla entre varios procesos
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
-const { RAFFLE_ID, DRAWN_RAFFLE_ID, CANCELED_RAFFLE_ID, LIVE_RAFFLE_ID, PAYMENT_ID } = process.env;
+const { RAFFLE_ID, DRAWN_RAFFLE_ID, CANCELED_RAFFLE_ID, LIVE_RAFFLE_ID, PAYMENT_ID, PERSON_ID } = process.env;
 
 const ROUTES = {
   anon: ['/', '/sorteos', `/sorteos/${RAFFLE_ID}`, `/sorteos/${CANCELED_RAFFLE_ID}`, `/sorteos/${LIVE_RAFFLE_ID}`, `/sorteos/${LIVE_RAFFLE_ID}/en-vivo`, `/sorteos/${DRAWN_RAFFLE_ID}/en-vivo`, '/resultados', `/resultados/${DRAWN_RAFFLE_ID}`, '/ayuda', '/sobre-nosotros', '/terminos', '/bases', '/privacidad', '/reembolsos', '/iniciar-sesion', '/registro', '/recuperar', '/restablecer-clave', '/no-existe-404'],
-  participant: ['/app', '/app/sorteos', `/app/sorteos/${RAFFLE_ID}`, '/app/boletos', '/app/boletos?vista=pagos', `/app/pagos/${PAYMENT_ID}`, '/app/planes', '/app/referidos', '/app/settings'],
-  staff: ['/staff', '/staff/pagos', '/staff/ganadores', '/staff/eventos-vivo', '/staff/sorteos', '/staff/cuenta'],
-  admin: ['/administrador', '/administrador/sorteos', '/administrador/sorteos/calendario', '/administrador/ganadores', '/administrador/eventos-vivo', '/administrador/pagos/transacciones', '/administrador/pagos/metodos', '/administrador/planes', '/administrador/marketing', '/administrador/reportes', '/administrador/devoluciones', '/administrador/configuracion', '/administrador/usuarios', '/administrador/auditoria', '/administrador/cuenta', `/sorteo/${DRAWN_RAFFLE_ID}/ejecutar`],
+  participant: ['/app', '/app/sorteos', `/app/sorteos/${RAFFLE_ID}`, '/app/participaciones', '/app/participaciones?estado=terminados', `/app/pagos/${PAYMENT_ID}`, '/app/planes', '/app/referidos', '/app/cuenta'],
+  staff: ['/staff', '/staff/pagos', '/staff/ganadores', '/staff/sorteos/transmisiones', '/staff/sorteos', `/staff/sorteos/${RAFFLE_ID}`, `/staff/sorteos/${DRAWN_RAFFLE_ID}?ver=ganadores&estado=all`, '/staff/cuenta'],
+  admin: ['/administrador', '/administrador/sorteos', '/administrador/sorteos/nuevo', `/administrador/sorteos/${RAFFLE_ID}`, `/administrador/sorteos/${RAFFLE_ID}/editar`, `/administrador/sorteos/${CANCELED_RAFFLE_ID}?ver=devoluciones&estado=paid`, `/administrador/sorteos/${DRAWN_RAFFLE_ID}?ver=historial`, `/administrador/sorteos/${DRAWN_RAFFLE_ID}?ver=boletos`, `/administrador/personas/${PERSON_ID}`, '/administrador/sorteos/calendario', '/administrador/personas/ganadores', '/administrador/sorteos/transmisiones', '/administrador/dinero/pagos', '/administrador/ajustes/cobros', '/administrador/promocion/planes', '/administrador/promocion/descuentos', '/administrador/promocion/referidos', '/administrador/personas/equipo', '/administrador/ajustes/negocio', '/administrador/ajustes/correo', '/administrador/dinero/ingresos', '/administrador/dinero/devoluciones', '/administrador/ajustes/plazos', '/administrador/personas/participantes', '/administrador/ajustes/registro', '/administrador/ajustes/cuenta', `/sorteo/${DRAWN_RAFFLE_ID}/ejecutar`],
 };
 
 const ACCOUNTS = {
@@ -54,8 +54,9 @@ async function main() {
 
   for (const [role, routes] of Object.entries(ROUTES)) {
     if (process.env.ROLE && process.env.ROLE !== role) continue;
-    for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
-      for (const theme of THEMES) {
+    // Cada combinación de pantalla y tema usa su propia sesión: se revisan a la vez
+    await Promise.all(Object.entries(VIEWPORTS).flatMap(([viewportName, viewport]) =>
+      THEMES.map(async (theme) => {
         const context = await browser.newContext({ viewport, colorScheme: theme, locale: 'es-EC' });
         await context.addInitScript((value) => window.localStorage.setItem('theme-preference', value), theme);
         const page = await context.newPage();
@@ -69,6 +70,13 @@ async function main() {
           // En modo desarrollo la primera compilación puede abortar la navegación: se reintenta una vez
           await page.goto(BASE + path, { waitUntil: 'networkidle' }).catch(() => page.goto(BASE + path, { waitUntil: 'networkidle' }));
           await page.waitForTimeout(300);
+          // Si parte de los datos llega tarde, React 19 redibuja la página y avisa con el error 418 (cerca del 1 % de las cargas).
+          // Un error nuestro se repetiría en cada carga: solo cuenta si vuelve a salir.
+          if (errors.length && errors.every((message) => message.includes('#418'))) {
+            errors.length = 0;
+            await page.reload({ waitUntil: 'networkidle' });
+            await page.waitForTimeout(300);
+          }
           const overflow = await page.evaluate(() => {
             const width = document.documentElement.clientWidth;
             if (document.documentElement.scrollWidth <= width + 1) return null;
@@ -96,8 +104,8 @@ async function main() {
           if (OUT) await page.screenshot({ path: `${OUT}/${role}-${viewportName}-${theme}-${slug(path)}.png`, fullPage: true });
         }
         await context.close();
-      }
-    }
+      }),
+    ));
     console.log(`✔ ${role}`);
   }
 

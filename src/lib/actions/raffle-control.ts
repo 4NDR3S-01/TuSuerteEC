@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { recordAudit } from '../audit';
 import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
 import { prisma } from '../db';
+import { formatDateTime } from '../format';
+import { notify } from '../notify';
 import { CancelError, cancelRaffle } from '../raffle/cancel';
 import { AWAITING_STATUSES } from '../raffle/winners';
 
@@ -65,8 +67,8 @@ export async function pauseRaffle(raffleId: string, reason: string): Promise<Act
 export async function resumeRaffle(raffleId: string): Promise<ActionResult> {
   return control(raffleId, async (admin, id) => {
     await prisma.$transaction(async (tx) => {
-      const [raffle] = await tx.$queryRaw<Array<{ automation_paused_at: Date | null }>>`
-        SELECT automation_paused_at FROM raffles WHERE id = ${id}::uuid FOR UPDATE
+      const [raffle] = await tx.$queryRaw<Array<{ title: string; automation_paused_at: Date | null }>>`
+        SELECT title, automation_paused_at FROM raffles WHERE id = ${id}::uuid FOR UPDATE
       `;
       if (!raffle?.automation_paused_at) throw new ControlError('Este sorteo no está en pausa.');
       await tx.raffles.update({ where: { id }, data: { automation_paused_at: null, pause_reason: null } });
@@ -75,10 +77,21 @@ export async function resumeRaffle(raffleId: string): Promise<ActionResult> {
       const pausedMs = Date.now() - raffle.automation_paused_at.getTime();
       const waiting = await tx.winners.findMany({
         where: { raffle_id: id, status: { in: AWAITING_STATUSES }, claim_deadline: { gt: raffle.automation_paused_at } },
-        select: { id: true, claim_deadline: true },
+        select: { id: true, user_id: true, claim_deadline: true },
       });
       for (const winner of waiting) {
-        await tx.winners.update({ where: { id: winner.id }, data: { claim_deadline: new Date(winner.claim_deadline!.getTime() + pausedMs), final_notice_at: null } });
+        const deadline = new Date(winner.claim_deadline!.getTime() + pausedMs);
+        await tx.winners.update({ where: { id: winner.id }, data: { claim_deadline: deadline, final_notice_at: null } });
+        await notify(tx, {
+          userId: winner.user_id,
+          title: 'Tienes más tiempo para aceptar tu premio',
+          message: `El sorteo "${raffle.title}" estuvo en pausa y ya continúa. Ahora tienes hasta el ${formatDateTime(deadline)} para aceptar tu premio.`,
+          type: 'prize',
+          actionUrl: '/app',
+          email: 'essential',
+          expiresAt: deadline,
+          dedupeKey: `prize-extended:${winner.id}:${deadline.toISOString()}`,
+        });
       }
       await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'raffle.resume', entityType: 'raffle', entityId: id }, tx);
     });

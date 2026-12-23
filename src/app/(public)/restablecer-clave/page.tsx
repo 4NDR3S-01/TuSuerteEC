@@ -12,8 +12,7 @@ export const metadata: Metadata = {
 export default function UpdatePasswordPage() {
   return (
     <AuthPageLayout
-      badge="Nueva contraseña"
-      title="Elige una contraseña nueva para tu cuenta."
+      title="Elige una contraseña nueva para tu cuenta"
       description="Después de guardarla, inicia sesión con la contraseña nueva."
       highlights={[
         "Usa al menos 8 caracteres con letras y números.",

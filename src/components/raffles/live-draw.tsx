@@ -99,7 +99,7 @@ export function LiveDraw({ raffleId, initial, streamUrl }: Props) {
             )}
             <p className="mt-4 text-sm text-[color:var(--muted-foreground)]">
               Sorteo: {formatDateTime(state.drawDate)} (hora de Ecuador)
-              {state.ticketCount !== null && ` · ${state.ticketCount} ${state.ticketCount === 1 ? 'boleto participa' : 'boletos participan'}`}
+              {state.ticketCount !== null && `. ${state.ticketCount} ${state.ticketCount === 1 ? 'boleto participa' : 'boletos participan'}`}
             </p>
             {streamUrl && (
               <ButtonLink href={streamUrl} target="_blank" rel="noopener noreferrer" variant="secondary" className="mt-6">
@@ -112,7 +112,7 @@ export function LiveDraw({ raffleId, initial, streamUrl }: Props) {
 
       {state.commitment && (
         <Card className="space-y-2 p-5">
-          <h2 className="flex items-center gap-2 font-bold"><Fingerprint className="size-5 text-[color:var(--accent)]" aria-hidden /> Compromiso publicado al cierre</h2>
+          <h2 className="flex items-center gap-2 font-bold"><Fingerprint className="size-5 text-[color:var(--accent-text)]" aria-hidden /> Compromiso publicado al cierre</h2>
           <p className="break-all font-mono text-xs">{state.commitment}</p>
           <p className="text-sm text-[color:var(--muted-foreground)]">Es la huella de la semilla que decide el resultado. Guárdala: al revelarse la semilla, podrás comprobar que no cambió.</p>
         </Card>
@@ -130,10 +130,10 @@ function Countdown({ left }: { left: number }) {
     { label: 'segundos', value: seconds % 60 },
   ];
   return (
-    <div role="timer" aria-label="Tiempo que falta para el sorteo" className="mx-auto grid max-w-xl grid-cols-4 gap-2 sm:gap-4">
+    <div role="timer" aria-label="Tiempo que falta para el sorteo" className="mx-auto grid max-w-3xl grid-cols-4 gap-2 sm:gap-4">
       {parts.map((part) => (
         <div key={part.label}>
-          <p className="font-display text-4xl font-extrabold tabular-nums sm:text-6xl">{String(part.value).padStart(2, '0')}</p>
+          <p className="ticket-number text-6xl leading-none sm:text-8xl">{String(part.value).padStart(2, '0')}</p>
           <p className="text-xs text-[color:var(--muted-foreground)] sm:text-sm">{part.label}</p>
         </div>
       ))}
@@ -169,7 +169,7 @@ function Winners({ winners, animate, raffleId }: { winners: LiveState['winners']
             <li key={winner.position}>
               <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
                 <span className="flex items-center gap-3 font-semibold">
-                  <Trophy className="size-6 text-[color:var(--accent)]" aria-hidden /> {winner.position}° lugar{revealed && ` · ${winner.name}`}
+                  <Trophy className="size-6 text-[color:var(--accent-text)]" aria-hidden /> {winner.position}° lugar{revealed && `: ${winner.name}`}
                 </span>
                 <span className="font-mono text-3xl font-bold tabular-nums tracking-widest sm:text-4xl">
                   {winner.ticket.split('').map((digit, position) => (

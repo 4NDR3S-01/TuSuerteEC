@@ -64,7 +64,7 @@ export function RaffleCard({ raffle, href, footer }: { raffle: RaffleCardData; h
 
       <div className="flex flex-1 flex-col gap-4 p-5">
         <div className="space-y-1.5">
-          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[color:var(--muted-foreground)]">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-[color:var(--muted-foreground)]">
             <CategoryIcon className="size-3.5" aria-hidden />
             {category.label}
           </p>

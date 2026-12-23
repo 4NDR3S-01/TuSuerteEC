@@ -1,5 +1,5 @@
-import { requirePagePermission } from '../../../../lib/auth/get-user';
-import { TeamAccountPage } from '../../../../components/settings/team-account-page';
+import { requirePagePermission } from '@/lib/auth/get-user';
+import { TeamAccountPage } from '@/components/settings/team-account-page';
 
 export const dynamic = 'force-dynamic';
 

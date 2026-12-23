@@ -1,5 +1,6 @@
 import { prisma } from '../db';
 import { formatDate, formatDateTime } from '../format';
+import { forEachIsolated } from '../isolate';
 import { notify } from '../notify';
 import { enrollPendingSubscribers } from '../raffle/entries';
 
@@ -27,7 +28,7 @@ export async function processSubscriptions(now: Date): Promise<void> {
     ).map((row) => row.user_id),
   );
 
-  for (const subscription of ending) {
+  const notices = forEachIsolated(ending, async (subscription) => {
     const end = subscription.current_period_end!;
     const left = end.getTime() - now.getTime();
     const plan = subscription.plans?.name ?? 'actual';
@@ -42,7 +43,7 @@ export async function processSubscriptions(now: Date): Promise<void> {
     });
 
     if (left > 0) {
-      if (inReview || suspended) continue;
+      if (inReview || suspended) return;
       const lastDay = left <= DAY_MS;
       await prisma.$transaction((tx) =>
         notify(tx, {
@@ -52,7 +53,7 @@ export async function processSubscriptions(now: Date): Promise<void> {
           message: `Tu plan ${plan} termina el ${formatDateTime(end)}. Si quieres seguir participando automáticamente, renuévalo antes: el nuevo período empieza al terminar el actual.`,
         }),
       );
-      continue;
+      return;
     }
 
     await prisma.$transaction(async (tx) => {
@@ -69,7 +70,10 @@ export async function processSubscriptions(now: Date): Promise<void> {
         message: `Tu plan ${plan} terminó el ${formatDate(end)}. Conservas tus participaciones actuales. ${inReview ? 'Tu pago está en revisión: activaremos el plan cuando lo verifiquemos.' : 'Renueva para entrar a los próximos sorteos.'}`,
       });
     });
-  }
+  });
 
+  // Un aviso que falla no deja sin inscribir a los demás; el error se informa al final
+  const failed = await notices.then(() => null, (error: Error) => error);
   await enrollPendingSubscribers(now);
+  if (failed) throw failed;
 }

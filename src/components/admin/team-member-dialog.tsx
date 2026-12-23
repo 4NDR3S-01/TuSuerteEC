@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Copy, Loader2, UserPlus, X } from 'lucide-react';
 import { createTeamMember } from '../../lib/actions/admin';
+import { orOffline } from '../../lib/offline';
 import { Button, Field, Input, Notice, inputStyles } from '../ui/kit';
 
 const EMPTY = { fullName: '', email: '', idNumber: '', phoneNumber: '', role: 'staff' as 'staff' | 'admin' };
@@ -29,7 +30,7 @@ export function TeamMemberDialog() {
   const submit = async () => {
     setSaving(true);
     setError(null);
-    const result = await createTeamMember(form);
+    const result = await orOffline(createTeamMember(form));
     setSaving(false);
     if (result.error || !result.data) return setError(result.error ?? 'No se pudo crear la cuenta.');
     setCreated(result.data);

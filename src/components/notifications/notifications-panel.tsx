@@ -197,7 +197,7 @@ export function NotificationsPanel({ userId, isOpen, onClose, onCountChange }: N
         <div className="flex items-center justify-between p-4 sm:p-5 border-b border-[color:var(--border)] bg-gradient-to-r from-[color:var(--card)] to-[color:var(--muted)]/20">
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="relative">
-              <Bell className="w-5 h-5 sm:w-6 sm:h-6 text-[color:var(--accent)]" />
+              <Bell className="w-5 h-5 sm:w-6 sm:h-6 text-[color:var(--accent-text)]" />
               {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 dark:bg-red-600 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
                   {unreadCount > 9 ? '9+' : unreadCount}
@@ -220,7 +220,7 @@ export function NotificationsPanel({ userId, isOpen, onClose, onCountChange }: N
           <div className="p-3 sm:p-4 border-b border-[color:var(--border)] bg-[color:var(--muted)]/30">
             <button
               onClick={markAllAsRead}
-              className="text-xs sm:text-sm text-[color:var(--accent)] hover:text-orange-500 dark:hover:text-orange-400 font-semibold flex items-center gap-1.5 sm:gap-2 transition-colors"
+              className="text-xs sm:text-sm text-[color:var(--accent-text)] hover:underline font-semibold flex items-center gap-1.5 sm:gap-2 transition-colors"
             >
               <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>Marcar todas como leídas</span>
@@ -232,7 +232,7 @@ export function NotificationsPanel({ userId, isOpen, onClose, onCountChange }: N
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           {loading ? (
             <div className="flex items-center justify-center h-32">
-              <Loader2 className="w-8 h-8 animate-spin text-[color:var(--accent)]" />
+              <Loader2 className="w-8 h-8 animate-spin text-[color:var(--accent-text)]" />
             </div>
           ) : notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full p-6 sm:p-8 text-center">

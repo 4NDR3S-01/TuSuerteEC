@@ -33,6 +33,7 @@ export async function runTick(now: Date, tasks: WorkerTask[] = lifecycleTasks): 
 
       await prisma.worker_status.upsert({ where: { id: 'main' }, update: { heartbeat_at: now }, create: { id: 'main', heartbeat_at: now } });
 
+      const started = performance.now();
       const errors: Record<string, string> = {};
       for (const task of tasks) {
         try {
@@ -41,6 +42,8 @@ export async function runTick(now: Date, tasks: WorkerTask[] = lifecycleTasks): 
           errors[task.name] = error instanceof Error ? error.message : String(error);
           console.error(`[worker] ${task.name}:`, error);
         }
+        // Un ciclo largo sigue vivo: sin esto, los paneles lo darían por detenido
+        await prisma.worker_status.update({ where: { id: 'main' }, data: { heartbeat_at: new Date(now.getTime() + performance.now() - started) } });
       }
 
       await prisma.worker_status.update({ where: { id: 'main' }, data: { last_errors: errors as Prisma.InputJsonValue } });

@@ -1,7 +1,7 @@
 import { Prisma, type raffles } from '@prisma/client';
 import { SYSTEM_ACTOR, recordAudit } from '../audit';
 import { prisma } from '../db';
-import { formatDateTime } from '../format';
+import { formatDateTime, plural } from '../format';
 import { notifyMany, notifyTeam } from '../notify';
 import { getRaffleSettings } from '../settings';
 import { cancelRaffle, raffleAudience } from './cancel';
@@ -67,7 +67,7 @@ async function settleSale(tx: Tx, raffle: raffles, now: Date): Promise<AdvanceOu
     if (now.getTime() > raffle.end_date!.getTime() + reviewHours * HOUR_MS) {
       await notifyTeam(tx, 'payments.review', {
         title: 'Urgente: pagos sin revisar detienen un sorteo',
-        message: `El sorteo "${raffle.title}" no puede continuar: quedan ${pending} pago(s) por revisar y el plazo ya terminó.`,
+        message: `El sorteo "${raffle.title}" no puede continuar: ${pending === 1 ? 'queda' : 'quedan'} ${plural(pending, 'pago')} por revisar y el plazo ya terminó.`,
         actionUrl: '/staff/pagos',
         dedupeKey: `review-late:${raffle.id}:${raffle.postponed_count}`,
       });
@@ -186,7 +186,7 @@ async function pauseForIntegrity(raffleId: string, now: Date, reason: string) {
     await notifyTeam(tx, 'raffles.manage', {
       title: 'Sorteo detenido por seguridad',
       message: reason,
-      actionUrl: '/administrador/sorteos',
+      actionUrl: `/administrador/sorteos/${raffleId}`,
       dedupeKey: `raffle-integrity:${raffleId}`,
     });
     await recordAudit({ actorRole: SYSTEM_ACTOR.role, action: 'raffle.pause', entityType: 'raffle', entityId: raffleId, data: { reason } }, tx);
@@ -224,7 +224,7 @@ export async function advanceAllRaffles(now: Date): Promise<void> {
         notifyTeam(tx, 'raffles.manage', {
           title: 'Un sorteo no pudo avanzar',
           message: `"${raffle.title}": ${message} El sistema lo seguirá intentando.`,
-          actionUrl: '/administrador/sorteos',
+          actionUrl: `/administrador/sorteos/${raffle.id}`,
           dedupeKey: `raffle-error:${raffle.id}:${now.toISOString().slice(0, 10)}`,
         }),
       );

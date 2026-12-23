@@ -33,8 +33,8 @@ export async function createPlanManualPayment(planId: string, payload: PlanManua
 
   try {
     const result = await createPlanPaymentRequest(user, planId, payload);
-    revalidatePath('/administrador/pagos/transacciones');
-    revalidatePath('/staff/pagos');
+    revalidatePath('/administrador', 'layout');
+    revalidatePath('/staff', 'layout');
     return {
       success: true,
       amount: result.amount,

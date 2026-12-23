@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
 import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
 import { cancelRaffleAction, pauseRaffle, resumeRaffle } from '../../src/lib/actions/raffle-control';
-import { getOpsAlerts } from '../../src/lib/actions/ops';
 import { getPublicRaffle, listPublicRaffles } from '../../src/lib/queries/public';
+import { formatDateTime } from '../../src/lib/format';
 import { createRaffleEntries } from '../../src/lib/raffle/entries';
 import { advanceRaffle } from '../../src/lib/raffle/lifecycle';
 
@@ -71,6 +71,24 @@ describe('pausar', () => {
     expect(await prisma.audit_logs.count({ where: { action: { in: ['raffle.pause', 'raffle.resume'] }, actor_id: admin.id } })).toBe(2);
   });
 
+  it('al reanudar, cada ganador que espera recibe una vez su nueva fecha', async () => {
+    actAs(await createUser('admin'));
+    const pausedAt = new Date(Date.now() - 2 * 86_400_000);
+    const deadline = new Date(Date.now() + 86_400_000);
+    const raffle = await createRaffle({ status: 'drawn', automation_paused_at: pausedAt });
+    const [waiting, accepted] = [await createUser(), await createUser()];
+    await prisma.winners.create({ data: { raffle_id: raffle.id, user_id: waiting.id, prize_position: 1, claim_deadline: deadline } });
+    await prisma.winners.create({ data: { raffle_id: raffle.id, user_id: accepted.id, prize_position: 2, status: 'accepted', claim_deadline: deadline } });
+    expect((await resumeRaffle(raffle.id)).success).toBe(true);
+    expect((await resumeRaffle(raffle.id)).success).toBe(false);
+    const notices = await prisma.notifications.findMany();
+    expect(notices.map((row) => row.user_id)).toEqual([waiting.id]);
+    const winner = await prisma.winners.findFirstOrThrow({ where: { user_id: waiting.id } });
+    expect(winner.claim_deadline!.getTime()).toBeGreaterThan(deadline.getTime() + 86_400_000);
+    expect(notices[0].message).toContain(formatDateTime(winner.claim_deadline));
+    expect(await prisma.email_outbox.count({ where: { user_id: waiting.id } })).toBe(1);
+  });
+
   it('staff no cancela ni pausa', async () => {
     const raffle = await createRaffle();
     for (const user of [await createUser('staff'), await createUser(), null]) {
@@ -100,25 +118,5 @@ describe('lo que ve el público', () => {
     const [listed] = await listPublicRaffles();
     expect(listed).toMatchObject({ goal_percent: 75, entries_count: null });
     expect(listed).not.toHaveProperty('min_tickets');
-  });
-});
-
-describe('alertas del equipo', () => {
-  it('avisa de pagos fuera de plazo, sorteos sin ejecutar y pausas, pero no antes de tiempo', async () => {
-    const admin = await createUser('admin');
-    const buyer = await createUser();
-    const method = await createPaymentMethod();
-    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
-    const waiting = await createRaffle({ status: 'verifying', end_date: ago(60), review_hours: 24 });
-    await prisma.payment_transactions.create({ data: { user_id: buyer.id, payment_method_id: method.id, transaction_type: 'raffle_ticket', amount: 2, raffle_id: waiting.id } });
-    const closed = await createRaffle({ status: 'closed', draw_date: ago(5) });
-    actAs(admin);
-    const ids = async () => (await getOpsAlerts('/administrador')).map((alert) => alert.id).filter((id) => ['review-late', 'draw-late', 'paused'].includes(id));
-    expect(await ids()).toEqual([]);
-    await prisma.raffles.update({ where: { id: waiting.id }, data: { end_date: ago(25 * 60) } });
-    await prisma.raffles.update({ where: { id: closed.id }, data: { draw_date: ago(11) } });
-    expect(await ids()).toEqual(['review-late', 'draw-late']);
-    await pauseRaffle(closed.id, 'Revisamos un reclamo');
-    expect(await ids()).toEqual(['review-late', 'paused']);
   });
 });

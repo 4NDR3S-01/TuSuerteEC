@@ -90,7 +90,7 @@ export async function updateMyProfile(input: UpdateProfileInput): Promise<Action
     await recordAudit({ actorId: user.id, actorRole: user.role, action: 'user.email_change', entityType: 'user', entityId: user.id, data: { from: user.email, to: email } });
   }
 
-  revalidatePath('/app/settings');
+  revalidatePath('/app', 'layout');
   return { success: true, emailChanged };
 }
 

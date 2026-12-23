@@ -45,7 +45,7 @@ export function SubscriptionSettings({ subscriptions }: { subscriptions: Subscri
               )}
             </div>
             <Notice tone="neutral" className="mt-4">
-              Si quieres seguir participando automáticamente, <Link href="/app/planes" className="font-semibold text-[color:var(--accent)] underline">renueva tu plan</Link> antes de esa fecha. Si no haces nada, el plan termina y no se te cobra.
+              Si quieres seguir participando automáticamente, <Link href="/app/planes" className="font-semibold text-[color:var(--accent-text)] underline">renueva tu plan</Link> antes de esa fecha. Si no haces nada, el plan termina y no se te cobra.
             </Notice>
           </div>
         ))

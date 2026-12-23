@@ -13,6 +13,7 @@ import {
   type LiveEventInput,
 } from '../../lib/actions/admin';
 import { useToast } from '../../hooks/use-toast';
+import { orOffline } from '../../lib/offline';
 import { formatDateTime } from '../../lib/raffle/labels';
 import { fromLocalInput, toLocalInput } from '../../lib/datetime-input';
 import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
@@ -60,7 +61,7 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
 
   const run = async (key: string, fn: () => Promise<{ error: string | null }>, message: string) => {
     setBusy(key);
-    const result = await fn();
+    const result = await orOffline(fn());
     setBusy(null);
     if (result.error) {
       showToast({ type: 'error', description: result.error });
@@ -102,7 +103,7 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
       is_visible: form.is_visible,
     };
     const editingEvent = editing && editing !== 'new' ? editing : null;
-    const result = editingEvent ? await updateLiveEvent(editingEvent.id, input) : await createLiveEvent(input);
+    const result = await orOffline(editingEvent ? updateLiveEvent(editingEvent.id, input) : createLiveEvent(input));
     setBusy(null);
     if (result.error) return setError(result.error);
     showToast({ type: 'success', description: editingEvent ? 'Evento actualizado.' : 'Evento creado.' });
@@ -137,10 +138,10 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
                   <p className="font-bold">{event.title}</p>
                   {event.description && <p className="text-sm text-[color:var(--muted-foreground)]">{event.description}</p>}
                 </div>
-                <p className="flex items-center gap-2 text-sm"><CalendarClock className="size-4 text-[color:var(--accent)]" aria-hidden /> {formatDateTime(event.start_at)}</p>
+                <p className="flex items-center gap-2 text-sm"><CalendarClock className="size-4 text-[color:var(--accent-text)]" aria-hidden /> {formatDateTime(event.start_at)}</p>
                 {event.raffles && <p className="text-sm text-[color:var(--muted-foreground)]">Sorteo: {event.raffles.title}</p>}
                 {event.stream_url && (
-                  <a href={event.stream_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-sm font-semibold text-[color:var(--accent)] hover:underline">
+                  <a href={event.stream_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-sm font-semibold text-[color:var(--accent-text)] hover:underline">
                     <ExternalLink className="size-4 shrink-0" aria-hidden /> Enlace de la transmisión
                   </a>
                 )}

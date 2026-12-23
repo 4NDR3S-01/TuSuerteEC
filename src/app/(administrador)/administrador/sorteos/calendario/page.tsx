@@ -1,6 +1,6 @@
-import { prisma, toPlain } from '../../../../../lib/db';
-import { requirePagePermission } from '../../../../../lib/auth/get-user';
-import { RafflesCalendar } from '../../../../../components/admin/raffles-calendar';
+import { prisma, toPlain } from '@/lib/db';
+import { requirePagePermission } from '@/lib/auth/get-user';
+import { RafflesCalendar } from '@/components/admin/raffles-calendar';
 
 export const dynamic = 'force-dynamic';
 

@@ -10,7 +10,7 @@ import { useToast } from '../../hooks/use-toast';
 import { Button, Card } from '../ui/kit';
 
 type Props = {
-  prize: { id: string; status: string; position: number | null; deadline: string | null; raffleTitle: string; description: string };
+  prize: { id: string; status: string; position: number | null; deadline: string | null; left: string | null; raffleTitle: string; description: string };
   contact: { phone: string | null; email: string };
 };
 
@@ -24,7 +24,7 @@ export function PrizeClaim({ prize, contact }: Props) {
 
   const submit = async (action: typeof acceptMyPrize, success: string) => {
     setBusy(true);
-    const result = await action(prize.id);
+    const result = await action(prize.id).catch(() => ({ success: false, error: 'No hay conexión. Vuelve a intentarlo.' }));
     setBusy(false);
     showToast(result.success ? { type: 'success', description: success } : { type: 'error', description: result.error ?? 'No se pudo guardar.' });
     router.refresh();
@@ -43,11 +43,11 @@ export function PrizeClaim({ prize, contact }: Props) {
       <p className="text-sm">
         {accepted ? 'Te contactaremos para coordinar la entrega al ' : 'Al aceptar, te contactaremos para coordinar la entrega al '}
         <strong>{contact.phone ?? 'teléfono de tu cuenta'}</strong> o a <strong className="break-all">{contact.email}</strong>.{' '}
-        <Link href="/app/settings" className="font-semibold underline">Actualizar mis datos</Link>
+        <Link href="/app/cuenta" className="font-semibold underline">Actualizar mis datos</Link>
       </p>
       {!accepted && (
         <>
-          {prize.deadline && <p className="text-sm font-semibold">Acepta antes del {formatDateTime(prize.deadline)}. Si no respondes, el premio pasa a un suplente.</p>}
+          {prize.deadline && <p className="text-sm font-semibold">{prize.left && `${prize.left}. `}Acepta antes del {formatDateTime(prize.deadline)}. Si no respondes, el premio pasa a un suplente.</p>}
           {declining ? (
             <div className="flex flex-wrap items-center gap-3">
               <p className="w-full text-sm">Si renuncias, el premio pasa a otra persona y no podrás recuperarlo.</p>

@@ -34,7 +34,7 @@ export default function FaqSearch({ entries }: Readonly<Props>) {
         />
       </label>
       <p className="text-sm text-[color:var(--muted-foreground)]" aria-live="polite">
-        {filtered.length === 0 ? "No encontramos preguntas con esas palabras." : `${filtered.length} pregunta(s)`}
+        {filtered.length === 0 ? "No encontramos preguntas con esas palabras." : filtered.length === 1 ? "1 pregunta" : `${filtered.length} preguntas`}
       </p>
       {filtered.length > 0 && <FaqAccordion items={filtered} />}
     </div>

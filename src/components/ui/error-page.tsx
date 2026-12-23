@@ -35,7 +35,7 @@ export function ErrorPage({
         )}
         <Link
           href="/app"
-          className="block text-sm text-[color:var(--muted-foreground)] hover:text-[color:var(--accent)] transition-colors"
+          className="block text-sm text-[color:var(--muted-foreground)] hover:text-[color:var(--accent-text)] transition-colors"
         >
           <span className="inline-flex items-center gap-1"><ArrowLeft className="size-4" aria-hidden /> Volver a mi cuenta</span>
         </Link>

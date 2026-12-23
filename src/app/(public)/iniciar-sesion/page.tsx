@@ -42,8 +42,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   return (
     <AuthPageLayout
-      badge="Bienvenido de vuelta"
-      title="Ingresa para ver tus boletos y participar."
+      title="Ingresa para ver tus boletos y participar"
       description="Desde tu cuenta revisas tus boletos, el estado de tus pagos y los resultados de cada sorteo."
       highlights={[
         "Tus boletos con número único y comprobante de cada pago.",
@@ -68,12 +67,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <LoginForm redirectTo={redirectTo} />
         </div>
         <div className="mt-6 flex flex-col gap-2 border-t border-[color:var(--border)] pt-5 text-sm text-[color:var(--muted-foreground)] sm:flex-row sm:justify-between">
-          <Link href="/recuperar" className="font-semibold text-[color:var(--accent)] hover:underline">
+          <Link href="/recuperar" className="font-semibold text-[color:var(--accent-text)] hover:underline">
             ¿Olvidaste tu contraseña?
           </Link>
           <p>
             ¿No tienes cuenta?{" "}
-            <Link href={redirectTo ? `/registro?redirectTo=${encodeURIComponent(redirectTo)}` : "/registro"} className="font-semibold text-[color:var(--accent)] hover:underline">
+            <Link href={redirectTo ? `/registro?redirectTo=${encodeURIComponent(redirectTo)}` : "/registro"} className="font-semibold text-[color:var(--accent-text)] hover:underline">
               Regístrate
             </Link>
           </p>

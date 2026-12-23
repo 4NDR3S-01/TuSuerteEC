@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { Archivo, Geist_Mono } from "next/font/google";
 
 import { ThemeProvider } from "../components/theme/theme-provider";
 import { AuthProvider } from "../components/auth/auth-provider";
@@ -7,16 +7,11 @@ import { ToastProvider } from "../components/ui/toast-provider";
 import { SITE } from "../config/site";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
+// Una sola familia en todo el sistema: extendida en títulos, condensada en números de boleto
+const archivo = Archivo({
+  variable: "--font-archivo",
   subsets: ["latin"],
-  display: "swap",
-});
-
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["600", "700", "800"],
+  axes: ["wdth"],
   display: "swap",
 });
 
@@ -28,8 +23,8 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
   title: {
-    default: "TuSuerte · Sorteos en línea transparentes",
-    template: "%s · TuSuerte",
+    default: "TuSuerte: sorteos en línea que puedes comprobar",
+    template: "%s | TuSuerte",
   },
   description: SITE.description,
   applicationName: SITE.name,
@@ -40,7 +35,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "es_EC",
     siteName: SITE.name,
-    title: "TuSuerte · Sorteos en línea transparentes",
+    title: "TuSuerte: sorteos en línea que puedes comprobar",
     description: SITE.description,
   },
   twitter: {
@@ -82,7 +77,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body
-        className={`app-shell ${inter.variable} ${jakarta.variable} ${geistMono.variable} antialiased`}
+        className={`app-shell ${archivo.variable} ${geistMono.variable} antialiased`}
         suppressHydrationWarning
       >
         <a href="#contenido" className="skip-link">

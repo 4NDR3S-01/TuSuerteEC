@@ -5,12 +5,15 @@ import { LEGAL_NAV_ITEMS } from '../../config/navigation';
 import { SITE } from '../../config/site';
 import { loadContact, loadOrganizer } from '../../lib/queries/site';
 import { formatDate } from '../../lib/raffle/labels';
+import { PageBand } from '../layout/page-band';
 import { Notice } from '../ui/kit';
 
 /** Plantilla común de los documentos legales */
 export function LegalPage({ title, intro, current, children }: { title: string; intro: string; current: string; children: ReactNode }) {
   return (
-    <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+    <>
+    <PageBand title={title} description={`Última actualización: ${formatDate(SITE.legalUpdatedAt)}`} />
+    <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-x-14 gap-y-8 px-4 py-10 sm:px-8 sm:py-14 lg:grid-cols-[220px_minmax(0,1fr)]">
       <nav aria-label="Documentos legales" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
         <ul className="flex gap-2 overflow-x-auto text-sm lg:flex-col">
           {LEGAL_NAV_ITEMS.map((item) => (
@@ -27,10 +30,8 @@ export function LegalPage({ title, intro, current, children }: { title: string; 
         </ul>
       </nav>
       <article className="prose-legal min-w-0 max-w-3xl">
-        <h1 className="text-3xl font-extrabold text-[color:var(--foreground)]">{title}</h1>
-        <p className="mt-2 text-sm">Última actualización: {formatDate(SITE.legalUpdatedAt)}</p>
         {!SITE.legalReviewed && (
-          <Notice tone="warning" icon={AlertTriangle} className="mt-6" title="Documento en revisión">
+          <Notice tone="warning" icon={AlertTriangle} title="Documento en revisión">
             Este texto está pendiente de revisión legal y puede cambiar. Ante cualquier duda, contáctanos antes de participar.
           </Notice>
         )}
@@ -38,6 +39,7 @@ export function LegalPage({ title, intro, current, children }: { title: string; 
         {children}
       </article>
     </div>
+    </>
   );
 }
 

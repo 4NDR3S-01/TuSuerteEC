@@ -6,6 +6,7 @@ import { CreditCard, ImageUp, Landmark, Loader2, Pencil, Plus, Power, QrCode, Tr
 import { createPaymentMethod, deletePaymentMethod, setPaymentMethodActive, updatePaymentMethod } from '../../lib/actions/admin';
 import { uploadFile } from '../../lib/upload-client';
 import { useToast } from '../../hooks/use-toast';
+import { orOffline } from '../../lib/offline';
 import type { PaymentMethod, PaymentMethodType, PaymentScope } from '../../lib/payments/types';
 import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
 import { cn } from '../../lib/utils';
@@ -111,7 +112,7 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
       },
     };
     const editingMethod = editing && editing !== 'new' ? editing : null;
-    const result = editingMethod ? await updatePaymentMethod(editingMethod.id, input) : await createPaymentMethod(input);
+    const result = await orOffline(editingMethod ? updatePaymentMethod(editingMethod.id, input) : createPaymentMethod(input));
     setBusy(null);
     if (result.error) return setError(result.error);
     showToast({ type: 'success', description: editingMethod ? 'Método actualizado.' : 'Método creado.' });
@@ -121,7 +122,7 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
 
   const run = async (key: string, fn: () => Promise<{ error: string | null }>, message: string) => {
     setBusy(key);
-    const result = await fn();
+    const result = await orOffline(fn());
     setBusy(null);
     if (result.error) {
       showToast({ type: 'error', description: result.error });
@@ -151,7 +152,7 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
             return (
               <Card key={method.id} className="flex flex-col p-5">
                 <div className="flex items-start gap-3">
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[color:var(--accent-soft)] text-[color:var(--accent)]"><Icon className="size-5" aria-hidden /></span>
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[color:var(--accent-soft)] text-[color:var(--accent-text)]"><Icon className="size-5" aria-hidden /></span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-bold">{method.name}</p>
@@ -227,7 +228,7 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
                     role="radio"
                     aria-checked={form.type === value}
                     onClick={() => setForm({ ...form, type: value })}
-                    className={cn('flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-semibold', form.type === value ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] text-[color:var(--accent)]' : 'border-[color:var(--border)]')}
+                    className={cn('flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-semibold', form.type === value ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] text-[color:var(--accent-text)]' : 'border-[color:var(--border)]')}
                   >
                     <Icon className="size-4" aria-hidden /> {label}
                   </button>

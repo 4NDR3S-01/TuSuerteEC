@@ -4,8 +4,9 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { recordAudit } from '../audit';
 import type { User } from '../auth/get-user';
-import { formatPrice } from '../format';
+import { formatPrice, plural } from '../format';
 import { notify } from '../notify';
+import { ticketsHeldOrPending } from '../raffle/entries';
 import { daysLostOnPlanChange } from '../subscriptions/lifecycle';
 import { DiscountError, resolveDiscount, type DiscountScope } from '../marketing/discounts';
 import { fileNameFromUrl, safeStoredFileUrl } from '../uploads';
@@ -145,19 +146,6 @@ export async function loadPurchasableRaffle(raffleId: string, db: Tx | typeof pr
   return raffle as typeof raffle & { ticket_price: number };
 }
 
-/** Boletos que el usuario ya tiene más los que esperan aprobación */
-async function ticketsHeldOrPending(tx: Tx | typeof prisma, raffleId: string, userId: string) {
-  const [entries, pending] = await Promise.all([
-    tx.raffle_entries.count({ where: { raffle_id: raffleId, user_id: userId } }),
-    tx.payment_transactions.findMany({
-      where: { raffle_id: raffleId, user_id: userId, status: 'pending', transaction_type: 'raffle_ticket' },
-      select: { metadata: true },
-    }),
-  ]);
-  const pendingTickets = pending.reduce((sum, row) => sum + (Number((row.metadata as { tickets_requested?: number } | null)?.tickets_requested) || 1), 0);
-  return { entries, pendingTickets, pendingRequests: pending.length };
-}
-
 export async function createRafflePaymentRequest(user: User, raffleId: string, input: RafflePurchaseInput) {
   const tickets = Number(input.tickets);
   if (!Number.isInteger(tickets) || tickets < 1 || tickets > MAX_TICKETS_PER_REQUEST) {
@@ -185,7 +173,7 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
         throw new PaymentRequestError(
           available === 0
             ? `Ya alcanzaste el máximo de ${raffle.max_entries_per_user} participaciones (incluye pagos en revisión).`
-            : `Solo puedes solicitar ${available} boleto(s) más en este sorteo.`,
+            : `Solo puedes solicitar ${plural(available, 'boleto')} más en este sorteo.`,
         );
       }
 
@@ -237,7 +225,7 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
         tx,
       );
 
-      await notifyReceived(tx, user.id, transaction.id, `tu pago de ${formatPrice(amount)} por ${tickets} boleto(s) de "${raffle.title}"`);
+      await notifyReceived(tx, user.id, transaction.id, `tu pago de ${formatPrice(amount)} por ${plural(tickets, 'boleto')} de "${raffle.title}"`);
 
       return { transactionId: transaction.id, amount, tickets, method };
     });

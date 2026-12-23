@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import "./site.css";
+
 import { AnnouncementBar } from "../../components/home/announcement-bar";
 import { SiteFooter } from "../../components/layout/site-footer";
 import { SiteHeader } from "../../components/layout/site-header";
@@ -21,7 +23,7 @@ export default async function PublicLayout({ children }: PublicLayoutProps) {
   });
 
   return (
-    <div className="flex min-h-screen flex-col bg-[color:var(--background)] text-[color:var(--foreground)]">
+    <div className="site flex min-h-screen flex-col bg-[color:var(--background)] text-[color:var(--foreground)]">
       <AnnouncementBar event={alertEvent ? toPlain(alertEvent) : null} />
       <SiteHeader />
       <main id="contenido" className="flex-1">

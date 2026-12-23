@@ -133,13 +133,14 @@ DATABASE_URL=$TEST_DATABASE_URL npx tsx tests/e2e/create-users.ts
 npm run build
 DATABASE_URL=$TEST_DATABASE_URL NEXT_PUBLIC_APP_URL=http://localhost:3100 npx next start -p 3100 &
 BASE_URL=http://localhost:3100 node tests/e2e/permissions.mjs   # matriz de permisos por HTTP
+BASE_URL=http://localhost:3100 node tests/e2e/panels.mjs        # crear un sorteo, resolver pendientes, pausar y teclado
 BASE_URL=http://localhost:3100 node tests/e2e/flow.mjs          # registro, compra y aprobación en Chromium
 # Sorteo automático de principio a fin y sorteo cancelado con devolución. Inicia el proceso automático por su cuenta,
 # necesita DATABASE_URL y DATA_ENCRYPTION_KEY iguales a los del servidor, y muestra al final los IDs para la revisión visual.
 DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 node tests/e2e/automation.mjs
 # Revisión visual: todas las páginas por rol, en tema claro y oscuro, móvil (390 px) y escritorio;
 # falla si hay desplazamiento horizontal o errores de JavaScript. Necesita los IDs que muestra automation.mjs.
-BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN_RAFFLE_ID=… CANCELED_RAFFLE_ID=… LIVE_RAFFLE_ID=… PAYMENT_ID=… node tests/e2e/visual-review.mjs
+BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN_RAFFLE_ID=… CANCELED_RAFFLE_ID=… LIVE_RAFFLE_ID=… PAYMENT_ID=… PERSON_ID=… node tests/e2e/visual-review.mjs
 ```
 
 `npm test` vacía la base `tusuerte_test`: vuelve a cargar el seed y `tests/e2e/create-users.ts` antes de las pruebas de extremo a extremo.

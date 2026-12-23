@@ -50,7 +50,7 @@ export function FavoriteButton({ raffleId, initialFavorite, isAuthenticated, com
       aria-label={favorite ? 'Quitar de guardados' : 'Guardar sorteo y recibir recordatorio'}
       title={favorite ? 'Quitar de guardados' : 'Guardar y recibir un recordatorio antes del cierre'}
     >
-      {favorite ? <BookmarkCheck className="text-[color:var(--accent)]" aria-hidden /> : <Bookmark aria-hidden />}
+      {favorite ? <BookmarkCheck className="text-[color:var(--accent-text)]" aria-hidden /> : <Bookmark aria-hidden />}
       {!compact && (favorite ? 'Guardado' : 'Guardar')}
     </Button>
   );

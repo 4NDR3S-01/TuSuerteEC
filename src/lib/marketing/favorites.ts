@@ -1,5 +1,6 @@
 import { prisma } from '../db';
 import { formatDateTime } from '../format';
+import { forEachIsolated } from '../isolate';
 import { notifyMany } from '../notify';
 
 const REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -11,7 +12,7 @@ export async function processFavoriteReminders(now: Date): Promise<void> {
     select: { id: true, title: true, end_date: true },
   });
 
-  for (const raffle of closing) {
+  await forEachIsolated(closing, async (raffle) => {
     const windowStart = new Date(raffle.end_date!.getTime() - REMINDER_WINDOW_MS);
     await prisma.$transaction(async (tx) => {
       const due = await tx.raffle_favorites.updateManyAndReturn({
@@ -32,5 +33,5 @@ export async function processFavoriteReminders(now: Date): Promise<void> {
         dedupeKey: `favorite-closing:${raffle.id}:${raffle.end_date!.toISOString()}`,
       });
     });
-  }
+  });
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
-import { AdminPanel } from '../../../components/ops/panels';
-import { requirePagePermission } from '../../../lib/auth/get-user';
+import { AdminPanel } from '@/components/ops/panels';
+import { requirePagePermission } from '@/lib/auth/get-user';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Administración', robots: { index: false } };

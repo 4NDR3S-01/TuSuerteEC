@@ -3,6 +3,7 @@ import { formatDate } from '../../../lib/raffle/labels';
 import type { ReactNode } from "react";
 import { AppShell } from "../../../components/app/app-shell";
 import { getCurrentUser } from "../../../lib/auth/get-user";
+import { loadTodos } from "../../../lib/queries/participations";
 import { prisma } from "../../../lib/db";
 
 type DashboardLayoutProps = {
@@ -12,23 +13,25 @@ type DashboardLayoutProps = {
 export default async function DashboardLayout({ children }: DashboardLayoutProps) {
   const user = await getCurrentUser();
   
-  let subscriptionInfo = null;
-  
-  if (user) {
-    const subscription = await prisma.subscriptions.findFirst({
-      where: { status: 'active', user_id: user.id, current_period_end: { gt: new Date() } },
-      select: { current_period_end: true, plans: { select: { name: true } } },
-      orderBy: { current_period_end: 'desc' },
-    });
+  // Son datos de apoyo: si fallan, la página pedida se muestra igual
+  const [subscriptionInfo, todos] = user
+    ? await Promise.all([loadPlan(user.id).catch(logged(null)), loadTodos(user.id, new Date()).catch(logged([]))])
+    : [null, []];
 
-    if (subscription?.plans && subscription.current_period_end) {
-      const renewalDate = subscription.current_period_end;
-      subscriptionInfo = {
-        planName: subscription.plans.name,
-        renewalDate: formatDate(renewalDate)
-      };
-    }
-  }
-  
-  return <AppShell subscription={subscriptionInfo}>{children}</AppShell>;
+  return <AppShell subscription={subscriptionInfo} todos={todos}>{children}</AppShell>;
+}
+
+const logged = <T,>(fallback: T) => (error: unknown): T => {
+  console.error('[app] datos del menú', error);
+  return fallback;
+};
+
+async function loadPlan(userId: string) {
+  const subscription = await prisma.subscriptions.findFirst({
+    where: { status: 'active', user_id: userId, current_period_end: { gt: new Date() } },
+    select: { current_period_end: true, plans: { select: { name: true } } },
+    orderBy: { current_period_end: 'desc' },
+  });
+  if (!subscription?.plans || !subscription.current_period_end) return null;
+  return { planName: subscription.plans.name, renewalDate: formatDate(subscription.current_period_end) };
 }

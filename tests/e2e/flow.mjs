@@ -96,7 +96,7 @@ async function main() {
   const staff = await staffContext.newPage();
   await login(staff, 'staff@test.local', 'Clave12345');
   await staff.goto(`${BASE}/staff/pagos`);
-  await staff.getByRole('button', { name: /Carla Nueva Prueba/ }).click();
+  await staff.getByRole('link', { name: /Carla Nueva Prueba/ }).click();
   await shot(staff, 'staff-detalle-pago');
   await staff.getByRole('button', { name: 'Aprobar' }).click();
   await staff.getByRole('button', { name: 'Confirmar aprobación' }).click();
@@ -104,10 +104,12 @@ async function main() {
   console.log('✔ staff aprobó el pago');
 
   // 4. El participante ve sus boletos
-  await page.goto(`${BASE}/app/boletos`);
+  await page.goto(`${BASE}/app/participaciones`);
   // La página se transmite por partes (loading.tsx): esperar a que aparezca la lista
-  await page.locator('[aria-label="Números de boleto"] li').first().waitFor({ timeout: 15000 });
-  const tickets = await page.locator('[aria-label="Números de boleto"] li').count();
+  // y contar solo lo visible (la parte recién llegada pasa un instante oculta en el documento)
+  const numbers = page.locator('[aria-label="Números de boleto"] li:visible');
+  await numbers.first().waitFor({ timeout: 15000 });
+  const tickets = await numbers.count();
   if (tickets !== 3) throw new Error(`Se esperaban 3 boletos y hay ${tickets} (${page.url()}): ${(await page.locator("main").innerText()).slice(0, 300)}`);
   await shot(page, 'mis-boletos');
   console.log('✔ el participante ve sus 3 boletos');

@@ -52,7 +52,7 @@ export async function cancelRaffle(tx: Tx, { raffleId, reason, actor, now }: { r
     title: 'Sorteo cancelado',
     message: `El sorteo "${raffle.title}" se canceló. Motivo: ${reason} Si pagaste boletos, te devolveremos el dinero.`,
     type: 'warning',
-    actionUrl: '/app/boletos?vista=pagos',
+    actionUrl: '/app/participaciones?estado=terminados',
     email: 'essential',
     dedupeKey: `raffle-canceled:${raffleId}`,
   });

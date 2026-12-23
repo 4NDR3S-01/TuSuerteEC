@@ -54,7 +54,7 @@ export default async function ReferralsPage() {
           { icon: Gift, title: '3. Recibes tu código', text: `De ${settings.percent}% de descuento, válido ${settings.validityDays} días.` },
         ].map((step) => (
           <Card key={step.title} className="p-5">
-            <step.icon className="size-6 text-[color:var(--accent)]" aria-hidden />
+            <step.icon className="size-6 text-[color:var(--accent-text)]" aria-hidden />
             <p className="mt-3 font-semibold">{step.title}</p>
             <p className="text-sm text-[color:var(--muted-foreground)]">{step.text}</p>
           </Card>
@@ -70,7 +70,7 @@ export default async function ReferralsPage() {
               return (
                 <div key={reward.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <div>
-                    <p className="flex items-center gap-2 font-mono font-bold"><Tag className="size-4 text-[color:var(--accent)]" aria-hidden /> {reward.code}</p>
+                    <p className="flex items-center gap-2 font-mono font-bold"><Tag className="size-4 text-[color:var(--accent-text)]" aria-hidden /> {reward.code}</p>
                     <p className="text-xs text-[color:var(--muted-foreground)]">{reward.percent}% de descuento · válido hasta el {formatDate(reward.valid_until)}</p>
                   </div>
                   <Badge tone={reward.used ? 'neutral' : expired ? 'danger' : 'success'}>{reward.used ? 'Usado' : expired ? 'Vencido' : 'Disponible'}</Badge>

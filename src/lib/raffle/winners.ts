@@ -165,7 +165,7 @@ export async function forfeitPrize(
         await notifyTeam(tx, 'raffles.manage', {
           title: 'Premio desierto',
           message: `El ${winner.prize_position}° lugar de "${raffle.title}" quedó sin ganador: no hay más boletos para un suplente.`,
-          actionUrl: '/administrador/ganadores',
+          actionUrl: '/administrador/personas/ganadores',
           dedupeKey: `prize-void:${winnerId}`,
         });
       }
@@ -292,7 +292,7 @@ export async function processPrizeDeadlines(now: Date): Promise<void> {
         notifyTeam(tx, 'raffles.manage', {
           title: 'No se pudo asignar un suplente',
           message: `"${winner.raffles.title}": ${message}`,
-          actionUrl: '/administrador/ganadores',
+          actionUrl: '/administrador/personas/ganadores',
           dedupeKey: `prize-error:${winner.id}`,
         }),
       );

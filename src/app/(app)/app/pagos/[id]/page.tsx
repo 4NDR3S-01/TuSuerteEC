@@ -7,7 +7,7 @@ import { PAYMENT_STATUS, formatDateTime, formatPrice } from '../../../../../lib/
 import { decryptText } from '../../../../../lib/refunds/crypto';
 import { RefundCard } from '../../../../../components/payments/refund-card';
 import { PrintButton } from '../../../../../components/payments/print-button';
-import { Badge, Card, Notice } from '../../../../../components/ui/kit';
+import { ButtonLink, Badge, Card, Notice } from '../../../../../components/ui/kit';
 import { SITE } from '../../../../../config/site';
 import { loadOrganizer } from '../../../../../lib/queries/site';
 
@@ -33,7 +33,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   const payment = await prisma.payment_transactions.findFirst({
     where: { id, user_id: user.id },
     include: {
-      raffles: { select: { id: true, title: true, draw_date: true } },
+      raffles: { select: { id: true, title: true, draw_date: true, status: true, end_date: true, automation_paused_at: true } },
       raffle_entries: { select: { ticket_number: true }, orderBy: { ticket_number: 'asc' } },
       payment_methods: { select: { name: true } },
       refund: true,
@@ -42,6 +42,10 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   });
   if (!payment) notFound();
   const { legalName } = await loadOrganizer();
+  const raffle = payment.raffles;
+  const selling = raffle?.status === 'active' && !raffle.automation_paused_at && (!raffle.end_date || raffle.end_date > new Date());
+  // Dónde repetir un pago rechazado; si el sorteo ya cerró o el dinero se devuelve, no se ofrece
+  const again = payment.refund ? null : !raffle ? '/app/planes' : selling ? `/app/sorteos/${raffle.id}` : null;
 
   const status = PAYMENT_STATUS[payment.status] ?? PAYMENT_STATUS.pending;
   const metadata = (payment.metadata ?? {}) as { tickets_requested?: number; plan_name?: string; discount_code?: string | null };
@@ -63,8 +67,8 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6">
       <div className="flex items-center justify-between print:hidden">
-        <Link href="/app/boletos?vista=pagos" className="inline-flex items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]">
-          <ArrowLeft className="size-4" aria-hidden /> Mis pagos
+        <Link href="/app/participaciones" className="inline-flex items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]">
+          <ArrowLeft className="size-4" aria-hidden /> Mis participaciones
         </Link>
         {payment.status === 'approved' && <PrintButton />}
       </div>
@@ -72,7 +76,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
       <Card className="space-y-6 p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[color:var(--muted-foreground)]">{legalName ?? SITE.name}</p>
+            <p className="text-sm font-semibold text-[color:var(--muted-foreground)]">{legalName ?? SITE.name}</p>
             <h1 className="mt-1 text-2xl font-extrabold">
               {payment.status === 'approved' && !payment.refund ? 'Comprobante de participación' : 'Detalle del pago'}
             </h1>
@@ -131,6 +135,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
         {payment.status === 'rejected' && (
           <Notice tone="danger" title="Pago no verificado">
             {payment.rejection_reason}. Si crees que es un error, <Link href="/ayuda#contacto" className="underline">contáctanos</Link>.
+            {again && <span className="mt-3 block"><ButtonLink href={again}>Enviar otro pago</ButtonLink></span>}
           </Notice>
         )}
 

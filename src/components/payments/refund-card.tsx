@@ -6,6 +6,7 @@ import { FileText, Loader2 } from 'lucide-react';
 import { submitRefundAccount } from '../../lib/actions/refunds';
 import { ACCOUNT_TYPES, REFUND_STATUS, formatDateTime, formatPrice } from '../../lib/raffle/labels';
 import { useToast } from '../../hooks/use-toast';
+import { orOffline } from '../../lib/offline';
 import { Badge, Button, Field, Input, inputStyles } from '../ui/kit';
 
 type Props = {
@@ -42,7 +43,7 @@ export function RefundCard({ refund, holderName }: Props) {
   const save = async () => {
     setSaving(true);
     setError(null);
-    const result = await submitRefundAccount(refund.id, { bankName, accountType, accountNumber });
+    const result = await orOffline(submitRefundAccount(refund.id, { bankName, accountType, accountNumber }));
     setSaving(false);
     if (!result.success) return setError(result.error ?? 'No se pudo guardar.');
     showToast({ type: 'success', description: 'Cuenta guardada. Te avisaremos cuando hagamos la transferencia.' });
@@ -63,7 +64,7 @@ export function RefundCard({ refund, holderName }: Props) {
         <div className="space-y-2 text-sm">
           <p>Transferimos el dinero el {formatDateTime(refund.paidAt)}. Referencia: <strong>{refund.reference}</strong>.</p>
           {refund.receiptUrl && (
-            <a href={refund.receiptUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-[color:var(--accent)]">
+            <a href={refund.receiptUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-[color:var(--accent-text)]">
               <FileText className="size-4" aria-hidden /> Ver comprobante
             </a>
           )}

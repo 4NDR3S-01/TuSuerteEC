@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { signOut } from 'next-auth/react';
 import { Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react';
 import { changePassword } from '../../lib/actions/auth';
+import { orOffline } from '../../lib/offline';
 import { Button, Field, Input, Notice } from '../ui/kit';
 
 /** Cambio de contraseña. Al guardarla se cierran todas las sesiones y se vuelve a iniciar sesión. */
@@ -23,7 +24,7 @@ export function SecuritySettings({ mustChangePassword = false }: { mustChangePas
     if (form.next !== form.confirm) return setError('Las contraseñas nuevas no coinciden.');
 
     setSaving(true);
-    const result = await changePassword(form.current, form.next);
+    const result = await orOffline(changePassword(form.current, form.next));
     if (!result.success) {
       setSaving(false);
       return setError(result.error ?? 'No se pudo cambiar la contraseña.');
@@ -37,7 +38,7 @@ export function SecuritySettings({ mustChangePassword = false }: { mustChangePas
   return (
     <form onSubmit={submit} className="space-y-5">
       <div>
-        <h2 className="flex items-center gap-2 text-xl font-bold"><KeyRound className="size-5 text-[color:var(--accent)]" aria-hidden /> Contraseña</h2>
+        <h2 className="flex items-center gap-2 text-xl font-bold"><KeyRound className="size-5 text-[color:var(--accent-text)]" aria-hidden /> Contraseña</h2>
         <p className="text-sm text-[color:var(--muted-foreground)]">Al menos 8 caracteres con letras y números. Al cambiarla se cerrarán tus sesiones abiertas.</p>
       </div>
       {mustChangePassword && <Notice tone="warning">Tu cuenta tiene una contraseña temporal asignada por un administrador. Cámbiala ahora.</Notice>}

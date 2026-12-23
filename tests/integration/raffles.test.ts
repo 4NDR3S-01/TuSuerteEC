@@ -208,3 +208,24 @@ describe('cierre y ejecución verificable', () => {
     expect(new Set(numbers).size).toBe(24);
   });
 });
+
+describe('crear y editar desde los formularios', () => {
+  it('crear devuelve el sorteo creado para abrir su ficha', async () => {
+    actAs(await createUser('admin'));
+    const result = await createRaffleAction(input());
+    expect(result.error).toBeNull();
+    expect(result.data).toEqual({ id: (await prisma.raffles.findFirstOrThrow()).id });
+  });
+
+  it('durante la revisión de pagos no se puede mover la fecha de cierre, sí la del sorteo', async () => {
+    actAs(await createUser('admin'));
+    const past = new Date(Math.floor((Date.now() - 3_600_000) / 60_000) * 60_000);
+    const raffle = await createRaffle({ status: 'verifying', prize_category: 'other', start_date: new Date(past.getTime() - 86_400_000), end_date: past, min_tickets: 5, review_hours: 24 });
+    const same = input({
+      title: raffle.title, prize_description: raffle.prize_description, prize_category: 'other', entry_mode: 'hybrid', ticket_price: 2, total_winners: 1, min_tickets: 5,
+      start_date: raffle.start_date!.toISOString(), end_date: past.toISOString(), draw_date: raffle.draw_date!.toISOString(),
+    });
+    expect((await updateRaffle(raffle.id, { ...same, end_date: new Date(Date.now() + 86_400_000).toISOString() })).error).toMatch(/fecha de cierre/);
+    expect((await updateRaffle(raffle.id, { ...same, draw_date: new Date(raffle.draw_date!.getTime() + 86_400_000).toISOString() })).error).toBeNull();
+  });
+});

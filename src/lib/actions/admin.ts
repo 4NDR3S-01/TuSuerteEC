@@ -135,7 +135,7 @@ export async function createTeamMember(input: TeamMemberInput): Promise<Mutation
     await audit(admin, 'user.create_team_member', 'user', created.id, { email, role: input.role });
     return { email, temporaryPassword: password };
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result;
 }
 
@@ -162,7 +162,7 @@ export async function updateUserRole(userId: string, role: string): Promise<Acti
     ]);
     await audit(admin, 'user.role_change', 'user', userId, { from: target.role, to: role });
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
 }
 
@@ -182,7 +182,7 @@ export async function suspendUser(userId: string, reason: string): Promise<Actio
     });
     await audit(admin, 'user.suspend', 'user', userId, { reason: cleanReason });
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
 }
 
@@ -191,7 +191,7 @@ export async function reactivateUser(userId: string): Promise<ActionResult> {
     await prisma.users.update({ where: { id: String(userId) }, data: { suspended_at: null, suspension_reason: null } });
     await audit(admin, 'user.reactivate', 'user', userId);
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
 }
 
@@ -217,7 +217,7 @@ export async function deleteUser(userId: string): Promise<ActionResult> {
     await prisma.users.delete({ where: { id: userId } });
     await audit(admin, 'user.delete', 'user', userId, { email: profile.email });
   });
-  revalidatePath('/administrador/usuarios');
+  revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
 }
 
@@ -279,8 +279,8 @@ function planData(input: PlanInput) {
 }
 
 function revalidatePlans() {
-  revalidatePath('/administrador/planes');
-  revalidatePath('/app/planes');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/app', 'layout');
   revalidatePath('/');
 }
 
@@ -370,8 +370,8 @@ export async function deletePlan(planId: string): Promise<MutationResult> {
 // ---------------------------------------------------------------------------
 
 function revalidateWinners() {
-  revalidatePath('/administrador/ganadores');
-  revalidatePath('/staff/ganadores');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/staff', 'layout');
   revalidatePath('/');
 }
 
@@ -467,7 +467,8 @@ function optionalAmount(value: unknown, label: string) {
   return Math.round(amount * 100) / 100;
 }
 
-function raffleData(input: RaffleInput) {
+/** `finished`: un sorteo antiguo ya realizado puede no tener fechas; aun así se corrigen sus textos */
+function raffleData(input: RaffleInput, finished = false) {
   const title = optionalText(input.title, 120, 'El título');
   if (!title) throw new ValidationError('El título es requerido');
   const prizeDescription = optionalText(input.prize_description, 500, 'La descripción del premio');
@@ -501,9 +502,9 @@ function raffleData(input: RaffleInput) {
   const startDate = toDate(input.start_date, 'La fecha de inicio');
   const endDate = toDate(input.end_date, 'La fecha de cierre');
   const drawDate = toDate(input.draw_date, 'La fecha del sorteo');
-  if (!endDate || !drawDate) throw new ValidationError('Indica la fecha de cierre y la fecha del sorteo');
-  if (startDate && startDate >= endDate) throw new ValidationError('La fecha de inicio debe ser anterior al cierre');
-  if (endDate > drawDate) throw new ValidationError('El sorteo debe realizarse después del cierre de participaciones');
+  if (!finished && (!endDate || !drawDate)) throw new ValidationError('Indica la fecha de cierre y la fecha del sorteo');
+  if (startDate && endDate && startDate >= endDate) throw new ValidationError('La fecha de inicio debe ser anterior al cierre');
+  if (endDate && drawDate && endDate > drawDate) throw new ValidationError('El sorteo debe realizarse después del cierre de participaciones');
 
   const imageUrl = input.image_url ? safeStoredFileUrl(input.image_url, 'raffle-prizes') : null;
   if (input.image_url && !imageUrl) throw new ValidationError('La imagen del premio no es válida');
@@ -577,7 +578,7 @@ function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after:
 
   if (before.entry_mode !== after.entry_mode) throw new ValidationError('No puedes cambiar la modalidad: ya hay participaciones.');
   if (before.ticket_price !== after.ticket_price) throw new ValidationError('No puedes cambiar el precio del boleto: ya hay participaciones o pagos.');
-  if (before.prize_description !== after.prize_description || before.prize_category !== after.prize_category) {
+  if (before.prize_description !== after.prize_description || (before.prize_category ?? 'other') !== after.prize_category) {
     throw new ValidationError('No puedes cambiar el premio: ya hay participaciones o pagos.');
   }
   if (after.total_winners < before.total_winners || (before.status === 'closed' && after.total_winners !== before.total_winners)) {
@@ -595,16 +596,15 @@ function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after:
   if (minuteOf(before.start_date) !== minuteOf(after.start_date)) throw new ValidationError('No puedes cambiar la fecha de inicio.');
   if (minuteOf(after.end_date)! < minuteOf(before.end_date)!) throw new ValidationError('La fecha de cierre solo puede postergarse.');
   if (minuteOf(after.draw_date)! < minuteOf(before.draw_date)!) throw new ValidationError('La fecha del sorteo solo puede postergarse.');
-  if (before.status === 'closed' && minuteOf(before.end_date) !== minuteOf(after.end_date)) {
-    throw new ValidationError('El sorteo está cerrado: no puedes cambiar la fecha de cierre.');
+  if (['verifying', 'closed'].includes(before.status) && minuteOf(before.end_date) !== minuteOf(after.end_date)) {
+    throw new ValidationError('La venta ya terminó: no puedes cambiar la fecha de cierre.');
   }
 }
 
 function revalidateRaffles(raffleId?: string) {
-  revalidatePath('/administrador/sorteos');
-  revalidatePath('/app/sorteos');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/app', 'layout');
   revalidatePath('/sorteos');
-  revalidatePath('/app');
   revalidatePath('/');
   if (raffleId) {
     revalidatePath(`/app/sorteos/${raffleId}`);
@@ -621,7 +621,7 @@ async function raffleHasParticipants(raffleId: string, db: Prisma.TransactionCli
   return entries + payments > 0;
 }
 
-export async function createRaffle(input: RaffleInput): Promise<MutationResult> {
+export async function createRaffle(input: RaffleInput): Promise<MutationResult<{ id: string }>> {
   const result = await guarded('raffles.manage', 'Error al crear el sorteo', async (actor) => {
     const status = input.status === 'active' ? 'active' : 'draft';
     const data = raffleData(input);
@@ -629,6 +629,7 @@ export async function createRaffle(input: RaffleInput): Promise<MutationResult> 
     const raffle = await prisma.raffles.create({ data: { ...data, ...deadlines, status } });
     await audit(actor, 'raffle.create', 'raffle', raffle.id, { title: raffle.title, status });
     if (status === 'active') await enrollActiveSubscribersInRaffle(raffle.id);
+    return { id: raffle.id };
   });
   revalidateRaffles();
   return result;
@@ -636,14 +637,15 @@ export async function createRaffle(input: RaffleInput): Promise<MutationResult> 
 
 export async function updateRaffle(raffleId: string, input: RaffleInput): Promise<MutationResult> {
   const result = await guarded('raffles.manage', 'Error al actualizar el sorteo', async (actor) => {
-    const data = raffleData(input);
+    const current = await prisma.raffles.findUnique({ where: { id: String(raffleId) }, select: { status: true } });
+    const data = raffleData(input, ['drawn', 'completed'].includes(current?.status ?? ''));
     const raffle = await prisma.$transaction(async (tx) => {
       // Bloqueado: el proceso automático puede estar cerrando este mismo sorteo
       await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${String(raffleId)}::uuid FOR UPDATE`;
       const before = await tx.raffles.findUniqueOrThrow({ where: { id: String(raffleId) } });
       if (before.status === 'canceled') throw new ValidationError('El sorteo está cancelado y ya no se puede editar.');
       if (input.version && input.version !== before.updated_at.toISOString()) {
-        throw new ValidationError('El sorteo cambió mientras lo editabas. Cierra el formulario, recarga la página y vuelve a intentarlo.');
+        throw new ValidationError('El sorteo cambió mientras lo editabas. Recarga la página y vuelve a intentarlo.');
       }
       const hasParticipants = await raffleHasParticipants(raffleId, tx);
       assertSafeRaffleChange(before, data, hasParticipants);
@@ -767,8 +769,8 @@ function liveEventData(input: LiveEventInput) {
 }
 
 function revalidateLiveEvents() {
-  revalidatePath('/administrador/eventos-vivo');
-  revalidatePath('/staff/eventos-vivo');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/staff', 'layout');
   revalidatePath('/', 'layout');
 }
 
@@ -911,8 +913,8 @@ function paymentMethodData(input: PaymentMethodInput) {
 }
 
 function revalidatePaymentMethods() {
-  revalidatePath('/administrador/pagos/metodos');
-  revalidatePath('/app/planes');
+  revalidatePath('/administrador', 'layout');
+  revalidatePath('/app', 'layout');
 }
 
 export async function createPaymentMethod(input: PaymentMethodInput) {

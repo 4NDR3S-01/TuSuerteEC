@@ -31,8 +31,7 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
   return (
     <AuthPageLayout
       wide
-      badge="Registro gratuito"
-      title="Crea tu cuenta en un par de minutos."
+      title="Crea tu cuenta en un par de minutos"
       description="Registrarte no tiene costo. Solo pagas cuando decides comprar boletos o un plan, y nuestro equipo verifica cada pago."
       highlights={[
         "Tu cédula garantiza una cuenta por persona y protege la entrega del premio.",

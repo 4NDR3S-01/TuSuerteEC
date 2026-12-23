@@ -32,6 +32,16 @@ describe('proceso automático', () => {
     expect((await prisma.worker_status.findUniqueOrThrow({ where: { id: 'main' } })).heartbeat_at).toEqual(now);
   });
 
+  it('renueva el latido entre tareas: un ciclo largo no parece detenido', async () => {
+    const now = new Date('2027-01-01T12:00:00Z');
+    let during: Date | undefined;
+    await runTick(now, [
+      { name: 'larga', run: async () => { await wait(60); } },
+      { name: 'siguiente', run: async () => { during = (await prisma.worker_status.findUniqueOrThrow({ where: { id: 'main' } })).heartbeat_at; } },
+    ]);
+    expect(during!.getTime()).toBeGreaterThanOrEqual(now.getTime() + 50);
+  });
+
   it('un correo colgado no retrasa el ciclo de sorteos', async () => {
     vi.stubEnv('SMTP_HOST', 'smtp.test.local');
     const { id: userId } = await createUser();
@@ -57,19 +67,7 @@ describe('proceso automático', () => {
   });
 });
 
-describe('alertas del proceso', () => {
-  it('avisa si no hay latido en 3 minutos y deja de avisar cuando vuelve', async () => {
-    const { actAs } = await import('./helpers');
-    const { getOpsAlerts } = await import('../../src/lib/actions/ops');
-    actAs(await createUser('admin'));
-    const hasAlert = async () => (await getOpsAlerts('/administrador')).some((alert) => alert.id === 'worker' && alert.tone === 'danger');
-    expect(await hasAlert()).toBe(true);
-    await runTick(new Date(Date.now() - 4 * 60_000), []);
-    expect(await hasAlert()).toBe(true);
-    await runTick(new Date(), []);
-    expect(await hasAlert()).toBe(false);
-  });
-
+describe('correo de prueba', () => {
   it('solo el admin envía el correo de prueba, y a su propia dirección', async () => {
     const { actAs } = await import('./helpers');
     const { sendTestMail } = await import('../../src/lib/actions/settings');

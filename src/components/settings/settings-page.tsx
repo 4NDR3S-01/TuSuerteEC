@@ -43,7 +43,7 @@ export function SettingsPage({ email, mustChangePassword, profile, subscriptions
               className={cn(
                 'flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors',
                 tab === item.id
-                  ? 'bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+                  ? 'bg-[color:var(--accent-soft)] text-[color:var(--accent-text)]'
                   : 'text-[color:var(--muted-foreground)] hover:bg-[color:var(--muted)] hover:text-[color:var(--foreground)]',
               )}
             >

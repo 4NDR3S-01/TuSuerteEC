@@ -49,7 +49,7 @@ export function PaymentMethodDetails({ method, amount, currency = 'USD' }: { met
       {method.type === 'manual_transfer' && manual && (
         <div className="divide-y divide-[color:var(--border)] rounded-xl bg-[color:var(--card)] px-4">
           <p className="flex items-center gap-2 py-3 text-sm font-semibold">
-            <Landmark className="size-4 text-[color:var(--accent)]" aria-hidden /> Datos para la transferencia
+            <Landmark className="size-4 text-[color:var(--accent-text)]" aria-hidden /> Datos para la transferencia
           </p>
           <CopyValue label="Banco" value={manual.bankName} />
           <CopyValue label="Tipo de cuenta" value={manual.accountType} />
@@ -62,7 +62,7 @@ export function PaymentMethodDetails({ method, amount, currency = 'USD' }: { met
       {method.type === 'qr_code' && qr && (
         <div className="space-y-3 rounded-xl bg-[color:var(--card)] p-4 text-center">
           <p className="flex items-center justify-center gap-2 text-sm font-semibold">
-            <QrCode className="size-4 text-[color:var(--accent)]" aria-hidden /> Escanea con {qr.provider || 'tu app de pagos'}
+            <QrCode className="size-4 text-[color:var(--accent-text)]" aria-hidden /> Escanea con {qr.provider || 'tu app de pagos'}
           </p>
           {qr.qrImageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element

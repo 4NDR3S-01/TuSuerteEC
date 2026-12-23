@@ -38,7 +38,7 @@ export function ShareButtons({ url, title, text }: Props) {
         href={`https://wa.me/?text=${encodeURIComponent(`${message} ${url}`)}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex h-9 items-center gap-2 rounded-xl border border-[color:var(--border-strong)] px-3 text-sm font-semibold hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]"
+        className="inline-flex h-9 items-center gap-2 rounded-xl border border-[color:var(--border-strong)] px-3 text-sm font-semibold hover:border-[color:var(--accent)] hover:text-[color:var(--accent-text)]"
       >
         <MessageCircle className="size-4" aria-hidden /> WhatsApp
       </a>
@@ -46,7 +46,7 @@ export function ShareButtons({ url, title, text }: Props) {
         href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex h-9 items-center gap-2 rounded-xl border border-[color:var(--border-strong)] px-3 text-sm font-semibold hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]"
+        className="inline-flex h-9 items-center gap-2 rounded-xl border border-[color:var(--border-strong)] px-3 text-sm font-semibold hover:border-[color:var(--accent)] hover:text-[color:var(--accent-text)]"
       >
         <Facebook className="size-4" aria-hidden /> Facebook
       </a>

@@ -16,14 +16,16 @@
   --muted-foreground: #556075;
   --border: rgba(11, 19, 36, 0.1);
   --border-strong: rgba(11, 19, 36, 0.18);
-  --ring: #f97316;
+  --ring: #1746d1;
 
-  --accent: #f97316;
-  --accent-hover: #fb8a3c;
+  --accent: #ff7a1a;
+  --accent-hover: #ff9142;
   --accent-foreground: #111827;
-  --accent-soft: rgba(249, 115, 22, 0.12);
+  --accent-soft: rgba(255, 122, 26, 0.13);
+  /* El naranja de los botones no se lee como texto sobre blanco */
+  --accent-text: #a84300;
 
-  --brand: #0f1b3d;
+  --brand: #0d1b45;
   --brand-foreground: #f4f6fb;
   --brand-soft: rgba(15, 27, 61, 0.06);
 
@@ -39,7 +41,7 @@
   --shadow-card: 0 1px 2px rgba(11, 19, 36, 0.05), 0 8px 24px -12px rgba(11, 19, 36, 0.12);
   --shadow-raised: 0 2px 4px rgba(11, 19, 36, 0.06), 0 20px 40px -20px rgba(11, 19, 36, 0.25);
 
-  --hero-gradient: radial-gradient(120% 140% at 0% 0%, #1b2b5c 0%, #0f1b3d 45%, #0a1230 100%);
+  --hero-gradient: #0d1b45;
 
   /* Superficies destacadas de la portada (hero y transparencia): claras en modo claro */
   --hero-surface: radial-gradient(110% 130% at 0% 0%, #ffedd9 0%, #fff7ef 38%, #eef2fb 100%);
@@ -68,8 +70,9 @@
   --accent-hover: #fdba74;
   --accent-foreground: #111827;
   --accent-soft: rgba(251, 146, 60, 0.14);
+  --accent-text: #fb923c;
 
-  --brand: #0f1b3d;
+  --brand: #0d1b45;
   --brand-foreground: #f4f6fb;
   --brand-soft: rgba(148, 163, 255, 0.08);
 
@@ -85,7 +88,7 @@
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
   --shadow-raised: 0 2px 4px rgba(0, 0, 0, 0.4), 0 20px 40px -20px rgba(0, 0, 0, 0.8);
 
-  --hero-gradient: radial-gradient(120% 140% at 0% 0%, #18264f 0%, #0d1631 45%, #070b17 100%);
+  --hero-gradient: #0d1b45;
 
   --hero-surface: radial-gradient(120% 140% at 0% 0%, #18264f 0%, #0d1631 45%, #070b17 100%);
   --hero-fg: #ffffff;
@@ -114,8 +117,8 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-info: var(--info);
-  --font-sans: var(--font-inter);
-  --font-display: var(--font-jakarta);
+  --font-sans: var(--font-archivo);
+  --font-display: var(--font-archivo);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -129,7 +132,7 @@
 
 html {
   height: 100%;
-  font-family: var(--font-inter, "Inter"), system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-archivo), system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   scroll-behavior: smooth;
@@ -143,7 +146,7 @@ body {
   min-height: 100%;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-inter, "Inter"), system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-archivo), system-ui, -apple-system, "Segoe UI", sans-serif;
   transition: background-color 0.3s ease, color 0.3s ease;
   line-height: 1.6;
 }
@@ -152,8 +155,17 @@ h1,
 h2,
 h3,
 .font-display {
-  font-family: var(--font-jakarta, var(--font-inter)), system-ui, sans-serif;
-  letter-spacing: -0.02em;
+  font-family: var(--font-archivo), system-ui, sans-serif;
+  font-stretch: 112%;
+  letter-spacing: -0.025em;
+}
+
+/* Números de boleto y cifras grandes */
+.ticket-number {
+  font-stretch: 62%;
+  font-weight: 800;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .app-shell {
@@ -278,7 +290,7 @@ video {
 }
 
 .prose-legal a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
