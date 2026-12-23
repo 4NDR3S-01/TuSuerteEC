@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Bell, Loader2 } from 'lucide-react';
 import { getMyNotificationPreferences, updateMyNotificationPreferences, type NotificationPreferences } from '../../lib/actions/profile';
 import { useToast } from '../../hooks/use-toast';
+import { orOffline } from '../../lib/offline';
 import { Button, Notice } from '../ui/kit';
 
 const DEFAULTS: NotificationPreferences = { email_raffles: true, email_winners: true, email_subscription: true, email_marketing: false };
@@ -26,7 +27,7 @@ export function NotificationSettings() {
 
   const save = async () => {
     setSaving(true);
-    const result = await updateMyNotificationPreferences(preferences);
+    const result = await orOffline(updateMyNotificationPreferences(preferences));
     setSaving(false);
     showToast(result.success ? { type: 'success', description: 'Preferencias guardadas.' } : { type: 'error', description: result.error ?? 'No se pudo guardar.' });
   };

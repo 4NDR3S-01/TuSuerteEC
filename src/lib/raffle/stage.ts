@@ -86,12 +86,12 @@ function describe(input: StageInput, now: Date, audience: 'team' | 'public'): Pi
       const toDeliver = input.winners.filter((winner) => winner.status === 'accepted').length;
       return {
         current: 'delivery',
-        now: toDeliver > 0 ? `${toDeliver === 1 ? 'Falta' : 'Faltan'} entregar ${plural(toDeliver, 'premio', 'premios')}.` : 'Los premios ya se entregaron.',
+        now: toDeliver > 0 ? `${toDeliver === 1 ? 'Falta' : 'Faltan'} entregar ${plural(toDeliver, 'premio', 'premios')}.` : 'No quedan premios por entregar.',
         next: 'Al entregar todos los premios, finalizará solo.',
       };
     }
     case 'completed':
-      return { current: 'delivery', now: 'Finalizado: todos los premios se entregaron.', next: null };
+      return { current: 'delivery', now: 'Finalizado: no quedan premios por entregar.', next: null };
     case 'canceled':
       return { current: null, now: 'Cancelado.', next: null };
     default:

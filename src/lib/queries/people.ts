@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
-import { isUuid, pageRange, type Page } from './page';
+import { isUuid, pageRange, searchTerm, type Page } from './page';
 
 /** Personas: solo para quien tiene `users.manage` */
 
@@ -24,7 +24,7 @@ const PERSON_SELECT = {
 const scopeOf = (team: boolean): Prisma.profilesWhereInput => ({ role: team ? { not: 'participant' } : 'participant' });
 
 function whereOf({ team, q, state = 'todas' }: PeopleParams): Prisma.profilesWhereInput {
-  const term = q?.trim().slice(0, 100);
+  const term = searchTerm(q);
   const contains = { contains: term, mode: 'insensitive' as const };
   return { ...scopeOf(team), ...STATE_FILTERS[state], ...(term ? { OR: [{ full_name: contains }, { id_number: contains }, { email: contains }, { phone_number: contains }] } : {}) };
 }

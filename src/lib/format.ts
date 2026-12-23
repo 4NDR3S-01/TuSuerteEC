@@ -58,3 +58,8 @@ export function timeLeft(value: string | Date, now: Date): string {
   const [amount, one, many] = hours < 48 ? [hours, 'hora', 'horas'] : [Math.floor(hours / 24), 'día', 'días'];
   return `${amount === 1 ? 'Te queda' : 'Te quedan'} ${amount} ${amount === 1 ? one : many}`;
 }
+
+/** Día en Ecuador como AAAA-MM-DD, para nombres de archivo */
+export function ecuadorDay(value: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' }).format(value);
+}

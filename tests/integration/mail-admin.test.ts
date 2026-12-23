@@ -24,6 +24,20 @@ describe('correos fallidos', () => {
     expect(await prisma.audit_logs.count({ where: { action: 'mail.retry', actor_id: admin.id, entity_id: mail.id } })).toBe(1);
   });
 
+  it('un aviso con plazo propio que ya pasó no se vuelve a enviar', async () => {
+    actAs(await createUser('admin'));
+    const mail = await createMail();
+    await prisma.email_outbox.update({ where: { id: mail.id }, data: { dedupe_key: 'prize-claim:x', deadline: new Date(Date.now() - DAY) } });
+    expect(await retryMail(mail.id)).toMatchObject({ success: false, error: expect.stringContaining('plazo') });
+    expect((await load(mail.id)).status).toBe('failed');
+    const later = await createMail();
+    const deadline = new Date(Date.now() + DAY);
+    await prisma.email_outbox.update({ where: { id: later.id }, data: { deadline } });
+    expect(await retryAllMails()).toEqual({ success: true });
+    expect([(await load(mail.id)).status, (await load(later.id)).status]).toEqual(['failed', 'pending']);
+    expect((await load(later.id)).expires_at).toEqual(deadline);
+  });
+
   it('descartar lo deja vencido y registrado', async () => {
     actAs(await createUser('admin'));
     const mail = await createMail();

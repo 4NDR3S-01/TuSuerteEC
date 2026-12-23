@@ -35,6 +35,15 @@ describe('lo que la persona debe hacer', () => {
     expect(await loadTodos((await createUser()).id, NOW)).toEqual([]);
   });
 
+  it('no pide corregir un pago si ya no se puede volver a comprar', async () => {
+    const user = await createUser();
+    for (const extra of [{ status: 'closed' }, { status: 'active', end_date: at(-60_000) }, { automation_paused_at: at(-DAY) }]) {
+      const raffle = await createRaffle(extra);
+      await pay(user.id, raffle.id, 'rejected', { reviewed_at: at(-DAY) });
+    }
+    expect(await loadTodos(user.id, NOW)).toEqual([]);
+  });
+
   it('calla lo ya resuelto: premio aceptado, devolución con cuenta, rechazo viejo, corregido o que ya se va a devolver', async () => {
     const user = await createUser();
     const [a, b, c] = [await createRaffle(), await createRaffle(), await createRaffle({ status: 'drawn' })];

@@ -86,6 +86,8 @@ describe('boletos e historial', () => {
     await ticket(other.id, ana.id, '2000');
     expect(await loadRaffleTickets(raffle.id, { page: 1 })).toMatchObject({ total: 27, pages: 2, rows: { length: 25 } });
     expect(await loadRaffleTickets(raffle.id, { page: 99 })).toMatchObject({ page: 2, rows: { length: 2 } });
+    const [first] = (await loadRaffleTickets(raffle.id, { page: 1 })).rows;
+    expect((await loadRaffleTickets(raffle.id, { q: `#${first.number}`, page: 1 })).rows[0]).toMatchObject({ number: first.number });
     expect((await loadRaffleTickets(raffle.id, { q: 'quishpe', page: 1 })).rows.map((row) => row.number)).toEqual(['2000']);
     expect((await loadRaffleTickets(raffle.id, { q: '1026', page: 1 })).total).toBe(1);
   });

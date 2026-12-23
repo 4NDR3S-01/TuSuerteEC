@@ -6,6 +6,7 @@ import { goalPercent } from '../raffle/goal';
 import { abbreviateName } from '../raffle/labels';
 import type { LiveState } from '../raffle/live';
 import { getRaffleSettings } from '../settings';
+import { searchTerm } from './page';
 
 /** Campos públicos de un sorteo (nunca incluye semillas secretas ni datos internos) */
 const PUBLIC_RAFFLE_SELECT = {
@@ -84,8 +85,8 @@ export async function listPublicRaffles(filters: PublicRaffleFilters = {}, take 
       ? { status: { in: ['drawn', 'completed'] } }
       : { status: 'active', OR: [{ end_date: null }, { end_date: { gt: now } }] };
 
-  if (filters.q) {
-    const q = filters.q.slice(0, 80);
+  const q = searchTerm(filters.q);
+  if (q) {
     where.AND = [
       {
         OR: [

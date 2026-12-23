@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser } from '../../../../lib/auth/get-user';
 import { can, type Permission } from '../../../../lib/auth/roles';
 import { toCsv } from '../../../../lib/csv';
-import { formatDate, formatDateTime } from '../../../../lib/format';
+import { ecuadorDay, formatDate, formatDateTime } from '../../../../lib/format';
 import { WINNER_FILTERS, loadWinnersForExport, type WinnerFilter } from '../../../../lib/queries/operations';
 import { isUuid, oneOf } from '../../../../lib/queries/page';
 import { PEOPLE_STATES, loadPeopleForExport } from '../../../../lib/queries/people';
@@ -62,7 +62,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ tipo
   return new NextResponse(await report.build(new URL(request.url).searchParams), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${tipo}_${new Date().toISOString().slice(0, 10)}.csv"`,
+      'Content-Disposition': `attachment; filename="${tipo}_${ecuadorDay(new Date())}.csv"`,
       'Cache-Control': 'private, no-store',
     },
   });

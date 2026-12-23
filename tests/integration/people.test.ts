@@ -50,7 +50,7 @@ describe('personas', () => {
 
 describe('ingresos en CSV', () => {
   it('una fila por mes, con montos que una hoja de cálculo entiende', () => {
-    const csv = monthlyCsv([{ month: new Date('2027-01-01T00:00:00Z'), received: 10.5, refunded: 20, net: -9.5, approved: 3, tickets: 5, signups: 2 }]);
+    const csv = monthlyCsv([{ month: '2027-01', received: 10.5, refunded: 20, net: -9.5, approved: 3, tickets: 5, signups: 2 }]);
     expect(csv.split('\r\n')[1]).toBe(`"2027-01","10.50","20.00","-9.50","3","5","2"`);
   });
 });

@@ -15,6 +15,11 @@ export function pageRange(total: number, page: number) {
   return { page: current, pages, skip: (current - 1) * PAGE_SIZE, take: PAGE_SIZE };
 }
 
+/** Texto buscado: sin el carácter nulo, que la base de datos rechaza, y con un largo razonable */
+export function searchTerm(q: string | null | undefined): string | null {
+  return q?.replaceAll('\0', '').trim().slice(0, 100).trim() || null;
+}
+
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /** Parámetros de la dirección como textos sueltos: si alguno se repite, vale el primero */

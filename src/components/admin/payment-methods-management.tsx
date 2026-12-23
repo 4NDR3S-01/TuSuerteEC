@@ -6,6 +6,7 @@ import { CreditCard, ImageUp, Landmark, Loader2, Pencil, Plus, Power, QrCode, Tr
 import { createPaymentMethod, deletePaymentMethod, setPaymentMethodActive, updatePaymentMethod } from '../../lib/actions/admin';
 import { uploadFile } from '../../lib/upload-client';
 import { useToast } from '../../hooks/use-toast';
+import { orOffline } from '../../lib/offline';
 import type { PaymentMethod, PaymentMethodType, PaymentScope } from '../../lib/payments/types';
 import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
 import { cn } from '../../lib/utils';
@@ -111,7 +112,7 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
       },
     };
     const editingMethod = editing && editing !== 'new' ? editing : null;
-    const result = editingMethod ? await updatePaymentMethod(editingMethod.id, input) : await createPaymentMethod(input);
+    const result = await orOffline(editingMethod ? updatePaymentMethod(editingMethod.id, input) : createPaymentMethod(input));
     setBusy(null);
     if (result.error) return setError(result.error);
     showToast({ type: 'success', description: editingMethod ? 'Método actualizado.' : 'Método creado.' });
@@ -121,7 +122,7 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
 
   const run = async (key: string, fn: () => Promise<{ error: string | null }>, message: string) => {
     setBusy(key);
-    const result = await fn();
+    const result = await orOffline(fn());
     setBusy(null);
     if (result.error) {
       showToast({ type: 'error', description: result.error });

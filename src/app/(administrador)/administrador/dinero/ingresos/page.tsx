@@ -67,7 +67,7 @@ export default async function AdminReportsPage() {
           </p>
           <div className="grid grid-cols-6 items-end gap-2 border-b border-[color:var(--border-strong)] sm:gap-6">
             {months.map((row) => (
-              <div key={row.month.toISOString()} className="space-y-1 text-center">
+              <div key={row.month} className="space-y-1 text-center">
                 <p className="truncate text-[0.6875rem] font-semibold tabular-nums sm:text-sm">{row.received > 0 ? `$${Math.round(row.received).toLocaleString('es-EC')}` : ''}</p>
                 <div className="flex h-40 items-end justify-center gap-1">
                   <span className="w-1/3 max-w-10 rounded-t bg-[color:var(--success)]" style={{ height: barHeight(row.received) }} />
@@ -77,7 +77,7 @@ export default async function AdminReportsPage() {
             ))}
           </div>
           <div className="grid grid-cols-6 gap-2 text-center text-xs capitalize text-[color:var(--muted-foreground)] sm:gap-6">
-            {months.map((row) => <span key={row.month.toISOString()}>{row.month.toLocaleDateString('es-EC', { month: 'short', timeZone: 'UTC' })}</span>)}
+            {months.map((row) => <span key={row.month}>{new Date(`${row.month}-01`).toLocaleDateString('es-EC', { month: 'short', timeZone: 'UTC' })}</span>)}
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -91,8 +91,8 @@ export default async function AdminReportsPage() {
             </thead>
             <tbody className="divide-y divide-[color:var(--border)]">
               {[...months].reverse().map((row) => (
-                <tr key={row.month.toISOString()}>
-                  <th scope="row" className="py-3 text-left font-medium first-letter:uppercase">{row.month.toLocaleDateString('es-EC', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</th>
+                <tr key={row.month}>
+                  <th scope="row" className="py-3 text-left font-medium first-letter:uppercase">{new Date(`${row.month}-01`).toLocaleDateString('es-EC', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</th>
                   <td className="py-3 text-right tabular-nums">{formatPrice(row.received)}</td>
                   <td className="py-3 text-right tabular-nums">{formatPrice(row.refunded)}</td>
                   <td className="py-3 text-right font-semibold tabular-nums">{formatPrice(row.net)}</td>
@@ -114,7 +114,7 @@ export default async function AdminReportsPage() {
             <div key={raffle.id} className="flex items-center justify-between gap-3 p-4 text-sm">
               <Link href={`/administrador/sorteos/${raffle.id}`} className="truncate font-semibold hover:text-[color:var(--accent)]">{raffle.title}</Link>
               <span className="shrink-0 text-[color:var(--muted-foreground)]">
-                {raffle._count.raffle_entries} boletos · {formatPrice(raffle.payment_transactions.reduce((sum, payment) => sum + (payment.refund?.status === 'paid' ? 0 : payment.amount), 0))}
+                {raffle._count.raffle_entries} boletos · {formatPrice(raffle.payment_transactions.reduce((sum, payment) => sum + (payment.refund && payment.refund.status !== 'dismissed' ? 0 : payment.amount), 0))}
               </span>
             </div>
           ))}

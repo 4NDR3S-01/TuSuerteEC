@@ -56,6 +56,7 @@ export function PaymentRows({ payments }: { payments: ParticipationPayment[] }) 
 /** Todo lo de una persona en un sorteo. `brief` deja fuera los pagos (inicio). */
 export function ParticipationCard({ item, brief = false }: { item: Participation; brief?: boolean }) {
   const drawn = ['drawn', 'completed'].includes(item.status);
+  const over = drawn || item.status === 'canceled';
   const count = item.tickets.length;
   return (
     <Card className="space-y-5 p-5 sm:p-6">
@@ -68,12 +69,12 @@ export function ParticipationCard({ item, brief = false }: { item: Participation
         </div>
       </div>
       {item.prize && <Notice tone="success">{PRIZE_TEXT[item.prize.status] ?? '¡Ganaste!'}</Notice>}
-      {drawn && !item.prize && <p className="text-sm">Esta vez no ganaste.</p>}
+      {drawn && !item.prize && count > 0 && <p className="text-sm">Esta vez no ganaste.</p>}
       {item.status === 'canceled' ? item.stage.notice && <Notice tone={item.stage.notice.tone}>{item.stage.notice.text}</Notice> : <StageLine info={item.stage} participant />}
       {item.goalPercent !== null && <GoalProgress percent={item.goalPercent} />}
       <div className="space-y-2">
-        <h3 className="text-sm font-bold">{count === 0 ? 'Todavía no tienes boletos' : `Tus boletos (${count})`}</h3>
-        {count === 0 && <p className="text-sm text-[color:var(--muted-foreground)]">Tus números aparecen aquí cuando se aprueba tu pago.</p>}
+        <h3 className="text-sm font-bold">{count === 0 ? (over ? 'No tuviste boletos en este sorteo' : 'Todavía no tienes boletos') : `Tus boletos (${count})`}</h3>
+        {count === 0 && !over && <p className="text-sm text-[color:var(--muted-foreground)]">Tus números aparecen aquí cuando se aprueba tu pago.</p>}
         {count > 0 && <Numbers tickets={item.tickets.slice(0, SHOWN)} />}
         {count > SHOWN && (
           <details>

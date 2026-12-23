@@ -25,7 +25,7 @@ const stepOf = (errors: FormErrors, form: RaffleFormState, opts: { reviewHours: 
 type Props = {
   deadlines: { reviewHours: number; postponeDays: number; claimDays: number };
   /** Al duplicar: los datos del sorteo original, sin fechas */
-  copy?: { form: RaffleFormState; title: string } | null;
+  copy?: { id: string; form: RaffleFormState; title: string } | null;
 };
 
 export function RaffleWizard({ deadlines, copy = null }: Props) {
@@ -39,26 +39,28 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'draft' | 'active' | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const ready = useRef(false);
+  const typed = useRef(false);
   const step = STEPS[index];
   const opts = { reviewHours: deadlines.reviewHours, now: new Date() };
   const errors = checked.includes(step.key) ? validateStep(form, step.key, opts) : {};
 
   useEffect(() => {
-    // Una copia empieza de los datos copiados, no de lo que quedó a medias
-    const draft = copy ? null : loadDraft(window.localStorage);
+    const draft = loadDraft(window.localStorage, copy?.id);
     if (draft) {
       setForm(draft);
       setRestored(true);
     }
-    ready.current = true;
-  }, [copy]);
+  }, [copy?.id]);
+
+  // Se guarda lo que hay en pantalla, también si una foto termina de subir después
+  useEffect(() => {
+    if (typed.current) saveDraft(window.localStorage, form, copy?.id);
+  }, [form, copy?.id]);
 
   const set: SetField = (key, value) => {
-    const next = { ...form, [key]: value };
-    setForm(next);
+    typed.current = true;
+    setForm((prev) => ({ ...prev, [key]: value }));
     setError(null);
-    if (ready.current) saveDraft(window.localStorage, next);
   };
 
   const goTo = (next: number) => {
@@ -80,11 +82,12 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
     try {
       const result = await createRaffle({ ...toRaffleInput(form), status });
       if (result.error || !result.data) return setError(result.error ?? 'No se pudo guardar.');
-      clearDraft(window.localStorage);
+      typed.current = false;
+      clearDraft(window.localStorage, copy?.id);
       showToast({ type: 'success', description: status === 'active' ? 'Sorteo publicado.' : 'Borrador guardado.' });
       router.push(`/administrador/sorteos/${result.data.id}`);
     } catch {
-      setError('No hay conexión. Lo que escribiste sigue aquí: vuelve a intentarlo.');
+      setError('No llegó la respuesta. Lo que escribiste sigue aquí: antes de repetirlo, revisa en Sorteos si ya se guardó.');
     } finally {
       setBusy(null);
     }
@@ -115,7 +118,7 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
       {copy && <Notice tone="info">Copiamos los datos de «{copy.title}». Faltan las fechas.</Notice>}
       {restored && (
         <Notice tone="info" title="Recuperamos lo que estabas escribiendo">
-          <Button size="sm" variant="secondary" className="mt-2" onClick={() => { clearDraft(window.localStorage); setForm(EMPTY_RAFFLE_FORM); setChecked([]); setRestored(false); goTo(0); }}>Empezar de cero</Button>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => { typed.current = false; clearDraft(window.localStorage, copy?.id); setForm(copy?.form ?? EMPTY_RAFFLE_FORM); setChecked([]); setRestored(false); goTo(0); }}>Empezar de cero</Button>
         </Notice>
       )}
 

@@ -75,6 +75,10 @@ describe('Etapa de un sorteo', () => {
     expect(info.now).toContain('Finalizado');
   });
 
+  it('si nadie recibió el premio no dice que se entregó', () => {
+    for (const status of ['drawn', 'completed']) expect(stage({ status, winners: [] }).now, status).not.toMatch(/entregaron/);
+  });
+
   it('cancelado muestra el motivo', () => {
     const info = stage({ status: 'canceled', cancelReason: 'No se alcanzó la meta' });
     expect(info).toMatchObject({ current: null, next: null });

@@ -71,6 +71,9 @@ export function getRedirectPath(userRole: string | null): string {
 }
 
 /** Acepta solo rutas internas para evitar redirecciones abiertas (`//sitio.com`, `/\sitio.com`) */
+/** Página pedida con sus filtros, para volver a ella tras iniciar sesión */
+export const withSearch = (pathname: string, search: string) => `${pathname}${search}`;
+
 export function safeInternalPath(value: string | null | undefined): string | undefined {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return undefined;
   return value;

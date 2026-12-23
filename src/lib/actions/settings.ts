@@ -49,16 +49,27 @@ async function resolveFailedMails(kind: 'retry' | 'dismiss', id?: string): Promi
     const all = id === undefined;
     if (!all && !isUuid(id)) return { success: false, error: 'Correo no encontrado.' };
     const now = new Date();
-    const data = kind === 'dismiss'
-      ? { status: 'expired' }
-      : { status: 'pending', attempts: 0, next_attempt_at: now, expires_at: new Date(now.getTime() + RETRY_MAIL_DAYS * 86_400_000) };
+    const failed = { status: 'failed', ...(all ? {} : { id }) };
+    const again = { status: 'pending', attempts: 0, next_attempt_at: now };
+    const limit = new Date(now.getTime() + RETRY_MAIL_DAYS * 86_400_000);
     const count = await prisma.$transaction(async (tx) => {
-      const changed = await tx.email_outbox.updateMany({ where: { status: 'failed', ...(all ? {} : { id }) }, data });
+      const changed = { count: 0 };
+      if (kind === 'dismiss') changed.count = (await tx.email_outbox.updateMany({ where: failed, data: { status: 'expired' } })).count;
+      else {
+        // Un aviso con plazo («tienes hasta el martes») no debe llegar después de ese plazo
+        const free = await tx.email_outbox.updateMany({ where: { ...failed, OR: [{ deadline: null }, { deadline: { gt: limit } }] }, data: { ...again, expires_at: limit } });
+        const dated = await tx.$executeRaw`UPDATE email_outbox SET status = 'pending', attempts = 0, next_attempt_at = ${now}, expires_at = deadline
+          WHERE status = 'failed' AND deadline > ${now} AND (${all} OR id = ${id ?? null}::uuid)`;
+        changed.count = free.count + dated;
+      }
       if (changed.count > 0) {
         await recordAudit({ actorId: admin.id, actorRole: admin.role, action: kind === 'retry' ? 'mail.retry' : 'mail.dismiss', entityType: 'mail', entityId: id, data: all ? { count: changed.count } : undefined }, tx);
       }
       return changed.count;
     });
+    if (count === 0 && kind === 'retry' && (await prisma.email_outbox.count({ where: failed })) > 0) {
+      return { success: false, error: all ? 'Los avisos que quedan ya pasaron su plazo: solo puedes descartarlos.' : 'Este aviso ya pasó su plazo: solo puedes descartarlo.' };
+    }
     if (count === 0) return { success: false, error: all ? 'No hay correos fallidos.' : 'Este correo ya no está entre los fallidos.' };
     revalidatePath('/administrador', 'layout');
     return { success: true };

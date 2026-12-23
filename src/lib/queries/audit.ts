@@ -3,7 +3,7 @@ import 'server-only';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { describeAudit } from '../ops/history';
-import { pageRange, type Page } from './page';
+import { pageRange, searchTerm, type Page } from './page';
 
 /** Tipos de movimiento y los prefijos de acción que reúne cada uno */
 export const AUDIT_FILTERS: Record<string, { label: string; prefixes: string[] }> = {
@@ -19,7 +19,7 @@ export const AUDIT_FILTERS: Record<string, { label: string; prefixes: string[] }
 export type AuditRow = { id: string; at: string; text: string; action: string; entityType: string; entityId: string | null; ip: string | null; data: unknown };
 
 export async function loadAudit(params: { state?: string; q?: string; entity?: string; page: number }): Promise<Page<AuditRow>> {
-  const q = params.q?.trim().slice(0, 100);
+  const q = searchTerm(params.q);
   const prefixes = AUDIT_FILTERS[params.state ?? 'todo']?.prefixes ?? [];
   // El registro no está enlazado a las cuentas: así sobrevive cuando una se elimina
   const actors = q ? (await prisma.profiles.findMany({ where: { full_name: { contains: q, mode: 'insensitive' } }, select: { id: true }, take: 1000 })).map((row) => row.id) : null;

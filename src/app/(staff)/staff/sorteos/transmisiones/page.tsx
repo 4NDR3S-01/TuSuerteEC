@@ -6,6 +6,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function StaffLiveEventsPage() {
   await requirePagePermission('live_events.manage', '/staff/sorteos/transmisiones');
-  const { events, totalCount, raffles } = await loadLiveEvents();
+  const { events, totalCount, raffles } = await loadLiveEvents({ drafts: false });
   return <LiveEventsTableWrapper initialEvents={events as any} totalCount={totalCount} availableRaffles={raffles} />;
 }

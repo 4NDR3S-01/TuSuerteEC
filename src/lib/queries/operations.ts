@@ -3,15 +3,11 @@ import 'server-only';
 import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
 import { AWAITING_STATUSES } from '../raffle/winners';
-import { isUuid, pageRange, type Page } from './page';
+import { isUuid, pageRange, type Page, searchTerm } from './page';
 
 /** Consultas compartidas por los paneles de staff y administración. Siempre por páginas. */
 
 const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const });
-
-function searchTerm(q: string | undefined) {
-  return q?.trim().slice(0, 100) || null;
-}
 
 // ---------------------------------------------------------------------------
 // Pagos
@@ -112,7 +108,7 @@ function winnersWhere(params: { raffleId?: string; state?: WinnerFilter; q?: str
   return {
     ...(params.raffleId ? { raffle_id: params.raffleId } : {}),
     ...WINNER_FILTERS[params.state ?? 'open'],
-    ...(q ? { OR: [{ profiles: { OR: [{ full_name: contains(q) }, { email: contains(q) }] } }, { raffles: { title: contains(q) } }, { raffle_entries: { ticket_number: contains(q) } }] } : {}),
+    ...(q ? { OR: [{ profiles: { OR: [{ full_name: contains(q) }, { email: contains(q) }] } }, { raffles: { title: contains(q) } }, { raffle_entries: { ticket_number: contains(q.replace(/^#/, '')) } }] } : {}),
   };
 }
 
@@ -172,11 +168,12 @@ export async function loadRefundsPage(params: { raffleId?: string; state?: Refun
 // Transmisiones
 // ---------------------------------------------------------------------------
 
-export async function loadLiveEvents() {
+/** `drafts`: solo administración ve los sorteos sin publicar */
+export async function loadLiveEvents({ drafts }: { drafts: boolean }) {
   const [events, totalCount, raffles] = await Promise.all([
     prisma.live_events.findMany({ include: { raffles: { select: { id: true, title: true } } }, orderBy: { start_at: 'desc' } }),
     prisma.live_events.count(),
-    prisma.raffles.findMany({ where: { status: { in: ['active', 'verifying', 'closed', 'draft'] } }, select: { id: true, title: true }, orderBy: { title: 'asc' } }),
+    prisma.raffles.findMany({ where: { status: { in: ['active', 'verifying', 'closed', ...(drafts ? ['draft'] : [])] } }, select: { id: true, title: true }, orderBy: { title: 'asc' } }),
   ]);
   return { events: toPlain(events), totalCount, raffles };
 }

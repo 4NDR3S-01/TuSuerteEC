@@ -233,7 +233,7 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
       </div>
 
       {selected.status === 'pending' && (
-        <div className="sticky bottom-14 -mx-4 mt-6 space-y-4 border-t border-[color:var(--border)] bg-[color:var(--background)] px-4 py-4 sm:mx-0 sm:px-0 lg:bottom-0">
+        <div className={cn('-mx-4 mt-6 space-y-4 border-t border-[color:var(--border)] bg-[color:var(--background)] px-4 py-4 sm:mx-0 sm:px-0', action === null && 'sticky bottom-14 lg:bottom-0')}>
           {selected.user_id === currentUserId ? (
             <p className="text-sm text-[color:var(--muted-foreground)]">Este pago es tuyo: otra persona del equipo debe revisarlo.</p>
           ) : action === null ? (

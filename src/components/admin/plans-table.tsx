@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Copy, Gem, Loader2, Pencil, Plus, Power, Star, Trash2, X } from 'lucide-react';
 import { createPlan, deletePlan, duplicatePlan, setPlanActive, setPlanFeatured, updatePlan, type PlanInput } from '../../lib/actions/admin';
 import { useToast } from '../../hooks/use-toast';
+import { orOffline } from '../../lib/offline';
 import { formatPrice } from '../../lib/raffle/labels';
 import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
 
@@ -64,7 +65,7 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
 
   const run = async (key: string, fn: () => Promise<{ error: string | null }>, message: string) => {
     setBusy(key);
-    const result = await fn();
+    const result = await orOffline(fn());
     setBusy(null);
     if (result.error) {
       showToast({ type: 'error', description: result.error });
@@ -85,7 +86,7 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
     setBusy('save');
     setError(null);
     const editingPlan = editing && editing !== 'new' ? editing : null;
-    const result = editingPlan ? await updatePlan(editingPlan.id, toInput(form)) : await createPlan(toInput(form));
+    const result = await orOffline(editingPlan ? updatePlan(editingPlan.id, toInput(form)) : createPlan(toInput(form)));
     setBusy(null);
     if (result.error) return setError(result.error);
     showToast({ type: 'success', description: editingPlan ? 'Plan actualizado.' : 'Plan creado.' });

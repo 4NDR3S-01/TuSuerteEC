@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Loader2, Save } from 'lucide-react';
 import { useToast } from '../../hooks/use-toast';
+import { orOffline } from '../../lib/offline';
 import { updateMyProfile } from '../../lib/actions/profile';
 import { Button, Field, Input, Notice } from '../ui/kit';
 
@@ -30,7 +31,7 @@ export function ProfileSettings({ email, profile }: { email: string; profile: Pr
     event.preventDefault();
     setSaving(true);
     setErrors({});
-    const result = await updateMyProfile(form);
+    const result = await orOffline(updateMyProfile(form));
     setSaving(false);
     if (!result.success) {
       setErrors(result.field === 'email' ? { email: result.error } : result.field === 'currentPassword' ? { currentPassword: result.error } : { form: result.error });

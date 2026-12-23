@@ -7,7 +7,7 @@ import { describeAudit } from '../ops/history';
 import { CANCELABLE_STATUSES } from '../raffle/cancel';
 import { goalPercent } from '../raffle/goal';
 import { raffleStage, type StageInfo } from '../raffle/stage';
-import { isUuid, pageRange, type Page } from './page';
+import { isUuid, pageRange, searchTerm, type Page } from './page';
 
 export type RaffleTab = 'resumen' | 'pagos' | 'boletos' | 'ganadores' | 'devoluciones' | 'historial';
 export type RaffleAction = 'edit' | 'publish' | 'duplicate' | 'pause' | 'resume' | 'draft' | 'cancel' | 'delete';
@@ -122,10 +122,10 @@ async function raffleFinance(raffleId: string, { minTickets, costs }: { minTicke
 }
 
 export async function loadRaffleTickets(id: string, params: { q?: string; page: number }) {
-  const q = params.q?.trim().slice(0, 100);
+  const q = searchTerm(params.q);
   const where: Prisma.raffle_entriesWhereInput = {
     raffle_id: id,
-    ...(q ? { OR: [{ ticket_number: { contains: q, mode: 'insensitive' } }, { profiles: { full_name: { contains: q, mode: 'insensitive' } } }] } : {}),
+    ...(q ? { OR: [{ ticket_number: { contains: q.replace(/^#/, ''), mode: 'insensitive' } }, { profiles: { full_name: { contains: q, mode: 'insensitive' } } }] } : {}),
   };
   const total = await prisma.raffle_entries.count({ where });
   const { page, pages, skip, take } = pageRange(total, params.page);
@@ -167,7 +167,7 @@ export type RaffleFilter = keyof typeof RAFFLE_FILTERS;
 export async function loadRaffleList(role: string, params: { state?: RaffleFilter; q?: string; page: number }, now: Date) {
   const allowed = (state: RaffleFilter) => RAFFLE_FILTERS[state].filter((status) => canOpen(role, status));
   const state = params.state ?? 'en-curso';
-  const q = params.q?.trim().slice(0, 100);
+  const q = searchTerm(params.q);
   const where: Prisma.rafflesWhereInput = {
     status: { in: allowed(state) },
     ...(q ? { OR: [{ title: { contains: q, mode: 'insensitive' } }, { prize_description: { contains: q, mode: 'insensitive' } }] } : {}),
