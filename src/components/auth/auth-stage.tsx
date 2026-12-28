@@ -48,6 +48,7 @@ function PrizeFacts({ raffle }: { raffle: PublicRaffle }) {
   const state = publicState(raffle, now);
   return (
     <div className="auth-facts">
+      <BrandMark className="auth-facts-mark" />
       <p className="auth-facts-name">{raffle.title}</p>
       {raffle.entry_mode === 'subscribers_only' ? (
         <p className="auth-facts-price auth-facts-plan">{price}</p>

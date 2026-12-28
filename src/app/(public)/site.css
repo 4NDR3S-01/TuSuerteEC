@@ -1481,6 +1481,7 @@ main > .scene.auth:first-child:first-child {
   background: radial-gradient(circle at 50% 0, transparent 0.5rem, var(--background) calc(0.5rem + 0.5px)) center / 1.5rem 100% repeat-x;
 }
 .auth-content {
+  container-type: inline-size;
   width: 100%;
   max-width: 30rem;
   margin-inline: auto;
@@ -1576,15 +1577,44 @@ main > .scene.auth:first-child:first-child {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.auth-facts-price {
+.auth-facts-price,
+.auth-facts-mark {
   display: none;
+}
+/* En la franja del celular no caben dos boletos: sin foto, el del premio toma los colores del de la marca */
+@media (max-width: 899px) {
+  .auth-picture:not(:has(> img)):has(+ .auth-facts) > .brand-ticket {
+    display: none;
+  }
+  .auth-picture:not(:has(> img)) + .auth-facts {
+    --paper-color: linear-gradient(90deg, #ff7a1a calc(100% - 4.75rem), #0d1b45 0);
+    display: grid;
+    align-content: center;
+    width: min(100% - 2.5rem, 26rem);
+    min-height: min(6rem, 14svh);
+    padding-right: 5.5rem;
+    color: #0d1b45;
+    text-align: left;
+  }
+  .auth-picture:not(:has(> img)) + .auth-facts .auth-facts-name {
+    font-size: min(1.35rem, 2.9svh);
+  }
+  .auth-picture:not(:has(> img)) + .auth-facts .auth-facts-mark {
+    display: block;
+    position: absolute;
+    inset: 0 1.05rem 0 auto;
+    width: 2.65rem;
+    height: auto;
+    margin-block: auto;
+    color: #f2c03d;
+  }
 }
 
 /* El boleto de la marca. Todo se mide en em: su letra sigue a su ancho. */
 .brand-ticket {
-  --w: min(78cqw, 21rem);
+  --w: min(66cqw, (100cqh - 5.75rem) * 1.75);
   position: absolute;
-  top: calc(var(--header) + 0.75rem);
+  top: calc(var(--header) + 0.5rem);
   left: 50%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 27%;
@@ -1881,7 +1911,8 @@ main > .scene.auth:first-child:first-child {
 .auth-pair {
   display: grid;
 }
-@media (min-width: 520px) {
+/* Dos campos por fila solo si en cada uno cabe un celular completo */
+@container (min-width: 28rem) {
   .auth-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1914,7 +1945,10 @@ main > .scene.auth:first-child:first-child {
   flex: none;
   width: 1.5rem;
   height: 1.5rem;
-  accent-color: var(--foreground);
+  accent-color: #0d1b45;
+}
+[data-theme="dark"] .auth-terms input {
+  accent-color: #ff7a1a;
 }
 .auth-terms a {
   font-weight: 700;
@@ -1981,6 +2015,10 @@ main > .scene.auth:first-child:first-child {
     min-height: 0;
     margin-top: -0.35rem;
   }
+  /* En letra chica, pisarla la cortaría */
+  .auth-stage-title:has([data-scale="sm"]) + .auth-picture {
+    margin-top: 0.75rem;
+  }
   .auth-picture:not([data-floats]) > img {
     inset: 0;
     height: 100%;
@@ -2032,5 +2070,15 @@ main > .scene.auth:first-child:first-child {
     --w: min(84cqw, 150cqh);
     top: 46%;
     transform: translate(-50%, -50%) rotate(-7deg);
+  }
+  /* Deja libre el lugar del boleto con los datos */
+  .auth-picture:has(+ .auth-facts) > .brand-ticket {
+    --w: min(84cqw, (100cqh - 7.5rem) * 1.7);
+    top: calc((100cqh - 6.5rem) / 2);
+  }
+}
+@media (min-width: 1600px) {
+  .auth-content {
+    max-width: 34rem;
   }
 }
