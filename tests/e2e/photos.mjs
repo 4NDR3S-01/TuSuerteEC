@@ -51,11 +51,18 @@ async function main() {
   await page.goto(`${BASE}/administrador/sorteos/nuevo`);
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
+  // La primera elegida (uno.png) termina de subir la última: aun así debe quedar de primera
+  await page.route('**/api/upload', async (route) => {
+    if (route.request().postDataBuffer()?.toString('latin1').includes('filename="uno.png"')) await new Promise((resolve) => setTimeout(resolve, 2500));
+    await route.continue();
+  });
   await page.locator('input[type=file]').setInputFiles([file('uno.png', opaque), file('danada.png', broken), file('flota.png', floating)]);
   const failed = page.locator('li', { hasText: 'danada.png' });
   await failed.getByText(/dañada/).waitFor();
   await page.getByText('Foto 2', { exact: true }).waitFor();
   assert((await page.getByText(/^Foto \d$/).count()) === 2, 'Las dos fotos buenas quedan listas');
+  assert((await page.locator('[data-photo]').first().textContent()).includes('Se mostrará a pantalla completa'), 'La primera elegida (que terminó última) queda de primera');
+  await page.unroute('**/api/upload');
   assert((await page.getByText('Principal', { exact: true }).count()) === 1, 'Solo la primera es la principal');
   assert((await page.getByText('Se mostrará a pantalla completa').count()) === 1 && (await page.getByText('Flotará sobre el color').count()) === 1, 'Cada foto dice cómo se mostrará');
   await shot('formulario-1366');
@@ -126,8 +133,11 @@ async function main() {
   await page.locator('input[type=file]').setInputFiles([file('lenta.png', opaque)]);
   await page.getByText('No se puede guardar mientras algo sube.').first().waitFor();
   assert(await page.getByRole('button', { name: 'Guardar cambios' }).isDisabled(), 'El botón de guardar está desactivado');
+  const saves = [];
+  page.on('request', (request) => { if (request.method() === 'POST' && request.headers()['next-action']) saves.push(request.url()); });
   await page.locator('#rf-title').press('Enter');
-  assert(page.url().endsWith('/editar'), 'Enter tampoco guarda');
+  await page.waitForTimeout(800);
+  assert(saves.length === 0 && page.url().endsWith('/editar'), 'Enter tampoco guarda: no se envió ninguna petición de guardado');
   await page.getByLabel('Texto corto de la foto 1').fill('Cambiado durante la subida');
   await page.getByText('Foto 3', { exact: true }).waitFor();
   assert((await page.getByLabel('Texto corto de la foto 1').inputValue()) === 'Cambiado durante la subida', 'Lo editado durante la subida no se pisa');
@@ -153,6 +163,29 @@ async function main() {
   await page.getByText('Foto 8', { exact: true }).waitFor({ state: 'detached' });
   assert(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-photo]'))), 'Al quitar, el foco queda en una foto');
   await page.setViewportSize({ width: 1366, height: 900 });
+
+  // 7. Cancelar una subida y «Empezar de cero» durante una subida
+  await page.goto(`${BASE}/administrador/sorteos/nuevo`);
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+  await page.route('**/api/upload', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await route.continue().catch(() => undefined);
+  });
+  await page.locator('input[type=file]').setInputFiles([file('cancelar.png', opaque)]);
+  await page.getByRole('button', { name: 'Cancelar la subida de cancelar.png' }).click();
+  await page.getByText('cancelar.png').waitFor({ state: 'detached' });
+  await page.locator('#rf-title').fill(`Reinicio ${suffix}`);
+  await page.reload();
+  await page.getByText('Recuperamos lo que estabas escribiendo').waitFor();
+  await page.locator('input[type=file]').setInputFiles([file('reinicio.png', opaque)]);
+  await page.getByText('reinicio.png').waitFor();
+  await page.getByRole('button', { name: 'Empezar de cero' }).click();
+  await page.waitForTimeout(4000);
+  assert((await page.locator('[data-photo]').count()) === 0 && (await page.getByText('reinicio.png').count()) === 0, 'Lo que subía al empezar de cero no se agrega al formulario vacío');
+  assert((await page.locator('#rf-title').inputValue()) === '', 'El formulario quedó vacío');
+  await page.unroute('**/api/upload');
+  console.log('✔ cancelar y empezar de cero durante una subida');
 
   assert(errors.length === 0, `Sin errores en consola: ${errors.join('; ')}`);
   await browser.close();

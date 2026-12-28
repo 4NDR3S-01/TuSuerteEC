@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, ImagePlus, Loader2, Trash2 } from 'lucide-react';
-import { movePhoto, type FormPhoto } from '../../../lib/raffle/form';
+import { insertInOrder, movePhoto, type FormPhoto } from '../../../lib/raffle/form';
 import { MAX_CAPTION, MAX_RAFFLE_PHOTOS } from '../../../lib/raffle/photos';
 import { uploadPhoto } from '../../../lib/upload-client';
 import { cn } from '../../../lib/utils';
@@ -22,8 +22,16 @@ export function usePhotoUploads(update: UpdatePhotos) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const [leftOut, setLeftOut] = useState<string | null>(null);
   const counter = useRef(0);
+  const controllers = useRef(new Map<number, AbortController>());
+  /** Orden en que se eligieron los archivos que siguen en curso; `url` se llena cuando la foto ya está puesta */
+  const sequence = useRef<Array<{ id: number; url?: string }>>([]);
 
   const patch = (id: number, change: Partial<UploadItem>) => setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item)));
+  const drop = (id: number) => {
+    controllers.current.delete(id);
+    sequence.current = sequence.current.filter((entry) => entry.id !== id || entry.url);
+    if (sequence.current.every((entry) => entry.url)) sequence.current = [];
+  };
 
   const add = (files: File[], room: number) => {
     const accepted = files.slice(0, Math.max(room, 0));
@@ -32,14 +40,41 @@ export function usePhotoUploads(update: UpdatePhotos) {
 
     for (const file of accepted) {
       const id = (counter.current += 1);
+      const controller = new AbortController();
+      controllers.current.set(id, controller);
+      sequence.current.push({ id });
       setItems((prev) => [...prev, { id, name: file.name, progress: 0, error: null }]);
-      uploadPhoto(file, 'raffle-prizes', (sent) => patch(id, { progress: sent }))
+      uploadPhoto(file, 'raffle-prizes', (sent) => patch(id, { progress: sent }), controller.signal)
         .then(({ url, transparent }) => {
-          update((photos) => [...photos, { url, caption: null, transparent }]);
+          if (!controllers.current.has(id)) return;
+          // Cada foto va en el lugar en que se eligió, aunque otra termine antes
+          const at = sequence.current.findIndex((entry) => entry.id === id);
+          const placed = (entries: Array<{ url?: string }>) => entries.flatMap((entry) => (entry.url ? [entry.url] : []));
+          const before = placed(sequence.current.slice(0, at).reverse());
+          const after = placed(sequence.current.slice(at + 1));
+          sequence.current[at].url = url;
+          update((photos) => insertInOrder(photos, { url, caption: null, transparent }, before, after));
+          controllers.current.delete(id);
+          if (sequence.current.every((entry) => entry.url)) sequence.current = [];
           setItems((prev) => prev.filter((item) => item.id !== id));
         })
-        .catch((error: unknown) => patch(id, { error: error instanceof Error ? error.message : 'No se pudo subir la foto.' }));
+        .catch((error: unknown) => {
+          if (!controllers.current.has(id)) return;
+          drop(id);
+          // Cancelada por la persona: no hay nada que avisar
+          if (controller.signal.aborted) return setItems((prev) => prev.filter((item) => item.id !== id));
+          patch(id, { error: error instanceof Error ? error.message : 'No se pudo subir la foto.' });
+        });
     }
+  };
+
+  /** Cancela todo lo que sube y olvida los avisos: lo que termine después ya no se agrega */
+  const reset = () => {
+    controllers.current.forEach((controller) => controller.abort());
+    controllers.current.clear();
+    sequence.current = [];
+    setItems([]);
+    setLeftOut(null);
   };
 
   return {
@@ -48,6 +83,8 @@ export function usePhotoUploads(update: UpdatePhotos) {
     /** Fotos que todavía se están enviando (las que fallaron ya no cuentan) */
     active: items.filter((item) => !item.error).length,
     add,
+    reset,
+    cancel: (id: number) => controllers.current.get(id)?.abort(),
     dismiss: (id: number) => setItems((prev) => prev.filter((item) => item.id !== id)),
     dismissLeftOut: () => setLeftOut(null),
   };
@@ -148,6 +185,7 @@ export function PhotoFields({ photos, update, uploads }: { photos: FormPhoto[]; 
               <div className="mt-1.5 flex items-center gap-3">
                 <progress value={Math.round(item.progress * 100)} max={100} aria-label={`Subiendo ${item.name}`} className="h-2 min-w-0 flex-1 accent-[color:var(--accent)]" />
                 <span className="text-xs tabular-nums text-[color:var(--muted-foreground)]">{item.progress >= 1 ? 'Procesando' : `${Math.round(item.progress * 100)} %`}</span>
+                <Button size="sm" variant="ghost" aria-label={`Cancelar la subida de ${item.name}`} onClick={() => uploads.cancel(item.id)}>Cancelar</Button>
               </div>
             )}
           </li>

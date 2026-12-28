@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromLocalInput, toLocalInput } from '../../src/lib/datetime-input';
-import { EMPTY_RAFFLE_FORM, lockedFields, movePhoto, toRaffleForm, toRaffleInput, validateStep, type RaffleFormState } from '../../src/lib/raffle/form';
+import { EMPTY_RAFFLE_FORM, insertInOrder, lockedFields, movePhoto, toRaffleForm, toRaffleInput, validateStep, type RaffleFormState } from '../../src/lib/raffle/form';
 import { clearDraft, loadDraft, saveDraft } from '../../src/components/admin/raffle-form/draft-storage';
 
 const now = new Date('2027-01-01T12:00:00Z');
@@ -88,6 +88,32 @@ describe('movePhoto', () => {
     expect(movePhoto(list, 3, 4)).toEqual(list);
     expect(movePhoto(list, 9, 0)).toEqual(list);
     expect(movePhoto(list, 2, 2)).toEqual(list);
+  });
+});
+
+describe('insertInOrder', () => {
+  const at = (...urls: string[]) => urls.map((url) => ({ url }));
+  const urls = (list: Array<{ url: string }>) => list.map((item) => item.url);
+
+  it('sin fotos de referencia va al final', () => {
+    expect(urls(insertInOrder(at('x'), { url: 'a' }, [], []))).toEqual(['x', 'a']);
+  });
+
+  it('una foto elegida antes pero terminada después queda en su lugar', () => {
+    // b y c terminaron primero; a (la primera elegida) llega al final y va antes de b
+    expect(urls(insertInOrder(at('b', 'c'), { url: 'a' }, [], ['b', 'c']))).toEqual(['a', 'b', 'c']);
+    // b llega con a y c ya puestas: va entre las dos
+    expect(urls(insertInOrder(at('a', 'c'), { url: 'b' }, ['a'], ['c']))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('respeta lo que la persona movió: se ancla a la foto, no a una posición', () => {
+    expect(urls(insertInOrder(at('c', 'a'), { url: 'b' }, ['a'], ['c']))).toEqual(['c', 'a', 'b']);
+  });
+
+  it('ignora referencias quitadas y no muta', () => {
+    const photos = at('a');
+    expect(urls(insertInOrder(photos, { url: 'c' }, ['gone', 'a'], []))).toEqual(['a', 'c']);
+    expect(photos).toEqual(at('a'));
   });
 });
 

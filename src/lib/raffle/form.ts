@@ -75,6 +75,24 @@ export function movePhoto<T>(photos: T[], from: number, to: number): T[] {
   return next;
 }
 
+/**
+ * Coloca una foto recién subida según el orden en que se eligieron los archivos, sin tocar lo que la persona ya movió.
+ * Va después de la anterior elegida que ya está puesta (`before`, la más cercana primero) o antes de la siguiente
+ * (`after`); si ninguna está, al final.
+ */
+export function insertInOrder<T extends { url: string }>(photos: T[], photo: T, before: string[], after: string[]): T[] {
+  const next = [...photos];
+  for (const url of before) {
+    const index = next.findIndex((item) => item.url === url);
+    if (index >= 0) return (next.splice(index + 1, 0, photo), next);
+  }
+  for (const url of after) {
+    const index = next.findIndex((item) => item.url === url);
+    if (index >= 0) return (next.splice(index, 0, photo), next);
+  }
+  return [...next, photo];
+}
+
 const wholeFrom = (value: string, min: number, max: number) => /^\d+$/.test(value.trim()) && Number(value) >= min && Number(value) <= max;
 
 export function validateStep(form: RaffleFormState, step: FormStep, opts: { reviewHours: number; now: Date }): FormErrors {

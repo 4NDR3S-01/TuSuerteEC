@@ -128,7 +128,7 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
       {copy && <Notice tone="info">Copiamos los datos de «{copy.title}». Faltan las fechas.</Notice>}
       {restored && (
         <Notice tone="info" title="Recuperamos lo que estabas escribiendo">
-          <Button size="sm" variant="secondary" className="mt-2" onClick={() => { typed.current = false; clearDraft(window.localStorage, copy?.id); setForm(copy?.form ?? EMPTY_RAFFLE_FORM); setChecked([]); setRestored(false); goTo(0); }}>Empezar de cero</Button>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => { uploads.reset(); typed.current = false; clearDraft(window.localStorage, copy?.id); setForm(copy?.form ?? EMPTY_RAFFLE_FORM); setChecked([]); setRestored(false); goTo(0); }}>Empezar de cero</Button>
         </Notice>
       )}
 
