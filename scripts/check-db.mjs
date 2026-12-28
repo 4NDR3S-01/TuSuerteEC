@@ -25,7 +25,7 @@ try {
     applied = await prisma.$queryRaw`SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations`;
   } catch (error) {
     // 42P01: la tabla no existe, así que nada se ha migrado.
-    if (error?.meta?.code === '42P01' || /42P01|does not exist/.test(String(error?.message))) {
+    if (error?.meta?.code === '42P01' || /42P01/.test(String(error?.message))) {
       applied = [];
     } else {
       throw error;
@@ -38,9 +38,18 @@ try {
         'Haz una copia de seguridad y ejecuta: npm run db:deploy',
     );
   }
-} catch {
+} catch (error) {
   // No se imprime el error: puede incluir DATABASE_URL.
-  fail('No hay conexión con PostgreSQL. Inícialo con: sudo systemctl start postgresql');
+  // P1001 y P1002: el servidor no responde. Prisma no siempre expone el código, así que
+  // también se reconoce su texto. Cualquier otra causa es de configuración.
+  const unreachable =
+    ['P1001', 'P1002'].includes(error?.errorCode) ||
+    /Can't reach database server|Timed out/.test(String(error?.message));
+  if (unreachable) {
+    fail('No hay conexión con PostgreSQL. Inícialo con: sudo systemctl start postgresql');
+  } else {
+    fail('No se pudo consultar la base de datos. Revisa DATABASE_URL en el archivo .env.');
+  }
 } finally {
   await prisma.$disconnect();
 }
