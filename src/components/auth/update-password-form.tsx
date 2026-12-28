@@ -1,41 +1,36 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff } from 'lucide-react';
-import { useToast } from '../../hooks/use-toast';
+import { Loader2 } from 'lucide-react';
 import { resetPasswordWithToken, verifyPasswordResetToken } from '../../lib/actions/auth';
+import { Field, Notice } from '../ui/kit';
+import { PasswordInput, TicketSubmit } from './auth-controls';
+
+type Errors = { password?: string; confirm?: string; form?: string };
 
 export function UpdatePasswordForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const { showToast } = useToast();
-  const token = searchParams.get('token') ?? '';
+  const token = useSearchParams().get('token') ?? '';
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasSession, setHasSession] = useState(false);
+  /** Si el enlace de recuperación todavía sirve */
+  const [link, setLink] = useState<'checking' | 'valid' | 'invalid'>('checking');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
 
-  // "hasSession" indica que el enlace de recuperación es válido
   useEffect(() => {
     let isMounted = true;
-
     verifyPasswordResetToken(token)
-      .then((valid) => {
-        if (isMounted) setHasSession(valid);
-      })
       .catch((error) => {
         console.error('[UPDATE PASSWORD] Error verificando enlace:', error);
-        if (isMounted) setHasSession(false);
+        return false;
       })
-      .finally(() => {
-        if (isMounted) setIsLoading(false);
+      .then((valid) => {
+        if (isMounted) setLink(valid ? 'valid' : 'invalid');
       });
-
     return () => {
       isMounted = false;
     };
@@ -43,158 +38,80 @@ export function UpdatePasswordForm() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!hasSession) {
-      showToast({
-        type: 'error',
-        description: 'El enlace no es válido. Solicita uno nuevo desde "Recuperar contraseña".',
-      });
-      return;
-    }
-
     if (password !== confirmPassword) {
-      showToast({
-        type: 'error',
-        description: 'Las contraseñas no coinciden.',
-      });
+      setErrors({ confirm: 'Las contraseñas no coinciden.' });
+      document.getElementById('confirm-password')?.focus();
       return;
     }
-
     if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-      showToast({
-        type: 'error',
-        description: 'La contraseña debe tener al menos 8 caracteres, con letras y números.',
-      });
+      setErrors({ password: 'La contraseña debe tener al menos 8 caracteres, con letras y números.' });
+      document.getElementById('new-password')?.focus();
       return;
     }
 
-    setIsSubmitting(true);
-
-    try {
-      const result = await resetPasswordWithToken(token, password);
-      if (!result.success) {
-        throw new Error(result.error);
-      }
-
-      router.replace('/iniciar-sesion?reason=password_reset');
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'No pudimos actualizar tu contraseña. Intenta nuevamente.';
-      showToast({
-        type: 'error',
-        description: message,
-      });
-    } finally {
-      setIsSubmitting(false);
+    setErrors({});
+    setSubmitting(true);
+    const failed = 'No pudimos actualizar tu contraseña. Intenta nuevamente.';
+    const result = await resetPasswordWithToken(token, password).catch(() => ({ success: false, error: failed }));
+    if (!result.success) {
+      setErrors({ form: result.error ?? failed });
+      setSubmitting(false);
+      return;
     }
+    router.replace('/iniciar-sesion?reason=password_reset');
   };
 
-  if (isLoading) {
+  if (link === 'checking') {
     return (
-      <div className="flex flex-col items-center justify-center space-y-4 py-8">
-        <div className="h-8 w-8 animate-spin rounded-xl border-4 border-[color:var(--accent)] border-t-transparent" />
-        <p className="text-sm text-[color:var(--muted-foreground)]">
-          Verificando enlace de recuperación...
-        </p>
-      </div>
+      <p className="flex items-center gap-3 py-8 text-lg" role="status">
+        <Loader2 className="size-6 animate-spin" aria-hidden />
+        Verificando enlace de recuperación...
+      </p>
     );
   }
 
-  if (!hasSession) {
-    const error = token ? 'El enlace de recuperación expiró o ya fue usado. Solicita uno nuevo.' : null;
-    
+  if (link === 'invalid') {
     return (
-      <div className="space-y-4 text-sm">
-        <div className="rounded-xl border border-[color:var(--warning)]/30 bg-[color:var(--warning-soft)] p-6 text-center">
-          <p className="mb-2 font-semibold text-[color:var(--foreground)]">
-            {error ? 'El enlace expiró o ya fue usado' : 'Enlace no válido'}
-          </p>
-          <p className="mb-4 text-sm text-[color:var(--muted-foreground)]">
-            {error ?? 'Para cambiar tu contraseña usa el enlace de recuperación que generaste desde "Recuperar contraseña".'}
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <button
-              type="button"
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-[color:var(--accent)] px-6 text-sm font-semibold text-[color:var(--accent-foreground)] transition-transform hover:-translate-y-0.5"
-              onClick={() => router.replace('/iniciar-sesion')}
-            >
-              Ir a iniciar sesión
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-[color:var(--border)] bg-transparent px-6 text-sm font-semibold text-[color:var(--foreground)] transition-transform hover:-translate-y-0.5"
-              onClick={() => router.replace('/recuperar')}
-            >
-              Solicitar nuevo enlace
-            </button>
-          </div>
+      <>
+        <Notice tone="warning" title={token ? 'El enlace expiró o ya fue usado' : 'Enlace no válido'}>
+          {token ? 'El enlace de recuperación expiró o ya fue usado. Solicita uno nuevo.' : 'Para cambiar tu contraseña usa el enlace de recuperación que generaste desde "Recuperar contraseña".'}
+        </Notice>
+        <div className="auth-links">
+          <Link href="/recuperar" replace>Solicitar nuevo enlace</Link>
+          <Link href="/iniciar-sesion" replace>Ir a iniciar sesión</Link>
         </div>
-      </div>
+      </>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4">
-      <div className="space-y-2">
-        <label htmlFor="new-password" className="block text-sm font-semibold text-[color:var(--foreground)]">
-          Nueva contraseña
-        </label>
-        <div className="relative">
-          <input
-            id="new-password"
-            type={showPassword ? 'text' : 'password'}
-            required
-            autoComplete="new-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Mínimo 8 caracteres, letras y números"
-            className="w-full rounded-xl border border-[color:var(--border-strong)] bg-[color:var(--card)] px-4 py-3 pr-12 text-sm outline-none transition-shadow focus:border-[color:var(--accent)] focus:shadow-[0_0_0_3px_rgba(249,115,22,0.15)]"
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword(!showPassword)}
-            aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] transition-colors"
-          >
-            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-          </button>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <label htmlFor="confirm-password" className="block text-sm font-semibold text-[color:var(--foreground)]">
-          Confirmar contraseña
-        </label>
-        <div className="relative">
-          <input
-            id="confirm-password"
-            type={showConfirmPassword ? 'text' : 'password'}
-            required
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            placeholder="Repite la contraseña"
-            className="w-full rounded-xl border border-[color:var(--border-strong)] bg-[color:var(--card)] px-4 py-3 pr-12 text-sm outline-none transition-shadow focus:border-[color:var(--accent)] focus:shadow-[0_0_0_3px_rgba(249,115,22,0.15)]"
-          />
-          <button
-            type="button"
-            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-            aria-label={showConfirmPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] transition-colors"
-          >
-            {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-          </button>
-        </div>
-      </div>
-
-      <button
-        type="submit"
-        className="mt-2 inline-flex h-12 items-center justify-center rounded-xl bg-[color:var(--accent)] px-6 text-sm font-semibold text-[color:var(--accent-foreground)] transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-70"
-        disabled={isSubmitting}
-      >
-        {isSubmitting ? 'Actualizando...' : 'Actualizar contraseña'}
-      </button>
+    <form onSubmit={handleSubmit} method="post" noValidate className="auth-fields">
+      {errors.form && <Notice tone="danger">{errors.form}</Notice>}
+      <Field label="Nueva contraseña" htmlFor="new-password" error={errors.password} hint="Mínimo 8 caracteres, letras y números" required>
+        <PasswordInput
+          id="new-password"
+          name="new-password"
+          autoComplete="new-password"
+          required
+          aria-invalid={errors.password ? true : undefined}
+          aria-describedby={errors.password ? 'new-password-error' : undefined}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </Field>
+      <Field label="Confirmar contraseña" htmlFor="confirm-password" error={errors.confirm} required>
+        <PasswordInput
+          id="confirm-password"
+          name="confirm-password"
+          autoComplete="new-password"
+          required
+          aria-invalid={errors.confirm ? true : undefined}
+          aria-describedby={errors.confirm ? 'confirm-password-error' : undefined}
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+        />
+      </Field>
+      <TicketSubmit label="Actualizar contraseña" busyLabel="Actualizando..." busy={submitting} />
     </form>
   );
 }

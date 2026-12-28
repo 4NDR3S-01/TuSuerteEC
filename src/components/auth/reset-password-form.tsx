@@ -1,15 +1,23 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { Loader2, MailCheck } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { MailCheck } from 'lucide-react';
 import { requestPasswordReset } from '../../lib/actions/auth';
-import { Button, Field, Input, Notice } from '../ui/kit';
+import { Field, Input, Notice } from '../ui/kit';
+import { TicketSubmit } from './auth-controls';
 
 export function ResetPasswordForm() {
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Hasta hidratar, el envío nativo recargaría la página: el botón espera
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const typed = document.querySelector<HTMLInputElement>('#recovery-email')?.value;
+    if (typed) setEmail(typed);
+    setReady(true);
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -36,15 +44,12 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} method="post" className="auth-fields">
       {error && <Notice tone="danger">{error}</Notice>}
       <Field label="Correo electrónico" htmlFor="recovery-email" required>
-        <Input id="recovery-email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+        <Input id="recovery-email" name="email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
       </Field>
-      <Button type="submit" size="lg" block disabled={isLoading}>
-        {isLoading && <Loader2 className="animate-spin" aria-hidden />}
-        {isLoading ? 'Enviando…' : 'Enviar enlace'}
-      </Button>
+      <TicketSubmit label="Enviar enlace" busyLabel="Enviando…" busy={isLoading} ready={ready} />
     </form>
   );
 }

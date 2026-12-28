@@ -54,9 +54,13 @@ async function main() {
   const sum = base.split('').reduce((acc, d, i) => { let p = Number(d) * (i % 2 === 0 ? 2 : 1); if (p >= 10) p -= 9; return acc + p; }, 0);
   await page.getByLabel('Cédula').fill(`${base}${(10 - (sum % 10)) % 10}`);
   await page.getByLabel('Celular').fill('991234567');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('heading', { name: 'Paso 2 de 3 Dónde vives' }).waitFor();
   await page.getByLabel('Ciudad').selectOption({ label: 'Quito' });
   await page.getByLabel('Parroquia').selectOption({ index: 1 });
   await page.getByLabel('Dirección').fill('Av. Amazonas N10');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('heading', { name: 'Paso 3 de 3 Tu acceso' }).waitFor();
   await page.getByLabel('Correo electrónico').fill(email);
   await page.locator('#reg-password').fill('Segura123');
   await page.locator('#reg-confirmPassword').fill('Segura123');

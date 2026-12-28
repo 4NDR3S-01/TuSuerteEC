@@ -672,31 +672,6 @@ html.lenis {
   text-underline-offset: 4px;
 }
 
-/* Acceso y registro: un solo fondo de marca y el formulario como una hoja encima */
-[data-theme="dark"] .site:has(.auth-page) {
-  --field: #14235c;
-  --on-field: #ffffff;
-}
-/* En pantallas altas el fondo llega hasta el pie de página */
-.site:has(.auth-page) main {
-  display: flex;
-  flex-direction: column;
-}
-.auth-page {
-  flex: 1 0 auto;
-}
-.auth-page .auth-mark {
-  color: #ff9142;
-}
-[data-theme="dark"] .auth-page .auth-mark {
-  color: #1d2f73;
-}
-.auth-form {
-  color: var(--foreground);
-}
-.auth-form > * {
-  border-color: transparent;
-}
 .site-footer {
   background: #0d1b45;
   --foreground: #ffffff;
@@ -1519,5 +1494,632 @@ html:has(.film) {
   }
   .proof-doubts {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ========================================================================================================
+ * INGRESAR, REGISTRO Y CLAVE (components/auth)
+ * La pantalla es un boleto: el premio es el cuerpo y el formulario, su talón. Entre los dos, el borde troquelado.
+ * ===================================================================================================== */
+main > .scene.auth:first-child:first-child {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100svh;
+  padding: 0;
+}
+.auth-side {
+  position: relative;
+  z-index: 1;
+  grid-row: 2;
+  padding: 1.5rem 1.25rem 3rem;
+}
+/* El borde del papel, con los medios círculos por los que se arrancó */
+.auth-side::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 calc(100% - 1px);
+  height: 0.75rem;
+  background: radial-gradient(circle at 50% 0, transparent 0.5rem, var(--background) calc(0.5rem + 0.5px)) center / 1.5rem 100% repeat-x;
+}
+.auth-content {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 30rem;
+  margin-inline: auto;
+}
+.auth-content > .big-title {
+  --title-cap: 2.5rem;
+}
+.auth-lead {
+  margin-top: 0.5rem;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+.auth-content > :is([role="status"], [role="alert"]) {
+  margin-top: 1.25rem;
+}
+.auth-content :is([role="status"], [role="alert"]) {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* El premio. En el celular es una franja corta y su nombre va en el boleto de papel. */
+.scene.auth-stage {
+  grid-row: 1;
+  height: clamp(11rem, 28svh, 15rem);
+  padding: 0;
+  overflow: clip;
+}
+.auth-stage-title {
+  display: none;
+}
+.auth-picture {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+.auth-picture > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* La foto empieza a media altura del menú: así él no tapa lo que está arriba, que suele ser lo importante */
+.auth-picture:not([data-floats]) > img {
+  inset: 2.5rem 0 0;
+  height: calc(100% - 2.5rem);
+  object-position: 50% 20%;
+}
+.auth-picture[data-floats] > img {
+  inset: var(--header) 0 0;
+  height: calc(100% - var(--header));
+  object-fit: contain;
+}
+/* Con la foto a la vista, el boleto de la marca espera detrás */
+.auth-picture:has(> img) > .brand-ticket {
+  visibility: hidden;
+}
+.auth-facts {
+  --paper-color: var(--bar);
+  position: absolute;
+  inset: auto 0 1.35rem;
+  width: max-content;
+  max-width: calc(100% - 2.5rem);
+  margin-inline: auto;
+  padding: 0.5rem 1.35rem 0.55rem;
+  color: #0d1b45;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-align: center;
+  isolation: isolate;
+  filter: drop-shadow(0 0 1px rgba(5, 10, 31, 0.4)) drop-shadow(0 8px 18px rgba(5, 10, 31, 0.28));
+}
+[data-theme="dark"] .auth-facts {
+  color: #ffffff;
+}
+.auth-facts::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 0.8rem;
+  background: var(--paper-color);
+  mask: radial-gradient(circle at 0 50%, transparent 0.45rem, #000 calc(0.45rem + 0.5px)), radial-gradient(circle at 100% 50%, transparent 0.45rem, #000 calc(0.45rem + 0.5px));
+  mask-composite: intersect;
+}
+.auth-facts-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  font-stretch: 112%;
+  font-weight: 800;
+  line-height: 1.15;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.auth-facts-price,
+.auth-facts-mark {
+  display: none;
+}
+/* En la franja del celular no caben dos boletos: sin foto, el del premio toma los colores del de la marca */
+@media (max-width: 899px) {
+  .auth-picture:not(:has(> img)):has(+ .auth-facts) > .brand-ticket {
+    display: none;
+  }
+  .auth-picture:not(:has(> img)) + .auth-facts {
+    --paper-color: linear-gradient(90deg, #ff7a1a calc(100% - 4.75rem), #0d1b45 0);
+    display: grid;
+    align-content: center;
+    width: min(100% - 2.5rem, 26rem);
+    min-height: min(6rem, 14svh);
+    padding-right: 5.5rem;
+    color: #0d1b45;
+    text-align: left;
+  }
+  .auth-picture:not(:has(> img)) + .auth-facts .auth-facts-name {
+    font-size: min(1.35rem, 2.9svh);
+  }
+  .auth-picture:not(:has(> img)) + .auth-facts .auth-facts-mark {
+    display: block;
+    position: absolute;
+    inset: 0 1.05rem 0 auto;
+    width: 2.65rem;
+    height: auto;
+    margin-block: auto;
+    color: #f2c03d;
+  }
+}
+
+/* El boleto de la marca. Todo se mide en em: su letra sigue a su ancho. */
+.brand-ticket {
+  --w: min(66cqw, (100cqh - 5.75rem) * 1.75);
+  position: absolute;
+  top: calc(var(--header) + 0.5rem);
+  left: 50%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 27%;
+  width: var(--w);
+  height: calc(var(--w) * 0.46);
+  font-size: calc(var(--w) / 20);
+  color: #0d1b45;
+  transform: translateX(-50%) rotate(-7deg);
+  filter: drop-shadow(0 0.9em 0.9em rgba(5, 10, 31, 0.3));
+}
+.brand-ticket-body,
+.brand-ticket-stub {
+  position: relative;
+  overflow: hidden;
+  background: #ff7a1a;
+  border-radius: 0.8em 0 0 0.8em;
+  mask: radial-gradient(circle at var(--side) 0, transparent 0.5em, #000 calc(0.5em + 0.5px)), radial-gradient(circle at var(--side) 100%, transparent 0.5em, #000 calc(0.5em + 0.5px));
+  mask-composite: intersect;
+}
+.brand-ticket-body {
+  --side: 100%;
+  padding: 1em 1.2em;
+}
+.brand-ticket-stub {
+  --side: 0%;
+  display: grid;
+  place-items: center;
+  background: #0d1b45;
+  color: #f2c03d;
+  border-radius: 0 0.8em 0.8em 0;
+}
+.brand-ticket-stub::before {
+  content: "";
+  position: absolute;
+  inset: 0.8em auto 0.8em -0.08em;
+  border-left: 0.16em dashed #f2c03d;
+}
+.brand-ticket-stub svg {
+  width: 3em;
+}
+.brand-ticket-star {
+  position: absolute;
+  top: -1.6em;
+  right: -2.4em;
+  width: 11em;
+  color: #ffa25c;
+  transform: rotate(12deg);
+}
+.brand-ticket-name {
+  position: relative;
+  font-size: 2.75em;
+  font-stretch: 125%;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+.brand-ticket-line {
+  position: absolute;
+  bottom: 1.1em;
+  font-size: 0.8em;
+  font-weight: 650;
+}
+
+/* Campos amplios. Con 18 px de letra, el celular no acerca la página al escribir. */
+.auth-fields {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+.auth-content label {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.auth-content :is(input:not([type="checkbox"]), select) {
+  min-height: 3.5rem;
+  border-width: 2px;
+  border-radius: 0.9rem;
+  font-size: 1.125rem;
+}
+/* Al enfocar un campo con error, su nombre no queda debajo del menú */
+.auth-content :is(input, select) {
+  scroll-margin-block: calc(var(--header) + 2.75rem) 3rem;
+}
+.auth-content .auth-pair select {
+  padding-inline: 0.75rem;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+}
+.auth-content :is(input, select, button, a, h2):focus-visible {
+  outline: 3px solid var(--foreground);
+  outline-offset: 2px;
+}
+.auth-content :is(input, select):focus {
+  border-color: var(--foreground);
+  box-shadow: none;
+}
+.auth-content :is(input, select) ~ p,
+.auth-content label ~ p {
+  font-size: 0.9375rem;
+}
+.auth-eye {
+  position: absolute;
+  inset: 0 0.35rem 0 auto;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-block: auto;
+  border-radius: 0.6rem;
+}
+.auth-eye svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.auth-phone {
+  display: flex;
+}
+.auth-phone > span {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 1rem;
+  border: 2px solid var(--border-strong);
+  border-right: 0;
+  border-radius: 0.9rem 0 0 0.9rem;
+  background: var(--muted);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.auth-content .auth-phone > input {
+  border-radius: 0 0.9rem 0.9rem 0;
+}
+
+/* El botón es un boleto: al pasar el ratón, el talón empieza a arrancarse */
+.auth-submit {
+  --body: #0d1b45;
+  --body-text: #ffffff;
+  --stub: #ff7a1a;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.25rem;
+  width: 100%;
+  min-height: 4rem;
+  border-radius: 1.1rem;
+  cursor: pointer;
+}
+[data-theme="dark"] .auth-submit {
+  --body: #ff7a1a;
+  --body-text: #0d1b45;
+  --stub: #f2c03d;
+}
+.auth-submit-body,
+.auth-submit-stub {
+  display: grid;
+  place-items: center;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  mask: radial-gradient(circle at var(--side) 0, transparent 0.5rem, #000 calc(0.5rem + 0.5px)), radial-gradient(circle at var(--side) 100%, transparent 0.5rem, #000 calc(0.5rem + 0.5px));
+  mask-composite: intersect;
+}
+.auth-submit-body {
+  --side: 100%;
+  border-radius: 1.1rem 0 0 1.1rem;
+  background: var(--body);
+  color: var(--body-text);
+  font-size: 1.25rem;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.auth-submit-stub {
+  --side: 0%;
+  border-left: 2px dashed var(--body);
+  border-radius: 0 1.1rem 1.1rem 0;
+  background: var(--stub);
+  color: #0d1b45;
+}
+.auth-submit svg {
+  width: 1.6rem;
+  height: 1.6rem;
+  stroke-width: 2.5;
+}
+.auth-submit:disabled {
+  cursor: default;
+}
+@media (hover: hover) {
+  .auth-submit:not(:disabled):hover .auth-submit-stub {
+    transform: translateX(0.35rem) rotate(1.5deg);
+  }
+}
+
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+  border-top: 3px dashed var(--border-strong);
+}
+.auth-fields > .auth-links {
+  margin-top: 0.25rem;
+}
+.auth-links :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.auth-links svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* El avance es un talonario: el paso actual abierto, los demás solo con su número */
+.auth-progress {
+  display: flex;
+  height: 4rem;
+}
+.auth-progress > * {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.25rem;
+  background: var(--muted);
+  mask: radial-gradient(circle at 0 0, transparent var(--left), #000 calc(var(--left) + 0.5px)), radial-gradient(circle at 0 100%, transparent var(--left), #000 calc(var(--left) + 0.5px)),
+    radial-gradient(circle at 100% 0, transparent var(--right), #000 calc(var(--right) + 0.5px)), radial-gradient(circle at 100% 100%, transparent var(--right), #000 calc(var(--right) + 0.5px));
+  mask-composite: intersect;
+  --left: 0.4rem;
+  --right: 0.4rem;
+}
+.auth-progress > :first-child {
+  --left: 0rem;
+  border-radius: 1rem 0 0 1rem;
+}
+.auth-progress > :last-child {
+  --right: 0rem;
+  border-radius: 0 1rem 1rem 0;
+}
+.auth-progress > * + *::before {
+  content: "";
+  position: absolute;
+  inset: 0.6rem auto 0.6rem -1px;
+  border-left: 2px dashed var(--border-strong);
+}
+.auth-progress .ticket-number {
+  font-size: 1.9rem;
+  line-height: 1;
+}
+.auth-progress > [data-done] {
+  background: #0d1b45;
+  color: #ffffff;
+}
+[data-theme="dark"] .auth-progress > [data-done] {
+  background: #f2c03d;
+  color: #0d1b45;
+}
+.auth-progress svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  stroke-width: 3;
+}
+.site .auth-progress > h2 {
+  flex: 1;
+  align-content: center;
+  justify-items: start;
+  padding-inline: 1.15rem 0.75rem;
+  background: #ff7a1a;
+  color: #0d1b45;
+  font-size: 1.5rem;
+  line-height: 1.05;
+  scroll-margin-top: calc(var(--header) + 1rem);
+}
+.auth-content .auth-progress > h2:focus-visible {
+  outline-offset: -5px;
+  border-radius: 0.6rem;
+}
+.auth-progress-count {
+  margin-bottom: 0.15rem;
+  font-size: 0.875rem;
+  font-stretch: 100%;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.auth-step,
+.auth-pair {
+  gap: 1.25rem;
+  min-width: 0;
+}
+.auth-step:not([hidden]),
+.auth-pair {
+  display: grid;
+}
+/* Dos campos por fila solo si en cada uno cabe un celular completo */
+@container (min-width: 28rem) {
+  .auth-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-direction] > .auth-step {
+    --from: 1.5rem;
+    animation: auth-step 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  [data-direction="back"] > .auth-step {
+    --from: -1.5rem;
+  }
+}
+@keyframes auth-step {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from));
+  }
+}
+.auth-content .auth-terms {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.auth-terms input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: #0d1b45;
+}
+[data-theme="dark"] .auth-terms input {
+  accent-color: #ff7a1a;
+}
+.auth-terms a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 900px) {
+  main > .scene.auth:first-child:first-child {
+    grid-template: 1fr / minmax(0, 56fr) minmax(0, 44fr);
+  }
+  .auth-side {
+    grid-area: 1 / 2;
+    display: grid;
+    align-items: center;
+    padding: calc(var(--header) + 1.5rem) 2.5rem 3rem;
+  }
+  .auth-side::before {
+    inset: 0 calc(100% - 1px) 0 auto;
+    width: 0.9rem;
+    height: auto;
+    background: radial-gradient(circle at 0 50%, transparent 0.6rem, var(--background) calc(0.6rem + 0.5px)) 0 0 / 100% 1.75rem repeat-y;
+  }
+  .auth-content > .big-title {
+    --title-cap: 3.4rem;
+  }
+  .auth-lead {
+    font-size: 1.125rem;
+  }
+  /* El premio acompaña quieto aunque el formulario sea más largo que la pantalla */
+  .scene.auth-stage {
+    position: sticky;
+    top: 0;
+    grid-area: 1 / 1;
+    display: flex;
+    flex-direction: column;
+    height: 100svh;
+    padding-top: calc(var(--header) + 0.75rem);
+  }
+  .auth-stage-title {
+    display: block;
+    flex: none;
+    padding: 0 3.5rem 0 max(2rem, (100vw - 78rem) / 2 + 0.5rem);
+  }
+  /* Casi siempre en dos líneas: el resto de la altura es para la foto */
+  .auth-stage .big-title > span {
+    --size: clamp(1.75rem, 245cqi / var(--length), min(17svh, 9rem));
+  }
+  .auth-stage-name {
+    font-size: 1.5rem;
+    font-stretch: 118%;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .auth-stage-figure {
+    font-size: min(24svh, 48vw / (var(--figure) * 0.44));
+    line-height: 0.9;
+  }
+  /* La foto pisa apenas el título, como en la portada, y llega a los bordes */
+  .auth-picture {
+    position: relative;
+    inset: auto;
+    flex: 1;
+    min-height: 0;
+    margin-top: -0.35rem;
+  }
+  /* En letra chica, pisarla la cortaría */
+  .auth-stage-title:has([data-scale="sm"]) + .auth-picture {
+    margin-top: 0.75rem;
+  }
+  .auth-picture:not([data-floats]) > img {
+    inset: 0;
+    height: 100%;
+    object-position: 50%;
+  }
+  .auth-picture[data-floats] > img {
+    inset: 0;
+    height: 100%;
+    padding: 0 2rem 6rem;
+    filter: drop-shadow(0 1.5rem 1.25rem rgba(5, 10, 31, 0.32));
+  }
+  .auth-facts {
+    inset: auto auto 1.5rem max(2rem, (100vw - 78rem) / 2 + 0.5rem);
+    display: flex;
+    align-items: center;
+    max-width: calc(100% - 5rem);
+    margin: 0;
+    padding: 1.1rem 1.75rem;
+    font-size: 1rem;
+    text-align: left;
+  }
+  .auth-facts::before {
+    border-radius: 1.1rem;
+  }
+  .auth-facts-name {
+    display: none;
+  }
+  .auth-facts-price {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.6rem;
+    padding-right: 1.5rem;
+    margin-right: 1.5rem;
+    border-right: 2px dashed color-mix(in srgb, currentColor 45%, transparent);
+  }
+  .auth-facts-price > .ticket-number {
+    font-size: 3.5rem;
+    line-height: 0.8;
+  }
+  .auth-facts-plan {
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .auth-facts-date {
+    font-weight: 700;
+  }
+  .brand-ticket {
+    --w: min(84cqw, 150cqh);
+    top: 46%;
+    transform: translate(-50%, -50%) rotate(-7deg);
+  }
+  /* Deja libre el lugar del boleto con los datos */
+  .auth-picture:has(+ .auth-facts) > .brand-ticket {
+    --w: min(84cqw, (100cqh - 7.5rem) * 1.7);
+    top: calc((100cqh - 6.5rem) / 2);
+  }
+}
+@media (min-width: 1600px) {
+  .auth-content {
+    max-width: 34rem;
   }
 }
