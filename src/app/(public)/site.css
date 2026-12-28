@@ -2123,3 +2123,523 @@ main > .scene.auth:first-child:first-child {
     max-width: 34rem;
   }
 }
+
+/* ========================================================================================================
+ * RESULTADOS Y SORTEO EN VIVO (app/(public)/resultados, components/raffles)
+ * ===================================================================================================== */
+
+/* El boleto ganador: el número llena el papel y el talón dice de quién es. Se adapta a su propio ancho. */
+.winner-tickets {
+  display: grid;
+  gap: 1rem;
+}
+.winner-tickets > li {
+  container-type: inline-size;
+}
+.winner-ticket {
+  --notch: 0.6rem;
+  display: grid;
+  color: #0d1b45;
+  --stub-color: #0d1b45;
+  --stub-text: #ffffff;
+  filter: drop-shadow(0 0 1px rgba(5, 10, 31, 0.4)) drop-shadow(0 10px 22px rgba(5, 10, 31, 0.2));
+}
+[data-theme="dark"] .winner-ticket {
+  color: #ffffff;
+  --stub-color: #ff7a1a;
+  --stub-text: #0d1b45;
+}
+.winner-ticket-body,
+.winner-ticket-stub {
+  mask: radial-gradient(circle at var(--notch-a), transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at var(--notch-b), transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+.winner-ticket-body {
+  --notch-a: 0 100%;
+  --notch-b: 100% 100%;
+  padding: 1.25rem 1.25rem 1.5rem;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: var(--bar);
+}
+.winner-ticket-body > .ticket-number {
+  font-size: min((100cqi - 2.5rem) / (var(--length) * 0.45), 44svh - var(--notice, 0rem));
+  line-height: 0.86;
+}
+.winner-ticket-label {
+  margin-bottom: 0.6rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.winner-ticket-stub {
+  --notch-a: 0 0;
+  --notch-b: 100% 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 1.1rem 1.25rem;
+  border-top: 2px dashed color-mix(in srgb, var(--stub-text) 55%, var(--stub-color));
+  border-radius: 0 0 1.25rem 1.25rem;
+  background: var(--stub-color);
+  color: var(--stub-text);
+}
+.winner-ticket-name {
+  min-width: 0;
+  font-size: 1.375rem;
+  font-stretch: 118%;
+  font-weight: 800;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+/* La etiqueta de estado, siempre sobre papel */
+.winner-ticket .winner-ticket-stub > span {
+  background: #ffffff;
+  color: #0d1b45;
+}
+.winner-before {
+  margin-top: 0.75rem;
+}
+@media (min-width: 640px) {
+  .winner-tickets:not([data-single]) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  }
+}
+@container (min-width: 44rem) {
+  .winner-ticket {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+  }
+  .winner-ticket-body {
+    --notch-a: 100% 0;
+    --notch-b: 100% 100%;
+    padding: 2rem 2.25rem;
+    border-radius: 1.5rem 0 0 1.5rem;
+  }
+  .winner-ticket-body > .ticket-number {
+    font-size: min((100cqi - 17rem - 4.5rem) / (var(--length) * 0.45), 44svh - var(--notice, 0rem));
+  }
+  .winner-ticket-stub {
+    --notch-a: 0 0;
+    --notch-b: 0 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 2rem;
+    border-top: 0;
+    border-left: 2px dashed color-mix(in srgb, var(--stub-text) 55%, var(--stub-color));
+    border-radius: 0 1.5rem 1.5rem 0;
+  }
+  /* El 1.1 deja aire: --word es un ancho aproximado */
+  .winner-ticket-name {
+    font-size: min(2rem, 13rem / (var(--word) * 1.1));
+  }
+}
+
+/* Lista de resultados */
+.results-opening .big-title {
+  --title-cap: 6.5rem;
+}
+.results-latest {
+  display: grid;
+  gap: 1.25rem 3rem;
+  margin-top: clamp(1.75rem, 5svh, 3rem);
+}
+.results-latest > .site-cta {
+  justify-self: start;
+}
+.results-latest > .winner-tickets {
+  order: 1;
+}
+.site .results-latest h2 {
+  font-size: clamp(1.75rem, 3.4vw, 2.75rem);
+  overflow-wrap: anywhere;
+}
+.results-title,
+.result-title {
+  --title-cap: 4.6rem;
+}
+.results-list {
+  margin-top: clamp(1.5rem, 4svh, 3rem);
+  border-bottom: 3px dashed var(--border-strong);
+}
+.results-row {
+  display: grid;
+  gap: 1.5rem 4rem;
+  padding-block: clamp(1.5rem, 4svh, 2.75rem);
+  border-top: 3px dashed var(--border-strong);
+}
+.results-row h3 {
+  font-size: clamp(1.5rem, 2.4vw, 2.1rem);
+  font-stretch: 118%;
+  font-weight: 800;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.results-row > ul {
+  display: grid;
+  gap: 1.5rem 2rem;
+}
+.results-row > ul:not([data-single]) {
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+}
+.results-row li {
+  container-type: inline-size;
+}
+.results-row .ticket-number {
+  font-size: min(100cqi / (var(--length) * 0.45), 11rem);
+  line-height: 0.86;
+}
+.results-winner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 1.125rem;
+}
+@media (min-width: 900px) {
+  .results-latest {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .results-latest > .winner-tickets {
+    grid-column: 1 / -1;
+  }
+  .results-row {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: start;
+  }
+}
+
+/* Detalle del resultado */
+.result-opening .big-title,
+.live-head .big-title {
+  --title-cap: clamp(2.25rem, 5vw, 4rem);
+}
+.site .live-lead {
+  margin-bottom: 1rem;
+  font-size: clamp(1.375rem, 2.2vw, 1.75rem);
+}
+.result-waiting {
+  margin-top: clamp(2.5rem, 9svh, 6rem);
+}
+.site .result-waiting h2 {
+  max-width: 20ch;
+  font-size: clamp(2.5rem, 7vw, 5.5rem);
+  text-wrap: balance;
+}
+/* El recorrido del cálculo: cada paso se separa como los boletos del talonario */
+.draw-steps {
+  margin-top: clamp(1.5rem, 4svh, 3rem);
+  border-bottom: 3px dashed var(--border-strong);
+}
+.draw-steps > li {
+  display: grid;
+  gap: 1rem 4rem;
+  padding-block: clamp(2rem, 6svh, 3.5rem);
+  border-top: 3px dashed var(--border-strong);
+}
+.draw-steps h3 {
+  font-size: clamp(2.5rem, 5vw, 4.25rem);
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 0.95;
+}
+.draw-steps > li > div {
+  min-width: 0;
+}
+.draw-steps > li > div > p {
+  max-width: 62ch;
+  font-size: 1.25rem;
+  line-height: 1.55;
+}
+.draw-data {
+  margin-top: 1.25rem;
+}
+.draw-data > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  padding-block: 0.8rem;
+  border-top: 1px solid var(--border);
+}
+.draw-data dd {
+  font-weight: 700;
+}
+.draw-data > [data-code] {
+  display: block;
+}
+.draw-data > [data-code] dd,
+.live-hash {
+  font-family: ui-monospace, monospace;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.draw-steps details {
+  margin-top: 0.5rem;
+}
+.draw-steps summary {
+  padding-block: 0.65rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.draw-list {
+  max-height: 18rem;
+  padding: 1rem;
+  overflow-y: auto;
+  border-radius: 1rem;
+  background: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+.draw-method {
+  padding-left: 1.25rem;
+  list-style: decimal;
+  line-height: 1.6;
+}
+.draw-method > li + li {
+  margin-top: 0.5rem;
+}
+.draw-order {
+  margin-top: 1rem;
+}
+.draw-order > li {
+  display: grid;
+  grid-template-columns: 3rem auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 1rem;
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+.draw-order .ticket-number {
+  font-size: clamp(2.5rem, 9vw, 4rem);
+  line-height: 0.9;
+}
+.draw-order > li > :last-child {
+  text-align: right;
+}
+@media (min-width: 900px) {
+  /* Crece con el título: «Ganadores» mide unas 6,4 veces su letra */
+  .draw-steps > li {
+    grid-template-columns: clamp(22rem, 33vw, 28rem) minmax(0, 1fr);
+  }
+}
+.verifier-result {
+  max-width: 52rem;
+  margin-top: 1.5rem;
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+  border-radius: 1.5rem;
+  background: var(--card);
+}
+.verifier-verdict {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--danger);
+  font-size: clamp(1.375rem, 4vw, 2.25rem);
+  font-stretch: 118%;
+  font-weight: 800;
+  line-height: 1.05;
+}
+.verifier-verdict[data-ok="true"] {
+  color: var(--success);
+}
+.verifier-verdict > svg {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+.verifier-result table {
+  width: 100%;
+  margin-block: 1.25rem;
+  text-align: left;
+}
+.verifier-result :is(th, td) {
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+.verifier-result .ticket-number {
+  font-size: clamp(2rem, 8.5vw, 3.75rem);
+  line-height: 0.9;
+}
+
+/*
+ * Sorteo en vivo: la espera ocupa la pantalla entera. Al llegar el resultado, el dorado se abre sobre el azul y cada
+ * boleto sube entero, con su número ya puesto: nunca se ve otro ni una parte.
+ */
+.live.live:not([data-pin]) {
+  display: flex;
+  min-height: calc(100svh - var(--notice, 0rem));
+  padding-bottom: 1.5rem;
+  isolation: isolate;
+}
+/* Alto del aviso de un evento, encima del menú */
+.site:has(> [data-announcement-bar]) .live {
+  --notice: 6.75rem;
+}
+@media (min-width: 768px) {
+  .site:has(> [data-announcement-bar]) .live {
+    --notice: 3.75rem;
+  }
+}
+.live-stage {
+  display: flex;
+  flex-direction: column;
+}
+.live-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: clamp(1.25rem, 3svh, 2.5rem);
+}
+.live-headline > [data-scale] {
+  --size: clamp(3.5rem, min(13cqi, 30svh), 12rem);
+}
+.live-detail {
+  max-width: 44rem;
+  margin-top: 1.5rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+.live-offline {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 1rem;
+  background: #f2c03d;
+  color: #0d1b45;
+}
+.live-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+.live-foot > p > * {
+  display: block;
+}
+.live-clock {
+  display: grid;
+  border-block: 3px dashed var(--border-strong);
+}
+.live-unit {
+  container-type: inline-size;
+  padding-block: 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.live-unit > .ticket-number {
+  display: block;
+  font-size: min(100cqi / (var(--length) * 0.45), var(--tall));
+  line-height: 0.86;
+}
+/* En el celular: cuatro cifras en dos filas; con menos, una fila entera para cada una */
+@media (max-width: 767px) {
+  .live-clock {
+    --tall: 21svh;
+  }
+  .live-clock[data-units="4"] {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1.5rem;
+  }
+  .live-clock[data-units="4"] > :nth-child(n + 3),
+  .live-clock:not([data-units="4"]) > * + * {
+    border-top: 3px dashed var(--border-strong);
+  }
+  .live-clock:not([data-units="4"]) > * {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .live-clock[data-units="3"] {
+    --tall: 16svh;
+  }
+  .live-clock[data-units="2"] {
+    --tall: 25svh;
+  }
+}
+@media (min-width: 768px) {
+  .live-clock {
+    --tall: calc(44svh - var(--notice, 0rem));
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+  }
+  .live-unit {
+    padding: 1.25rem 1.5rem;
+  }
+  .live-unit {
+    border-left: 3px dashed var(--border-strong);
+  }
+  /* El borde sigue ahí para que todas las cifras midan lo mismo */
+  .live-unit:first-child {
+    border-color: transparent;
+  }
+}
+.live-proof {
+  display: grid;
+  gap: 1.5rem 4rem;
+}
+.site .live-proof h2 {
+  font-size: clamp(2rem, 4vw, 3.25rem);
+}
+.live-hash {
+  font-size: clamp(1.25rem, 2.6vw, 2rem);
+  line-height: 1.35;
+}
+@media (min-width: 900px) {
+  .live-proof {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live-revealed {
+    background: #0d1b45;
+  }
+  [data-theme="dark"] .live-revealed {
+    background: #050a1f;
+  }
+  .live-revealed::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--background);
+    animation: live-open 0.9s cubic-bezier(0.65, 0, 0.35, 1) both;
+  }
+  .live-revealed :is(.live-head, .live-lead, .live-foot) {
+    animation: live-appear 0.4s 0.7s ease-out backwards;
+  }
+  /* Con muchos ganadores, todos quedan a la vista en menos de tres segundos */
+  .live-revealed .winner-tickets > li {
+    animation: live-rise 0.9s calc(0.8s + min(var(--order) * 0.18s, 1.2s)) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+}
+@keyframes live-open {
+  from {
+    clip-path: circle(0 at 50% 55%);
+  }
+  to {
+    clip-path: circle(100% at 50% 55%);
+  }
+}
+@keyframes live-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes live-rise {
+  from {
+    opacity: 0;
+    transform: translateY(9rem) rotate(-5deg);
+  }
+}

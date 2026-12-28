@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Download, Loader2, ShieldCheck, XCircle } from 'lucide-react';
 import { verifyDraw, type DrawVerification } from '../../lib/raffle/draw-algorithm';
-import { Button, Notice } from '../ui/kit';
+import { Button } from '../ui/kit';
 
 type Props = {
   seed: string;
@@ -20,11 +20,16 @@ type Props = {
 export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTickets, drawOrders, raffleTitle }: Props) {
   const [result, setResult] = useState<DrawVerification | null>(null);
   const [running, setRunning] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const run = async () => {
     setRunning(true);
+    setFailed(false);
+    setResult(null);
     try {
       setResult(await verifyDraw({ seed, commitment, entriesHash, ticketNumbers: tickets, winningTickets, drawOrders }));
+    } catch {
+      setFailed(true);
     } finally {
       setRunning(false);
     }
@@ -60,38 +65,63 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
   const allOk = checks.length > 0 && checks.every((check) => check.ok);
 
   return (
-    <div className="space-y-4">
+    <div>
       <div className="flex flex-wrap gap-3">
-        <Button onClick={run} disabled={running}>
+        <Button onClick={run} disabled={running} className="h-16 px-8 text-lg [&_svg]:size-6">
           {running ? <Loader2 className="animate-spin" aria-hidden /> : <ShieldCheck aria-hidden />}
           {running ? 'Verificando…' : 'Verificar en mi navegador'}
         </Button>
-        <Button variant="secondary" onClick={download}>
+        <Button variant="secondary" onClick={download} className="h-16 px-8 text-lg [&_svg]:size-6">
           <Download aria-hidden /> Descargar datos
         </Button>
       </div>
 
-      {result && (
-        <div aria-live="polite" className="space-y-3">
-          <ul className="space-y-2 text-sm">
-            {checks.map((check) => (
-              <li key={check.label} className="flex items-start gap-2">
-                {check.ok ? (
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[color:var(--success)]" aria-hidden />
-                ) : (
-                  <XCircle className="mt-0.5 size-4 shrink-0 text-[color:var(--danger)]" aria-hidden />
-                )}
-                <span>{check.label}</span>
-              </li>
-            ))}
-          </ul>
-          <Notice tone={allOk ? 'success' : 'danger'} title={allOk ? 'Resultado verificado' : 'La verificación falló'}>
-            {allOk
-              ? `Tu navegador obtuvo los mismos boletos: ${result.recomputedWinners.join(', ')}.${result.skippedTickets.length > 0 ? ` Se omitieron por tener la cuenta suspendida: ${result.skippedTickets.join(', ')}.` : ''}`
-              : 'Los datos publicados no coinciden. Escríbenos para revisarlo.'}
-          </Notice>
+      <div className={failed || result ? 'verifier-result' : undefined}>
+        {/* Siempre presente: así el lector de pantalla anuncia el veredicto al llegar, sin leer toda la tabla */}
+        <div aria-live="polite">
+          {failed && <p>Tu navegador no pudo hacer el cálculo. Prueba con otro o descarga los datos.</p>}
+          {result && (
+            <p className="verifier-verdict" data-ok={allOk}>
+              {allOk ? <CheckCircle2 aria-hidden /> : <XCircle aria-hidden />} {allOk ? 'Resultado verificado' : 'La verificación falló'}
+            </p>
+          )}
         </div>
-      )}
+        {result && (
+          <>
+            <p className="mt-2 text-lg">
+              {allOk
+                ? `Tu navegador obtuvo los mismos boletos: ${result.recomputedWinners.join(', ')}.${result.skippedTickets.length > 0 ? ` Se omitieron por tener la cuenta suspendida: ${result.skippedTickets.join(', ')}.` : ''}`
+                : 'Los datos publicados no coinciden. Escríbenos para revisarlo.'}
+            </p>
+            <table>
+              <thead>
+                <tr><th scope="col">Orden</th><th scope="col">Publicado</th><th scope="col">Tu navegador</th></tr>
+              </thead>
+              <tbody>
+                {winningTickets.map((ticket, index) => (
+                  <tr key={drawOrders[index]}>
+                    <th scope="row">{drawOrders[index]}.º</th>
+                    <td className="ticket-number">{ticket}</td>
+                    <td className="ticket-number">{result.recomputedWinners[index] ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <ul className="space-y-3">
+              {checks.map((check) => (
+                <li key={check.label} className="flex items-start gap-3">
+                  {check.ok ? (
+                    <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[color:var(--success)]" aria-label="Correcto" />
+                  ) : (
+                    <XCircle className="mt-0.5 size-5 shrink-0 text-[color:var(--danger)]" aria-label="No coincide" />
+                  )}
+                  <span>{check.label}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
     </div>
   );
 }
