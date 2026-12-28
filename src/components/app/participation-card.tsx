@@ -64,7 +64,7 @@ export function ParticipationCard({ item, brief = false }: { item: Participation
         <PrizeThumb imageUrl={item.imageUrl} category={item.category} className="size-14 shrink-0" />
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold [overflow-wrap:anywhere]">{item.title}</h2>
-          <p className="text-sm text-[color:var(--muted-foreground)]">{item.status === 'canceled' ? 'Se canceló y no se sorteó' : `${drawn ? 'Se sorteó' : 'Se sortea'} el ${formatDateTime(item.drawDate)}`}</p>
+          <p className="text-sm text-[color:var(--muted-foreground)]">{item.status === 'canceled' ? 'Se canceló y no se sorteó' : drawn ? `Se sorteó el ${formatDateTime(item.drawDate)}` : item.drawDate && new Date(item.drawDate) <= new Date() ? 'Resultado pendiente' : `Se sortea el ${formatDateTime(item.drawDate)}`}</p>
           <Link href={drawn ? `/resultados/${item.id}` : `/app/sorteos/${item.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline">{drawn ? 'Ver resultado' : 'Ver sorteo'}</Link>
         </div>
       </div>

@@ -30,6 +30,23 @@ describe('sorteos de la portada', () => {
     expect(featured?.id).toBe(next.id);
   });
 
+  it('sin abiertos gana el que abre antes aunque cierre después', async () => {
+    const soon = await createRaffle({ title: 'Abre antes', start_date: inDays(2), end_date: inDays(20) });
+    await createRaffle({ title: 'Abre después y cierra antes', start_date: inDays(5), end_date: inDays(8), is_trending: true });
+    const { featured, others } = await loadHomeRaffles(now);
+    expect(featured?.id).toBe(soon.id);
+    expect(others.map((raffle) => raffle.title)).toEqual(['Abre después y cierra antes']);
+  });
+
+  it('un activo sin cierre pero con fecha de sorteo pasada no se destaca ni se lista', async () => {
+    await createRaffle({ title: 'Resultado pendiente', end_date: null, draw_date: inDays(-1) });
+    expect(await loadHomeRaffles(now)).toEqual({ featured: null, others: [] });
+    const open = await createRaffle({ title: 'Abierto' });
+    const { featured, others } = await loadHomeRaffles(now);
+    expect(featured?.id).toBe(open.id);
+    expect(others).toEqual([]);
+  });
+
   it('otros no incluye pausados, vencidos ni borradores', async () => {
     const open = await createRaffle({ title: 'Abierto' });
     const other = await createRaffle({ title: 'Otro', end_date: inDays(20) });

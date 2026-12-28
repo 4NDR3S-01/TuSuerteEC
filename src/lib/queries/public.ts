@@ -3,7 +3,7 @@ import 'server-only';
 import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
 import { goalPercent } from '../raffle/goal';
-import { pickFeatured } from '../raffle/public-state';
+import { pickFeatured, publicState } from '../raffle/public-state';
 import { abbreviateName } from '../raffle/labels';
 import type { LiveState } from '../raffle/live';
 import { getRaffleSettings } from '../settings';
@@ -125,8 +125,8 @@ export async function getPublicRaffle(id: string) {
 export type PublicRaffle = NonNullable<Awaited<ReturnType<typeof getPublicRaffle>>>;
 
 /**
- * Sorteos de la portada: solo los que venden o están por abrir, sin pausa y con cierre futuro.
- * El destacado se elige primero (abierto antes que por abrir) y el límite se aplica a los demás.
+ * Sorteos de la portada: solo los abiertos o por abrir (según `publicState`), sin pausa y con cierre futuro.
+ * El destacado se elige primero (abierto antes que por abrir; entre por abrir, el que abre antes) y el límite se aplica a los demás.
  */
 export async function loadHomeRaffles(now: Date): Promise<{ featured: PublicRaffle | null; others: PublicRaffle[] }> {
   const rows = await prisma.raffles.findMany({
@@ -134,7 +134,8 @@ export async function loadHomeRaffles(now: Date): Promise<{ featured: PublicRaff
     select: QUERY_SELECT,
     orderBy: [{ is_trending: 'desc' }, { end_date: 'asc' }],
   });
-  const raffles = await toPublic(rows);
+  // Un activo con la fecha del sorteo ya pasada (y sin cierre) no es abierto ni por abrir
+  const raffles = (await toPublic(rows)).filter((raffle) => ['open', 'upcoming'].includes(publicState(raffle, now).key));
   const featured = pickFeatured(raffles, now);
   return { featured, others: raffles.filter((raffle) => raffle !== featured).slice(0, 6) };
 }

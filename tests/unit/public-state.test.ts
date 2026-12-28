@@ -53,9 +53,14 @@ describe('sorteo destacado', () => {
     expect(pickFeatured([paused, upcomingSoon, open], now)).toBe(open);
   });
 
-  it('sin abiertos gana el primero por abrir, según el orden recibido', () => {
-    expect(pickFeatured([upcomingSoon, upcomingLate, paused], now)).toBe(upcomingSoon);
-    expect(pickFeatured([upcomingLate, upcomingSoon], now)).toBe(upcomingLate);
+  it('sin abiertos gana el que abre antes, sin importar el orden recibido', () => {
+    expect(pickFeatured([upcomingLate, upcomingSoon, paused], now)).toBe(upcomingSoon);
+    expect(pickFeatured([upcomingSoon, upcomingLate], now)).toBe(upcomingSoon);
+  });
+
+  it('entre abiertos gana el primero recibido', () => {
+    const second = raffle({ end_date: '2027-01-20T20:00:00Z' });
+    expect(pickFeatured([second, open], now)).toBe(second);
   });
 
   it('uno en pausa o ya cerrado nunca se destaca', () => {

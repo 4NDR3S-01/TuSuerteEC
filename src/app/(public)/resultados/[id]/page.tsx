@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { PageBand } from "../../../../components/layout/page-band";
 import { DrawVerifier } from "../../../../components/raffles/draw-verifier";
 import { Badge, Notice } from "../../../../components/ui/kit";
-import { prisma } from "../../../../lib/db";
+import { prisma, toPlain } from "../../../../lib/db";
+import { publicState } from "../../../../lib/raffle/public-state";
 import { eligibleEntriesWhere } from "../../../../lib/raffle/raffle-algorithm";
 import { ENTRY_MODES, FORFEIT_REASONS, PUBLIC_WINNER_STATUS, abbreviateName, formatDateTime } from "../../../../lib/raffle/labels";
 
@@ -28,6 +29,9 @@ async function loadResult(id: string) {
       closed_at: true,
       drawn_at: true,
       draw_date: true,
+      start_date: true,
+      end_date: true,
+      automation_paused_at: true,
       winners: {
         orderBy: [{ prize_position: "asc" }, { draw_order: "asc" }],
         select: {
@@ -64,6 +68,7 @@ export default async function RaffleResultPage({ params }: PageProps) {
   });
   const tickets = entries.map((entry) => entry.ticket_number);
   const drawn = raffle.status !== "closed" && raffle.draw_seed;
+  const pendingResult = publicState(toPlain(raffle), new Date()).key === "pending_result";
   // Un puesto puede haber pasado por varios boletos: el actual y los que lo perdieron
   const positions = Array.from(new Set(raffle.winners.map((winner) => winner.prize_position))).map((position) => {
     const history = raffle.winners.filter((winner) => winner.prize_position === position);
@@ -104,7 +109,10 @@ export default async function RaffleResultPage({ params }: PageProps) {
           </section>
         ) : (
           <p className="mt-8 max-w-2xl border-t border-white/25 pt-6 text-lg">
-            El sorteo aún no se realiza. Está programado para el {formatDateTime(raffle.draw_date)}. Ya puedes ver el compromiso de la semilla y la lista de boletos que participan.
+            {pendingResult
+              ? "La fecha ya pasó y el resultado todavía no está publicado. Te avisaremos aquí mismo."
+              : `El sorteo aún no se realiza. Está programado para el ${formatDateTime(raffle.draw_date)}.`}{" "}
+            Ya puedes ver el compromiso de la semilla y la lista de boletos que participan.
           </p>
         )}
       </PageBand>

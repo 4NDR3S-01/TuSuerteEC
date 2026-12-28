@@ -38,8 +38,10 @@ export function publicState(raffle: StateInput, now: Date): PublicState {
   return FIXED.open;
 }
 
-/** El arreglo ya viene ordenado: gana el primero abierto y, si no hay, el primero por abrir */
+/** Entre abiertos gana el primero (el arreglo ya viene ordenado); sin abiertos, el que abre antes */
 export function pickFeatured<T extends StateInput>(raffles: T[], now: Date): T | null {
-  const byKey = (key: PublicStateKey) => raffles.find((raffle) => publicState(raffle, now).key === key);
-  return byKey('open') ?? byKey('upcoming') ?? null;
+  const open = raffles.find((raffle) => publicState(raffle, now).key === 'open');
+  if (open) return open;
+  const upcoming = raffles.filter((raffle) => publicState(raffle, now).key === 'upcoming');
+  return upcoming.reduce<T | null>((first, raffle) => (!first || new Date(raffle.start_date!) < new Date(first.start_date!) ? raffle : first), null);
 }
