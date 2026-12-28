@@ -680,37 +680,6 @@ html.lenis {
   color: #fff;
 }
 
-/* Fila de sorteo con forma de boleto */
-.raffle-ticket {
-  position: relative;
-  display: grid;
-  background: var(--card);
-  border: 1.5px solid var(--border-strong);
-  border-radius: 1.25rem;
-  overflow: hidden;
-  transition: border-color 0.2s ease;
-}
-.raffle-ticket:hover,
-.raffle-ticket:focus-within {
-  border-color: var(--foreground);
-}
-.raffle-ticket:focus-within {
-  outline: 2px solid var(--foreground);
-  outline-offset: 3px;
-}
-.raffle-ticket-stub {
-  border-top: 2px dashed var(--border-strong);
-}
-@media (min-width: 768px) {
-  .raffle-ticket {
-    grid-template-columns: 15rem minmax(0, 1fr) 14rem;
-  }
-  .raffle-ticket-stub {
-    border-top: 0;
-    border-left: 2px dashed var(--border-strong);
-  }
-}
-
 /* Planes: un solo talonario con sus boletos unidos */
 .plan-strip {
   display: grid;
@@ -2121,5 +2090,514 @@ main > .scene.auth:first-child:first-child {
 @media (min-width: 1600px) {
   .auth-content {
     max-width: 34rem;
+  }
+}
+
+/* ========================================================================================================
+ * LISTA Y DETALLE DE LOS SORTEOS (app/(public)/sorteos, components/raffles)
+ * ===================================================================================================== */
+
+/* Lista: las tarjetas de «Más sorteos» con todo lo necesario para comparar */
+.raffle-list-filters {
+  margin-top: 2rem;
+}
+.raffle-list-filters > form {
+  border: 0;
+  border-radius: 1.1rem;
+  color: var(--ticket-text, #0d1b45);
+}
+.raffle-list-filters :is(input, select, button) {
+  height: 3.25rem;
+  font-size: 1rem;
+}
+.raffle-list-filters select {
+  padding-inline: 0.75rem;
+}
+.raffle-list-filters :is(input, select):focus-visible {
+  outline: 3px solid var(--foreground);
+  outline-offset: 1px;
+}
+/* En el celular cada lista de opciones se lee entera */
+@media (max-width: 767px) {
+  .raffle-list-filters label:nth-of-type(-n + 3) {
+    grid-column: 1 / -1;
+  }
+}
+.raffle-list {
+  margin-top: 1.5rem;
+}
+/* Aquí el boleto dice más: la tarjeta crece con él y la foto conserva su espacio */
+.raffle-list .more-raffle {
+  height: 100%;
+  min-height: clamp(31rem, 78svh, 42rem);
+}
+.raffle-list .more-raffle-picture {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-height: 17rem;
+  margin-bottom: -3rem;
+}
+.raffle-list .more-raffle-amount {
+  bottom: 3rem;
+}
+.raffle-list .more-raffle-picture[data-transparent] > img {
+  padding-bottom: 4rem;
+}
+.raffle-list .more-raffle-ticket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.8rem;
+  margin-top: 0;
+}
+.raffle-list-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin-top: 0.4rem;
+}
+.raffle-list-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.9rem 1rem;
+  align-items: center;
+  padding-top: 0.9rem;
+  border-top: 2px dashed var(--border-strong);
+}
+.raffle-list-goal {
+  grid-column: 1 / -1;
+}
+.raffle-list .more-raffle-plan {
+  max-width: none;
+  text-align: left;
+}
+.raffle-list-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding-inline: 1.5rem;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  font-weight: 800;
+}
+.raffle-list-action[data-buy] {
+  border-color: transparent;
+  background: #ff7a1a;
+  color: #0d1b45;
+}
+/* Toda la tarjeta es el enlace: el foco también la rodea entera */
+.raffle-list .more-raffle:has(a:focus-visible) {
+  outline: 3px solid var(--foreground);
+  outline-offset: 3px;
+}
+.raffle-list .more-raffle a:focus-visible {
+  outline: none;
+}
+.raffle-list-empty {
+  padding-block: 2rem;
+}
+.raffle-list-empty .big-title {
+  --title-cap: 5.5rem;
+}
+
+/* Detalle: el premio y sus datos son el cuerpo del boleto; la compra, el talón */
+main > .scene.prize-page:first-child:first-child {
+  padding: 0;
+}
+.prize-page {
+  --gutter: 1rem;
+}
+.scene.prize-stage {
+  padding: 0;
+  overflow: clip;
+}
+.prize-stage-body {
+  display: flex;
+  flex-direction: column;
+  /* Lo que queda abajo es la barra de compra */
+  min-height: calc(100svh - 5.5rem);
+  padding-top: calc(var(--header) + 0.25rem);
+}
+@media (max-width: 1023px) {
+  .prize-stage-body[data-short] {
+    min-height: 72svh;
+  }
+}
+.prize-stage-title {
+  container-type: inline-size;
+  flex: none;
+  padding: 0 var(--gutter) 1rem;
+}
+.prize-stage .big-title {
+  --title-cap: min(6rem, 12svh);
+}
+.prize-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.prize-back:hover {
+  text-decoration: underline;
+}
+.prize-back svg {
+  width: 1rem;
+  height: 1rem;
+}
+.site .prize-stage-name {
+  font-size: clamp(1.5rem, 3.4svh, 2.25rem);
+  overflow-wrap: anywhere;
+}
+.prize-stage-figure {
+  font-size: min(100cqi / (var(--figure) * 0.46), 34svh);
+  line-height: 0.82;
+  padding-top: 0.08em;
+}
+/* La coma de los centavos baja de la línea */
+.prize-stage-figure[data-cents] {
+  padding-bottom: 0.12em;
+}
+.prize-stage-each {
+  font-size: clamp(1.25rem, 3.6svh, 2rem);
+  font-weight: 800;
+}
+.prize-picture {
+  position: relative;
+  flex: 1;
+  min-height: 40svh;
+}
+.prize-picture[data-expand] {
+  --frame-x: var(--gutter);
+  --frame-y: 1rem;
+  height: auto;
+}
+.prize-picture > :is(img, svg) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.prize-picture > svg {
+  inset: auto var(--gutter) 1rem auto;
+  width: auto;
+  height: min(100% - 1rem, 90vw);
+  max-width: none;
+  aspect-ratio: 1;
+  color: #ffffff;
+}
+.prize-picture:has(> img) > svg {
+  visibility: hidden;
+}
+.prize-picture > img {
+  object-fit: contain;
+}
+.prize-picture:not([data-expand]) > img {
+  padding: 0 1rem 1.5rem;
+  filter: drop-shadow(0 1.5rem 1.25rem rgba(5, 10, 31, 0.32));
+}
+
+/* El talón */
+.buy-side {
+  position: relative;
+  z-index: 1;
+  padding: 1.75rem var(--gutter) 2.5rem;
+}
+/* El borde del papel, con los medios círculos por los que se arranca */
+.buy-side::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 calc(100% - 1px);
+  height: 0.75rem;
+  background: radial-gradient(circle at 50% 0, transparent 0.5rem, var(--background) calc(0.5rem + 0.5px)) center / 1.5rem 100% repeat-x;
+}
+.buy-content,
+.buy-panel {
+  display: grid;
+  gap: 1.1rem;
+}
+.buy-content {
+  gap: 1.35rem;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+.buy-panel {
+  scroll-margin-top: 1rem;
+}
+.buy-panel .auth-submit-body {
+  padding-inline: 0.5rem;
+  font-size: 1.125rem;
+}
+.buy-price {
+  display: block;
+  padding-bottom: 0.12em;
+  font-size: 4.75rem;
+  line-height: 0.9;
+}
+.buy-facts {
+  display: grid;
+  gap: 0.5rem;
+  padding-block: 0.9rem;
+  border-block: 3px dashed var(--border-strong);
+}
+.buy-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+.buy-facts dd {
+  font-weight: 800;
+}
+.buy-safety {
+  display: flex;
+  gap: 0.6rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.buy-safety svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--success);
+}
+
+/* La barra del celular: el mismo papel. Es lo último de la página y se pega abajo, así nunca tapa el final ni el pie. */
+.buy-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  background: var(--background);
+  border-top: 1px solid var(--border-strong);
+}
+.buy-bar[data-arrived] {
+  visibility: hidden;
+}
+.buy-bar-price {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  padding: 0.9rem 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+}
+.buy-bar-price > .ticket-number {
+  font-size: 2.6rem;
+  line-height: 0.95;
+}
+.buy-bar-action {
+  display: grid;
+  place-items: center;
+  padding-inline: clamp(1rem, 7vw, 2rem);
+  border-left: 2px dashed var(--background);
+  background: var(--cta);
+  color: var(--on-cta);
+  font-size: 1.25rem;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.buy-bar-action:focus-visible {
+  outline: 3px solid var(--on-cta);
+  outline-offset: -6px;
+}
+
+.prize-details > .scene {
+  padding-inline: var(--gutter);
+}
+.prize-details .big-title {
+  --title-cap: 4.75rem;
+}
+.prize-includes {
+  margin-top: 1.25rem;
+  max-width: 40ch;
+  font-size: clamp(1.5rem, 2.4vw, 2.25rem);
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.prize-terms {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 3px dashed var(--border-strong);
+}
+
+/* Ninguna foto cargó: sin galería tampoco queda su franja */
+.prize-details > .scene:empty {
+  display: none;
+}
+
+/* Galería: una fila que se desliza; cada foto se ve entera, sea vertical u horizontal */
+.gallery {
+  container-type: inline-size;
+}
+.gallery-strip {
+  position: relative;
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gallery-strip {
+    scroll-behavior: smooth;
+  }
+}
+.gallery-strip > li {
+  flex: none;
+  width: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.gallery-photo {
+  container-type: size;
+  display: grid;
+  place-items: end center;
+  height: min(66svh, 46rem, 100cqi / var(--tallest));
+}
+.gallery-photo > img {
+  width: min(100cqw, 100cqh * var(--ratio));
+  height: auto;
+  aspect-ratio: var(--ratio);
+  border-radius: 1.25rem;
+}
+.gallery-photo:not([data-transparent]) > img {
+  background: var(--card);
+}
+.gallery figcaption {
+  padding-top: 1rem;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+.gallery-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.gallery-count {
+  font-weight: 700;
+}
+.gallery-arrow {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  cursor: pointer;
+}
+.gallery-arrow[aria-disabled="true"] {
+  background: var(--card);
+  color: var(--muted-foreground);
+  cursor: default;
+}
+.gallery-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr));
+  gap: 0.6rem;
+  grid-column: 1 / -1;
+}
+.gallery-thumbs button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: 0.7rem;
+  background: var(--card);
+  cursor: pointer;
+}
+.gallery-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gallery-thumbs button[aria-current] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.gallery-thumbs button:focus-visible {
+  outline: 3px solid var(--foreground);
+  outline-offset: 2px;
+}
+@media (scripting: none) {
+  .gallery-controls {
+    display: none;
+  }
+}
+
+/* Lo que recibe el foco no queda debajo de la barra */
+@media (max-width: 1023px) {
+  html:has(.buy-bar) {
+    scroll-padding-bottom: 6.5rem;
+  }
+}
+@media (min-width: 640px) {
+  .prize-page {
+    --gutter: 2rem;
+  }
+}
+@media (min-width: 1024px) {
+  main > .scene.prize-page {
+    --edge: max(2rem, (100vw - 78rem) / 2 + 0.5rem);
+    --gutter: 3rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(24.5rem + var(--edge));
+  }
+  .prize-stage-body {
+    min-height: max(100svh, 34rem);
+    padding-top: calc(var(--header) + 0.75rem);
+  }
+  .prize-stage-title,
+  .prize-details > .scene {
+    padding-left: var(--edge);
+  }
+  /* El marco de la foto empieza donde el título */
+  .prize-picture[data-expand] {
+    --closed: calc(1 - var(--expand, 1));
+    clip-path: inset(0 calc(var(--closed) * var(--gutter)) calc(var(--closed) * 1.5rem) calc(var(--closed) * var(--edge)) round calc(var(--closed) * 1.75rem));
+  }
+  .prize-picture[data-expand] {
+    min-height: 58svh;
+  }
+  /* Una foto vertical ocupa todo el alto, al lado del título */
+  .prize-stage-body[data-tall] {
+    flex-direction: row;
+  }
+  .prize-stage-body[data-tall] .prize-stage-title {
+    width: 56%;
+  }
+  .prize-stage-body[data-tall] .prize-picture {
+    margin-top: 0.5rem;
+  }
+  .buy-side {
+    grid-area: 1 / 2 / span 2;
+    padding: 0 var(--edge) 0 1.75rem;
+  }
+  .buy-side::before {
+    inset: 0 calc(100% - 1px) 0 auto;
+    width: 0.9rem;
+    height: auto;
+    background: radial-gradient(circle at 0 50%, transparent 0.6rem, var(--background) calc(0.6rem + 0.5px)) 0 0 / 100% 1.75rem repeat-y;
+  }
+  .buy-content {
+    position: sticky;
+    top: 0;
+    padding-block: calc(var(--header) + 0.75rem) 1.5rem;
+  }
+  .buy-bar {
+    display: none;
   }
 }
