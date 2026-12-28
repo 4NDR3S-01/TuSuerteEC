@@ -473,8 +473,9 @@ main > .scene:first-child:not([data-pin]),
 main > .scene:first-child > .scene-stage {
   padding-top: calc(var(--header) + 1rem);
 }
+/* El color del texto del botón se perdería sobre la escena */
 .scene :focus-visible {
-  outline-color: currentColor;
+  outline-color: var(--foreground);
 }
 /* Tinta azul noche sobre un color claro o vivo */
 :is(.scene, [data-step]):is([data-color="orange"], [data-color="gold"]),
@@ -487,7 +488,7 @@ main > .scene:first-child > .scene-stage {
   --border-strong: rgba(13, 27, 69, 0.5);
   --cta: #0d1b45;
   --on-cta: #ffffff;
-  --success: #047857;
+  --success: #065f46;
   --success-soft: #d9f2e8;
   --warning: #92400e;
   --warning-soft: #fdeccb;
@@ -516,8 +517,12 @@ main > .scene:first-child > .scene-stage {
   --info: #93c5fd;
   --info-soft: rgba(147, 197, 253, 0.16);
 }
-/* Un botón naranja se perdería sobre naranja o dorado */
+/* Un botón naranja se perdería sobre naranja o dorado, y los colores de estado solo se leen si son muy oscuros */
 :is(.scene, [data-step]):is([data-color="orange"], [data-color="gold"]) {
+  --success: #002a1b;
+  --warning: #3f1c00;
+  --danger: #4f0505;
+  --info: #0b1f5c;
   --accent: #0d1b45;
   --accent-hover: #1c2f6e;
   --accent-foreground: #ffffff;
@@ -588,6 +593,16 @@ html.lenis {
     animation-name: enter-float;
   }
 }
+/* Si las librerías no llegaron, nadie va a abrir el marco */
+.site[data-stacked] [data-expand] {
+  --expand: 1;
+}
+/* Mientras se comprueba si un tramo cabe en la pantalla */
+[data-measuring] * {
+  transform: none !important;
+  translate: none !important;
+  scale: none !important;
+}
 @keyframes enter-side {
   from {
     translate: 60vw 0;
@@ -615,7 +630,8 @@ html.lenis {
 .site[data-motion="on"] [data-pin][data-active] [data-step] {
   grid-area: 1 / 1;
 }
-.site[data-motion="on"] [data-pin][data-active] [data-step]:not([data-current]) {
+/* Un paso con color solo recibe clics donde ya se ve: su recorte también recorta el puntero */
+.site[data-motion="on"] [data-pin][data-active] [data-step]:not([data-current], [data-color]) {
   pointer-events: none;
 }
 .site[data-motion="on"] [data-sideways][data-active] [data-track] {
