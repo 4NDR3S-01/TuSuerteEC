@@ -4,6 +4,7 @@ import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '../../../lib/auth/get-user';
 import { prisma } from '../../../lib/db';
+import { ImageError, MIN_PRIZE_SIDE, PHOTO_FOLDERS, processImage } from '../../../lib/images';
 import { checkRateLimit } from '../../../lib/security/rate-limit';
 import {
   ALLOWED_MIME_TYPES,
@@ -70,13 +71,31 @@ export async function POST(request: Request) {
     );
   }
 
-  const fileName = `${randomUUID()}.${extension}`;
+  // Las fotos públicas se limpian (sin EXIF ni GPS) y se guardan siempre como WebP
+  let storedBytes: Uint8Array = bytes;
+  let storedMime = mimeType;
+  let storedExtension = extension;
+  let measures: { width: number; height: number; transparent: boolean } | null = null;
+  if (PHOTO_FOLDERS.includes(folder)) {
+    try {
+      const processed = await processImage(bytes, { minSide: folder === 'raffle-prizes' ? MIN_PRIZE_SIDE : undefined });
+      storedBytes = processed.bytes;
+      storedMime = 'image/webp';
+      storedExtension = 'webp';
+      measures = { width: processed.width, height: processed.height, transparent: processed.transparent };
+    } catch (error) {
+      if (error instanceof ImageError) return NextResponse.json({ error: error.message }, { status: 400 });
+      throw error;
+    }
+  }
+
+  const fileName = `${randomUUID()}.${storedExtension}`;
   const targetDir = path.join(UPLOADS_DIR, folder);
   await mkdir(targetDir, { recursive: true });
-  await writeFile(path.join(targetDir, fileName), bytes);
+  await writeFile(path.join(targetDir, fileName), storedBytes);
 
   await prisma.uploads.create({
-    data: { owner_id: user.id, folder, file_name: fileName, mime_type: mimeType, size: file.size },
+    data: { owner_id: user.id, folder, file_name: fileName, mime_type: storedMime, size: storedBytes.byteLength, ...measures },
   });
 
   return NextResponse.json({ url: `/api/files/${folder}/${fileName}` });

@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser } from '../../../../lib/auth/get-user';
 import { can } from '../../../../lib/auth/roles';
 import { prisma } from '../../../../lib/db';
+import { IMAGE_WIDTHS } from '../../../../lib/image-url';
+import { PHOTO_FOLDERS, readVariant } from '../../../../lib/images';
 import { ALLOWED_MIME_TYPES, PRIVATE_UPLOAD_FOLDERS, UPLOADS_DIR, isStoredFileName, isUploadFolder, type UploadFolder } from '../../../../lib/uploads';
 
 export const runtime = 'nodejs';
@@ -27,7 +29,7 @@ async function canOpenPrivateFile(user: { id: string; role: string }, folder: Up
   return upload?.owner_id === user.id;
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const segments = (await params).path;
 
   // Solo se aceptan rutas del tipo <carpeta>/<uuid>.<ext>, sin subdirectorios ni "..".
@@ -42,6 +44,17 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
 
   const isPrivate = PRIVATE_UPLOAD_FOLDERS.includes(folder);
 
+  // `?w=` solo aplica a las fotos públicas; en el resto se ignora
+  let variantWidth: number | null = null;
+  const requestedWidth = new URL(request.url).searchParams.get('w');
+  if (requestedWidth !== null && PHOTO_FOLDERS.includes(folder)) {
+    const width = Number(requestedWidth);
+    if (!(IMAGE_WIDTHS as readonly number[]).includes(width)) {
+      return NextResponse.json({ error: 'Ancho no válido' }, { status: 400 });
+    }
+    variantWidth = width;
+  }
+
   if (isPrivate) {
     // Responde 404 para no revelar si existe
     const user = await getCurrentUser();
@@ -49,10 +62,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
   }
 
   try {
-    const data = await readFile(path.join(UPLOADS_DIR, folder, fileName));
+    const data = variantWidth ? await readVariant(folder, fileName, variantWidth) : await readFile(path.join(UPLOADS_DIR, folder, fileName));
     return new NextResponse(new Uint8Array(data), {
       headers: {
-        'Content-Type': contentType,
+        'Content-Type': variantWidth ? 'image/webp' : contentType,
         'Cache-Control': isPrivate ? 'private, no-store' : 'public, max-age=31536000, immutable',
         'X-Content-Type-Options': 'nosniff',
         // Un PDF se descarga en vez de abrirse dentro del sitio

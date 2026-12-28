@@ -424,13 +424,16 @@ model audit_logs {
 // ---------------------------------------------------------------------------
 
 model uploads {
-  id         String   @id @default(uuid()) @db.Uuid
-  owner_id   String   @db.Uuid
-  folder     String
-  file_name  String   @unique
-  mime_type  String
-  size       Int
-  created_at DateTime @default(now()) @db.Timestamptz(6)
+  id          String   @id @default(uuid()) @db.Uuid
+  owner_id    String   @db.Uuid
+  folder      String
+  file_name   String   @unique
+  mime_type   String
+  size        Int
+  width       Int?
+  height      Int?
+  transparent Boolean?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
 
   owner profiles @relation(fields: [owner_id], references: [id], onDelete: Cascade)
 
