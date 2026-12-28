@@ -161,7 +161,7 @@
   font-weight: 800;
 }
 /* Páginas sin franja de color: dejan el espacio del menú al empezar */
-.site:not(:has(.page-band, .film)) main {
+.site:not(:has(.page-band, .film, main > .scene:first-child)) main {
   padding-top: var(--header);
 }
 .site-cta {
@@ -411,6 +411,236 @@
 }
 .page-band :focus-visible {
   outline-color: currentColor;
+}
+.page-band .big-title {
+  --title-cap: 4.75rem;
+}
+
+/*
+ * Título gigante (components/site/big-title.tsx). El título es el contenedor: 100cqi es su propio ancho.
+ * El tamaño respeta también el alto de la pantalla, la palabra más ancha, para no cortarla, y el largo, para caber en tres líneas.
+ */
+.site .big-title {
+  container-type: inline-size;
+  width: 100%;
+  font-weight: 850;
+}
+.big-title > span {
+  display: block;
+  font-size: min(var(--size), var(--title-cap, 100rem), 100cqi / var(--word));
+  line-height: 0.96;
+  overflow-wrap: anywhere;
+}
+.big-title > [data-scale="xl"] {
+  --size: clamp(3rem, min(15cqi, 34svh), 17rem);
+}
+.big-title > [data-scale="lg"] {
+  --size: clamp(2.6rem, min(11.5cqi, 25svh), 11rem);
+}
+.big-title > [data-scale="md"] {
+  --size: clamp(2.1rem, min(8.5cqi, 18svh), 7.5rem);
+}
+.big-title > [data-scale="sm"] {
+  --size: clamp(1.6rem, min(6.5cqi, 440cqi / var(--length), 12svh), 5rem);
+  font-stretch: 100%;
+}
+
+/*
+ * Escenas (components/site/scene.tsx): un color plano por escena. Cada una redefine los colores del tema,
+ * así las tarjetas, bordes y botones de adentro se leen sin tocarlos. También sirve en un paso: <div data-step data-color>.
+ */
+.scene,
+[data-step][data-color] {
+  background: var(--background);
+  color: var(--foreground);
+}
+.scene {
+  position: relative;
+  overflow-x: clip;
+  /* Un enlace interno deja la escena al ras: el menú flota sobre su color */
+  scroll-margin-top: -5.5rem;
+}
+@media (max-width: 640px) {
+  .scene {
+    scroll-margin-top: -4.5rem;
+  }
+}
+.scene:not([data-pin]),
+.scene-stage {
+  padding-block: clamp(4.5rem, 12svh, 9rem);
+}
+main > .scene:first-child:not([data-pin]),
+main > .scene:first-child > .scene-stage {
+  padding-top: calc(var(--header) + 1rem);
+}
+.scene :focus-visible {
+  outline-color: currentColor;
+}
+/* Tinta azul noche sobre un color claro o vivo */
+:is(.scene, [data-step]):is([data-color="orange"], [data-color="gold"]),
+:root:not([data-theme="dark"]) :is(.scene, [data-step]):is([data-color="sky"], [data-color="paper"]) {
+  --foreground: #0d1b45;
+  --muted-foreground: #0d1b45;
+  --card: #ffffff;
+  --muted: #edf1fb;
+  --border: rgba(13, 27, 69, 0.24);
+  --border-strong: rgba(13, 27, 69, 0.5);
+  --cta: #0d1b45;
+  --on-cta: #ffffff;
+  --success: #047857;
+  --success-soft: #d9f2e8;
+  --warning: #92400e;
+  --warning-soft: #fdeccb;
+  --danger: #b91c1c;
+  --danger-soft: #fde4e4;
+  --info: #1d4ed8;
+  --info-soft: #dfe8ff;
+}
+/* Tinta clara sobre un color profundo */
+:is(.scene, [data-step])[data-color="night"],
+[data-theme="dark"] :is(.scene, [data-step]):is([data-color="sky"], [data-color="paper"]) {
+  --foreground: #ffffff;
+  --muted-foreground: #cddbff;
+  --card: #17245a;
+  --muted: #1c2f6e;
+  --border: rgba(205, 219, 255, 0.25);
+  --border-strong: rgba(205, 219, 255, 0.45);
+  --cta: #ff7a1a;
+  --on-cta: #0d1b45;
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.16);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.16);
+  --danger: #fca5a5;
+  --danger-soft: rgba(248, 113, 113, 0.16);
+  --info: #93c5fd;
+  --info-soft: rgba(147, 197, 253, 0.16);
+}
+/* Un botón naranja se perdería sobre naranja o dorado */
+:is(.scene, [data-step]):is([data-color="orange"], [data-color="gold"]) {
+  --accent: #0d1b45;
+  --accent-hover: #1c2f6e;
+  --accent-foreground: #ffffff;
+}
+:is(.scene, [data-step])[data-color="orange"] {
+  --background: #ff7a1a;
+}
+:is(.scene, [data-step])[data-color="gold"] {
+  --background: #f2c03d;
+}
+:is(.scene, [data-step])[data-color="night"] {
+  --background: #0d1b45;
+}
+:is(.scene, [data-step])[data-color="sky"] {
+  --background: #cddbff;
+}
+:is(.scene, [data-step])[data-color="paper"] {
+  --background: #ffffff;
+}
+[data-theme="dark"] :is(.scene, [data-step])[data-color="orange"] {
+  --background: #e86a10;
+}
+[data-theme="dark"] :is(.scene, [data-step])[data-color="gold"] {
+  --background: #d4a025;
+}
+[data-theme="dark"] :is(.scene, [data-step])[data-color="night"] {
+  --background: #050a1f;
+}
+[data-theme="dark"] :is(.scene, [data-step])[data-color="sky"] {
+  --background: #1c2f6e;
+}
+[data-theme="dark"] :is(.scene, [data-step])[data-color="paper"] {
+  --background: #121d47;
+}
+
+/*
+ * Movimiento (components/motion). Sin la marca data-motion="on" todo va apilado: pasos y filas, uno debajo de otro.
+ * `data-active` marca los tramos que de verdad quedaron quietos.
+ */
+[data-track] {
+  display: grid;
+  gap: 1.5rem;
+}
+/* Lenis suaviza los enlaces internos. Con el suavizado del navegador, cada medición recorrería la página entera. */
+html.lenis {
+  scroll-behavior: auto !important;
+}
+[data-expand] {
+  height: 100svh;
+  overflow: clip;
+  clip-path: inset(calc((1 - var(--expand, 1)) * var(--frame-y, 12%)) calc((1 - var(--expand, 1)) * var(--frame-x, 10%)) round calc((1 - var(--expand, 1)) * 2rem));
+}
+[data-expand] > :is(img, picture > img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(calc(1.14 - 0.14 * var(--expand, 1)));
+}
+/* La foto ya está en su marco y la entrada corre sola: nada salta cuando llega el JavaScript */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  [data-expand] {
+    --expand: 0;
+  }
+  [data-enter] {
+    animation: enter-side 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  [data-enter="float"] {
+    animation-name: enter-float;
+  }
+}
+@keyframes enter-side {
+  from {
+    translate: 60vw 0;
+  }
+}
+@keyframes enter-float {
+  from {
+    scale: 0.82;
+  }
+}
+.site[data-motion="on"] :is([data-pin], [data-sideways])[data-active] {
+  height: calc((1 + var(--screens)) * 100svh);
+  overflow-x: clip;
+}
+.site[data-motion="on"] :is([data-pin], [data-sideways])[data-active] > * {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: clip;
+}
+/* Los pasos comparten el mismo lugar; su contenedor no lleva nada más */
+.site[data-motion="on"] [data-pin][data-active] :has(> [data-step]) {
+  display: grid;
+}
+.site[data-motion="on"] [data-pin][data-active] [data-step] {
+  grid-area: 1 / 1;
+}
+.site[data-motion="on"] [data-pin][data-active] [data-step]:not([data-current]) {
+  pointer-events: none;
+}
+.site[data-motion="on"] [data-sideways][data-active] [data-track] {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  overflow: visible;
+}
+.site[data-motion="on"] [data-sideways][data-active] [data-track] > * {
+  flex: none;
+}
+/* Cada línea del título se recorta con aire para tildes y colas de letra */
+.reveal-line-mask {
+  padding-block: 0.14em;
+  margin-bottom: -0.28em;
+}
+.reveal-line-mask:first-child {
+  margin-top: -0.14em;
+}
+.reveal-line-mask:last-child {
+  margin-bottom: -0.14em;
+}
+.count-shown {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
 }
 .site .prose-legal a {
   color: var(--foreground);

@@ -5,6 +5,7 @@ import "./site.css";
 import { AnnouncementBar } from "../../components/home/announcement-bar";
 import { SiteFooter } from "../../components/layout/site-footer";
 import { SiteHeader } from "../../components/layout/site-header";
+import { MotionRoot } from "../../components/motion/motion-root";
 import { prisma, toPlain } from "../../lib/db";
 
 // La barra de anuncios y las páginas públicas leen la base de datos en cada visita
@@ -26,6 +27,7 @@ export default async function PublicLayout({ children }: PublicLayoutProps) {
     <div className="site flex min-h-screen flex-col bg-[color:var(--background)] text-[color:var(--foreground)]">
       <AnnouncementBar event={alertEvent ? toPlain(alertEvent) : null} />
       <SiteHeader />
+      <MotionRoot />
       <main id="contenido" className="flex-1">
         {children}
       </main>

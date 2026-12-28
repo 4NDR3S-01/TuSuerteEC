@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import { BigTitle } from '../site/big-title';
 
 type PageBandProps = {
-  title: ReactNode;
+  title: string;
   description?: ReactNode;
   /** El color llega hasta detrás del menú flotante */
   color?: 'sky' | 'night' | 'orange' | 'gold';
@@ -26,8 +27,8 @@ export function PageBand({ title, description, color = 'sky', back, aside, overl
           </Link>
         )}
         <div className="flex flex-col gap-x-12 gap-y-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0 max-w-4xl">
-            <h1 className="text-[clamp(2.3rem,5.4vw,4.75rem)] [overflow-wrap:anywhere]">{title}</h1>
+          <div className="w-full min-w-0 max-w-4xl lg:flex-1">
+            <BigTitle as="h1">{title}</BigTitle>
             {description && <p className="mt-4 max-w-2xl text-pretty text-lg leading-relaxed">{description}</p>}
           </div>
           {aside && <div className="shrink-0">{aside}</div>}
