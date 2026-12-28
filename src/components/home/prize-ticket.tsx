@@ -1,14 +1,12 @@
 import Link from 'next/link';
 import type { PublicRaffle } from '../../lib/queries/public';
-import { formatDate } from '../../lib/raffle/labels';
 import { publicState } from '../../lib/raffle/public-state';
-import { openingAction } from '../../lib/site/opening';
+import { drawSentence, openingAction } from '../../lib/site/opening';
 
 /** El boleto del premio: el precio y la fecha en el cuerpo, y el talón que se arranca para participar */
 export function PrizeTicket({ raffle, now }: { raffle: PublicRaffle; now: Date }) {
   const { label, href, price } = openingAction(raffle, now);
   const state = publicState(raffle, now);
-  const draw = raffle.draw_date ? `Se sortea el ${formatDate(raffle.draw_date)}` : 'Fecha del sorteo por definir';
   return (
     <div className="prize-ticket">
       <div className="prize-ticket-body">
@@ -19,7 +17,7 @@ export function PrizeTicket({ raffle, now }: { raffle: PublicRaffle; now: Date }
         )}
         <div className="prize-ticket-terms">
           {state.key === 'upcoming' && <p className="font-bold">{state.label}</p>}
-          <p className={state.key === 'upcoming' ? '' : 'font-bold'}>{draw}</p>
+          <p className={state.key === 'upcoming' ? '' : 'font-bold'}>{drawSentence(raffle.draw_date)}</p>
           <p>Solo para mayores de 18 años</p>
         </div>
       </div>

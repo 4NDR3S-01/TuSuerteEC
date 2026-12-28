@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import type { PublicRaffle } from '../../lib/queries/public';
-import { formatDate, prizeCategory } from '../../lib/raffle/labels';
+import { prizeCategory } from '../../lib/raffle/labels';
 import { publicState } from '../../lib/raffle/public-state';
-import { openingAction, prizeFigure } from '../../lib/site/opening';
+import { drawSentence, openingAction, prizeFigure } from '../../lib/site/opening';
 import type { SceneColor } from '../../lib/site/scene-colors';
 import { PrizeImage } from '../raffles/prize-image';
 import { BigTitle } from '../site/big-title';
@@ -30,12 +30,16 @@ function Raffle({ raffle, now }: { raffle: PublicRaffle; now: Date }) {
   const Drawing = prizeCategory(raffle.prize_category).icon;
   const state = publicState(raffle, now);
   const figure = raffle.prize_category === 'cash' && raffle.cash_amount ? prizeFigure(raffle.cash_amount) : null;
+  const each = raffle.total_winners > 1 && 'para cada ganador';
   const byPlan = raffle.entry_mode === 'subscribers_only';
   return (
     <article className="more-raffle">
       <div className="more-raffle-picture" data-transparent={photo?.transparent ? '' : undefined}>
-        {figure ? (
-          <p className="more-raffle-amount"><span className="ticket-number" style={{ '--length': figure.length } as CSSProperties}>{figure}</span></p>
+        {figure && !photo ? (
+          <p className="more-raffle-amount">
+            <span className="ticket-number" style={{ '--length': figure.length } as CSSProperties}>{figure}</span>
+            {each}
+          </p>
         ) : (
           <Drawing strokeWidth={0.75} aria-hidden />
         )}
@@ -44,7 +48,9 @@ function Raffle({ raffle, now }: { raffle: PublicRaffle; now: Date }) {
       <div className="more-raffle-ticket">
         <div className="min-w-0">
           <h3><Link href={`/sorteos/${raffle.id}`}>{raffle.title}</Link></h3>
-          <p>{state.key === 'upcoming' ? state.label : raffle.draw_date ? `Se sortea el ${formatDate(raffle.draw_date)}` : 'Fecha del sorteo por definir'}</p>
+          {/* La foto ocupa el lugar de la cifra */}
+          {figure && photo && <p className="font-bold">{figure} {each}</p>}
+          <p>{state.key === 'upcoming' ? state.label : drawSentence(raffle.draw_date)}</p>
         </div>
         <p className={byPlan ? 'more-raffle-plan' : 'ticket-number more-raffle-price'}>{openingAction(raffle, now).price}</p>
       </div>

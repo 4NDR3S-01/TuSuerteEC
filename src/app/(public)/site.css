@@ -775,22 +775,25 @@ main > .scene:first-child.opening-scene {
   padding: 0;
 }
 .opening {
-  /* Alto del título, cuánto lo tapa la foto (nada si la letra es chica: perdería tildes y colas), y márgenes del marco a los lados y abajo */
-  --overlap: clamp(-0.25rem, (var(--line) - 0.5rem) * 0.4, 0.4rem);
+  /* Cuánto tapa la foto al título (según el tamaño real de la letra), y márgenes del marco a los lados y abajo */
+  --overlap: calc(var(--letter) * var(--tuck));
   --side: 1rem;
   --foot: 8.25rem;
   --notice: 0rem;
   position: relative;
+  display: flex;
+  flex-direction: column;
   height: 100svh;
   padding-top: var(--header);
   overflow: clip;
 }
-/* Con el aviso de un evento encima, el boleto sube para seguir entrando en la primera pantalla */
+/* Con el aviso de un evento encima, el premio deja sitio al boleto, que sube (ver .prize-ticket) */
 .site:has(> [data-announcement-bar]) .opening {
   --notice: 5.5rem;
 }
 .opening-title {
   display: flex;
+  flex: none;
   flex-direction: column;
   justify-content: flex-end;
   height: var(--title);
@@ -803,15 +806,16 @@ main > .scene:first-child.opening-scene {
  */
 .opening {
   --line: calc((100vw - 2 * var(--side)) / var(--width));
-}
-.opening .big-title > span {
   --fit: max(
     min(var(--title) / 0.96, var(--line)),
     min(var(--title) / 1.92, var(--line) * 1.6),
     min(var(--title) / 2.88, var(--line) * 2.64),
     var(--small, 0px)
   );
-  font-size: min(var(--fit), 100cqi / (var(--word) * 1.08));
+  --letter: min(var(--fit), (100vw - 2 * var(--side)) / (var(--word) * 1.08));
+}
+.opening .big-title > span {
+  font-size: var(--letter);
 }
 @media (max-width: 767px) {
   .opening {
@@ -821,7 +825,7 @@ main > .scene:first-child.opening-scene {
   .opening[data-short] {
     --title: min(21svh, (100vw - 2 * var(--side)) / (var(--word) * 1.08) * 0.97 * var(--lines));
   }
-  .opening .big-title > span {
+  .opening {
     --small: max(min(var(--title) / 3.84, var(--line) * 3.2), min(var(--title) / 4.8, var(--line) * 4), min(var(--title) / 5.76, var(--line) * 4.8));
   }
 }
@@ -855,11 +859,23 @@ main > .scene:first-child.opening-scene {
   background: var(--card);
   transform: translate(-50%, calc(-50% + var(--closed) * var(--shift))) scale(calc(var(--rest) + (1 - var(--rest)) * var(--expand)));
 }
+/* Sin esa división, la foto ocupa la pantalla desde el principio y solo crece el marco */
+@supports not (transform: scale(tan(atan2(100vw - 1rem, 100svh)))) {
+  .opening-photo[data-expand] > img {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+  }
+}
+/* Si la foto no carga no hay nada que crecer: la escena no se queda quieta */
+.site[data-motion="on"] .scene[data-pin][data-active]:has(.opening-photo:empty) {
+  height: 100svh;
+}
 
-/* Un producto sin fondo pisa el título un poco más: sobre el color liso se entiende igual */
 .opening-product {
   position: absolute;
-  inset: calc(var(--header) + var(--title) - 0.75rem) -1rem calc(var(--foot) + var(--notice) + 2rem);
+  inset: calc(var(--header) + var(--title) - var(--overlap)) -1rem calc(var(--foot) + var(--notice) + 2rem);
 }
 .opening-product img {
   width: 100%;
@@ -896,7 +912,7 @@ main > .scene:first-child.opening-scene {
   --around: 6.25rem;
 }
 .opening.opening[data-opening="amount"]:not([data-picture="none"]) {
-  --title: min(30svh, var(--figure-line) * 0.86 + var(--around));
+  --title: min(30svh, var(--figure-line) * 1.04 + var(--around));
   --overlap: -0.5rem;
 }
 .site .opening-name {
@@ -905,9 +921,10 @@ main > .scene:first-child.opening-scene {
 }
 .opening-amount > .ticket-number {
   display: block;
-  font-size: min(var(--figure-line), (var(--title) - var(--around)) / 0.86);
+  font-size: min(var(--figure-line), (var(--title) - var(--around)) / 1.04);
   line-height: 0.82;
-  padding-top: 0.06em;
+  /* Abajo queda sitio para la coma de los centavos */
+  padding-block: 0.06em 0.16em;
 }
 .opening-each {
   display: block;
@@ -924,12 +941,15 @@ main > .scene:first-child.opening-scene {
   --paper-color: var(--bar);
   --stub-color: #0d1b45;
   --stub-text: #ffffff;
-  position: absolute;
-  inset: auto 0 calc(0.75rem + var(--notice));
+  --edge: 0.75rem;
+  /* Pegado al borde de abajo de la pantalla: con un aviso encima, de cualquier alto, el botón sigue a la vista y baja al irse el aviso */
+  position: sticky;
+  bottom: var(--edge);
   z-index: 1;
   display: grid;
+  flex: none;
   width: min(100% - 1.5rem, 58rem);
-  margin-inline: auto;
+  margin: auto auto var(--edge);
   color: var(--ticket-text, #0d1b45);
   filter: drop-shadow(0 0 1px rgba(5, 10, 31, 0.4)) drop-shadow(0 10px 22px rgba(5, 10, 31, 0.28));
 }
@@ -971,6 +991,7 @@ main > .scene:first-child.opening-scene {
 }
 .prize-ticket-price {
   display: block;
+  padding-bottom: 0.14em;
   font-size: 2.8rem;
   line-height: 0.85;
 }
@@ -1028,25 +1049,23 @@ main > .scene:first-child.opening-scene {
   .opening {
     --title: min(30svh, var(--line) * 7.6);
     --side: max(4vw, (100vw - 90rem) / 2);
-    --overlap: clamp(-0.4rem, (var(--line) - 2rem) * 0.5, 1rem);
     --foot: 4.25rem;
   }
   .opening.opening[data-picture="none"] {
     --title: 60svh;
   }
   .opening.opening[data-opening="amount"]:not([data-picture="none"]) {
-    --title: min(36svh, var(--figure-line) * 0.86 + var(--around));
+    --title: min(36svh, var(--figure-line) * 1.04 + var(--around));
   }
   .opening-product {
-    inset: calc(var(--header) + var(--title) * 0.8) var(--side) calc(var(--foot) + var(--notice) + 2rem);
+    inset: calc(var(--header) + var(--title) - var(--overlap)) var(--side) calc(var(--foot) + var(--notice) + 2rem);
   }
   /* Un título corto cruza la pantalla en una línea, y la foto gana el resto */
   .opening[data-short]:not([data-picture="none"]) {
     --title: min(30svh, var(--line) * 0.98);
-    --overlap: calc(var(--title) * 0.14);
+    --letter: calc(var(--title) / 0.98);
   }
   .opening[data-short]:not([data-picture="none"]) .big-title > span {
-    font-size: calc(var(--title) / 0.98);
     white-space: nowrap;
   }
   .opening-drawing {
@@ -1055,7 +1074,7 @@ main > .scene:first-child.opening-scene {
   }
   .prize-ticket {
     grid-template-columns: minmax(0, 1fr) auto;
-    bottom: calc(1.25rem + var(--notice));
+    --edge: 1.25rem;
   }
   .prize-ticket-body {
     --notch-a: 100% 0;
@@ -1072,6 +1091,7 @@ main > .scene:first-child.opening-scene {
     gap: 0.75rem;
   }
   .prize-ticket-price {
+    padding-bottom: 0;
     font-size: 4.25rem;
     line-height: 0.8;
   }
@@ -1138,14 +1158,25 @@ main > .scene:first-child.opening-scene {
   }
   .prize-ticket {
     position: relative;
-    inset: auto;
-    margin-top: 1.5rem;
+    bottom: auto;
+    margin-block: 1.5rem 0;
   }
 }
 
 /* De cerca: la foto llega a tres bordes de la pantalla y el texto corto ocupa el resto */
 .close-ups.close-ups {
   padding: 0;
+}
+/* Fotos que no cargaron: con una sola pantalla no hay relevo, y sin ninguna no hay escena */
+.site[data-motion="on"] .scene[data-pin][data-active]:has(.close-up:only-child) {
+  height: 100svh;
+}
+.site[data-motion="on"] .close-up:first-child {
+  clip-path: none !important;
+}
+.scene:has(> .close-ups > :empty),
+.scene.close-ups:has(> :empty) {
+  display: none;
 }
 .close-up {
   display: flex;
@@ -1351,8 +1382,11 @@ html:has(.film) {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
   container-type: inline-size;
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 .more-raffle-amount > span {
   font-size: min(80cqi / (var(--length) * 0.44), 20rem);

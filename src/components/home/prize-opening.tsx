@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { PublicRaffle } from '../../lib/queries/public';
 import { prizeCategory } from '../../lib/raffle/labels';
-import { openingFor, prizeFigure } from '../../lib/site/opening';
+import { openingFor, prizeFigure, titleTuck } from '../../lib/site/opening';
 import type { SceneColor } from '../../lib/site/scene-colors';
 import { textWidth, widestWord } from '../../lib/site/title-scale';
 import { PrizeImage } from '../raffles/prize-image';
@@ -20,7 +20,7 @@ export function PrizeOpening({ raffle, color, now, id }: { raffle: PublicRaffle;
   const picture = !photo ? null : opening === 'amount' ? (photo.transparent ? 'float' : 'expand') : opening;
   const Drawing = prizeCategory(raffle.prize_category).icon;
   const figure = prizeFigure(raffle.cash_amount ?? 0);
-  const size = { '--width': textWidth(raffle.title).toFixed(2), '--word': widestWord(raffle.title).toFixed(2), '--lines': raffle.title.trim().includes(' ') ? 2 : 1, '--figure': figure.length } as CSSProperties;
+  const size = { '--width': textWidth(raffle.title).toFixed(2), '--word': widestWord(raffle.title).toFixed(2), '--lines': raffle.title.trim().includes(' ') ? 2 : 1, '--tuck': titleTuck(raffle.title), '--figure': figure.length } as CSSProperties;
   const alt = `Premio: ${raffle.prize_description}`;
 
   return (

@@ -19,7 +19,7 @@ export function RaffleNumbers({ raffle, color }: { raffle: PublicRaffle; color: 
             <Row label="Cada boleto" value={formatPrice(raffle.ticket_price)} />
           )}
           <Row label="Se sortea el" value={formatDate(raffle.draw_date)} />
-          <Row label="Se reparte entre" value={`${raffle.total_winners} ${raffle.total_winners === 1 ? 'ganador' : 'ganadores'}`} count={raffle.total_winners > 1 ? raffle.total_winners : null} />
+          <Row label="Ganadores" value={String(raffle.total_winners)} count={raffle.total_winners > 1 ? raffle.total_winners : null} />
           {goal === 0 && (
             <div data-reveal="rise">
               <dt>Avance de la meta</dt>

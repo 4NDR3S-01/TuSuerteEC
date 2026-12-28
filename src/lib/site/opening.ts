@@ -1,4 +1,4 @@
-import { formatPrice } from '../format';
+import { formatDate, formatPrice } from '../format';
 import type { PublicRaffle } from '../queries/public';
 import type { RafflePhoto } from '../raffle/photos';
 import { publicState } from '../raffle/public-state';
@@ -24,3 +24,8 @@ export function openingAction(raffle: PublicRaffle, now: Date): { label: string;
 
 /** El monto de un premio en letras gigantes: los centavos solo se escriben si los hay */
 export const prizeFigure = (amount: number) => formatPrice(amount).replace(/,00$/, '');
+
+/** Cuánto tapa la foto al título, en em: el pie de las letras, o casi nada si alguna baja de la línea y perdería su forma */
+export const titleTuck = (title: string) => (/[gjpqyçQ,;()]/.test(title) ? -0.05 : 0.17);
+
+export const drawSentence = (drawDate: string | null) => (drawDate ? `Se sortea el ${formatDate(drawDate)}` : 'Fecha del sorteo por definir');

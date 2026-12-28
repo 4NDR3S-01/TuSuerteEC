@@ -2,7 +2,8 @@ import type { CSSProperties } from 'react';
 import { titleScale, widestWord } from '../../lib/site/title-scale';
 
 type BigTitleProps = {
-  as?: 'h1' | 'h2';
+  /** `p` para un texto corto que no abre una sección */
+  as?: 'h1' | 'h2' | 'p';
   children: string;
   className?: string;
 };

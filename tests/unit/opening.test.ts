@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PublicRaffle } from '../../src/lib/queries/public';
 import type { RafflePhoto } from '../../src/lib/raffle/photos';
-import { openingAction, openingFor, prizeFigure } from '../../src/lib/site/opening';
+import { drawSentence, openingAction, openingFor, prizeFigure, titleTuck } from '../../src/lib/site/opening';
 
 const photo = (transparent: boolean): RafflePhoto => ({ url: '/api/files/raffle-prizes/a.webp', caption: null, width: 1600, height: 900, transparent });
 const cutout = [photo(true)];
@@ -68,5 +68,21 @@ describe('botón y precio de la portada', () => {
 describe('monto del premio', () => {
   it('escribe los centavos solo si los hay', () => {
     expect([prizeFigure(1500), prizeFigure(12500.5), prizeFigure(100)]).toEqual(['$1.500', '$12.500,50', '$100']);
+  });
+});
+
+describe('cuánto tapa la foto al título', () => {
+  it('casi nada si alguna letra baja de la línea', () => {
+    expect(['Galápagos', 'Consola y televisor', 'Auto, moto'].map(titleTuck)).toEqual([-0.05, -0.05, -0.05]);
+  });
+
+  it('el pie de las letras si ninguna baja', () => {
+    expect(['Auto cero kilómetros', 'MOTO HONDA'].map(titleTuck)).toEqual([0.17, 0.17]);
+  });
+});
+
+describe('fecha del sorteo', () => {
+  it('se lee en una frase, también sin fecha', () => {
+    expect([drawSentence('2027-01-22T17:00:00Z'), drawSentence(null)]).toEqual(['Se sortea el 22 de enero de 2027', 'Fecha del sorteo por definir']);
   });
 });
