@@ -50,13 +50,22 @@ export function MotionRoot() {
     let size = { width: window.innerWidth, height: window.innerHeight };
 
     const start = async () => {
+      let effects: typeof import('./effects');
       try {
-        const { startMotion } = await import('./effects');
-        if (!alive || stop || !allowed.matches) return;
-        stop = startMotion(site, place);
-        place = null;
+        effects = await import('./effects');
       } catch {
         // Sin las librerías la página queda apilada y completa
+        site.dataset.stacked = '';
+        return;
+      }
+      if (!alive || stop || !allowed.matches) return;
+      try {
+        delete site.dataset.stacked;
+        stop = effects.startMotion(site, { place, restart: apply });
+        place = null;
+      } catch (error) {
+        site.dataset.stacked = '';
+        console.error('No se pudo iniciar el movimiento de la página', error);
       }
     };
     const halt = () => {
@@ -67,12 +76,14 @@ export function MotionRoot() {
       halt();
       if (allowed.matches) void start();
     };
-    // Al girar o cambiar el tamaño se mide todo otra vez. En el celular, la barra del navegador que aparece y desaparece no cuenta.
+    // Al girar o cambiar el tamaño se mide todo otra vez. En el celular, la barra del navegador que aparece y desaparece no cuenta; la pantalla dividida sí.
     const onResize = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         const { innerWidth: width, innerHeight: height } = window;
-        const changed = width !== size.width || (!touch.matches && height !== size.height);
+        const split = Math.abs(height - size.height) > size.height * 0.25;
+        if (width === size.width && height !== size.height && touch.matches && !split) return;
+        const changed = width !== size.width || height !== size.height;
         size = { width, height };
         if (changed) apply();
       }, 180);

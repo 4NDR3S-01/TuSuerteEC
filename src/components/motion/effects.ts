@@ -9,10 +9,32 @@ gsap.registerPlugin(ScrollTrigger, SplitText);
 /** Parte del recorrido horizontal en que la fila está quieta, al empezar y al terminar */
 const REST = 0.06;
 
-type Focus = (target: HTMLElement) => number | null;
-type Still = { focus: Focus };
+/** Relevo de los pasos, en partes del turno de cada uno: cuándo termina de entrar, empieza a salir y empieza a taparlo un paso con color */
+const ENTERED = 0.2;
+const LEAVING = 0.84;
+const COVERING = 0.76;
+
+type Still = {
+  section: HTMLElement;
+  stage: HTMLElement;
+  /** Posición de la página en que `target` se ve entero, o null si ya se ve */
+  focus: (target: HTMLElement) => number | null;
+};
 
 const top = (element: Element) => element.getBoundingClientRect().top;
+
+/** Tamaño de pantalla en que cada tramo no cupo: con el mismo tamaño no se vuelve a intentar */
+const tooTall = new WeakMap<HTMLElement, string>();
+const screenSize = () => `${window.innerWidth}x${window.innerHeight}`;
+
+/** Mide sin las transformaciones: un paso que todavía está entrando no cuenta como contenido que sobra */
+function fits(section: HTMLElement, stage: HTMLElement): boolean {
+  section.dataset.measuring = '';
+  const fit = stage.scrollHeight <= stage.clientHeight + 1;
+  delete section.dataset.measuring;
+  if (!fit) tooTall.set(section, screenSize());
+  return fit;
+}
 
 /**
  * Convierte un tramo en escena quieta: el CSS fija su único hijo mientras se recorren `screens` pantallas.
@@ -20,10 +42,10 @@ const top = (element: Element) => element.getBoundingClientRect().top;
  */
 function hold(section: HTMLElement, screens: number): HTMLElement | null {
   const stage = section.firstElementChild as HTMLElement | null;
-  if (!stage || section.childElementCount !== 1 || !(screens > 0)) return null;
+  if (!stage || section.childElementCount !== 1 || !(screens > 0) || tooTall.get(section) === screenSize()) return null;
   section.style.setProperty('--screens', String(screens));
   section.dataset.active = '';
-  if (stage.scrollHeight <= stage.clientHeight + 1) return stage;
+  if (fits(section, stage)) return stage;
   release(section);
   return null;
 }
@@ -49,11 +71,11 @@ function pin(section: HTMLElement, stage: HTMLElement): Still {
     const line = gsap.timeline({ defaults: { immediateRender: false } });
     group.forEach((step, index) => {
       if (step.dataset.color) {
-        if (index > 0) line.fromTo(step, { clipPath: 'inset(100% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.44, ease: 'power2.inOut', immediateRender: true }, index - 0.24);
+        if (index > 0) line.fromTo(step, { clipPath: 'inset(100% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: ENTERED + 1 - COVERING, ease: 'power2.inOut', immediateRender: true }, index - 1 + COVERING);
         return;
       }
-      if (index > 0) line.fromTo(step, { opacity: 0, y: 56 }, { opacity: 1, y: 0, duration: 0.2, ease: 'power2.out', immediateRender: true }, index);
-      if (index < count - 1) line.fromTo(step, { opacity: 1, y: 0 }, { opacity: 0, y: -56, duration: 0.16, ease: 'power2.in' }, index + 0.84);
+      if (index > 0) line.fromTo(step, { opacity: 0, y: 56 }, { opacity: 1, y: 0, duration: ENTERED, ease: 'power2.out', immediateRender: true }, index);
+      if (index < count - 1) line.fromTo(step, { opacity: 1, y: 0 }, { opacity: 0, y: -56, duration: 1 - LEAVING, ease: 'power2.in' }, index + LEAVING);
     });
     line.set({}, {}, count);
     const mark = (progress: number) => {
@@ -65,10 +87,16 @@ function pin(section: HTMLElement, stage: HTMLElement): Still {
     return { group, trigger };
   });
   return {
+    section,
+    stage,
     focus(target) {
       for (const { group, trigger } of marks) {
         const index = group.findIndex((step) => step.contains(target));
-        if (index < 0 || group[index].hasAttribute('data-current')) continue;
+        if (index < 0) continue;
+        const turn = trigger.progress * group.length - index;
+        const entered = index === 0 || turn >= ENTERED;
+        const leaves = index < group.length - 1 && turn > (group[index + 1].dataset.color ? COVERING : LEAVING);
+        if (entered && !leaves) continue;
         return trigger.start + ((index + 0.5) / group.length) * (trigger.end - trigger.start);
       }
       return null;
@@ -83,8 +111,11 @@ function sideways(section: HTMLElement, stage: HTMLElement, track: HTMLElement):
   line.fromTo(track, { x: 0 }, { x: () => -distance(), duration: 1, ease: 'none' }, REST).set({}, {}, 1 + REST * 2);
   const trigger = ScrollTrigger.create({ ...range(section, stage), animation: line, invalidateOnRefresh: true });
   return {
+    section,
+    stage,
     focus(target) {
-      if (!track.contains(target)) return null;
+      // Si la fila cabe entera no hay a dónde moverla
+      if (!track.contains(target) || distance() === 0) return null;
       const { left, right } = target.getBoundingClientRect();
       if (left >= 0 && right <= section.clientWidth) return null;
       const center = (left + right) / 2 - track.getBoundingClientRect().left;
@@ -108,6 +139,8 @@ function revealLines(title: HTMLElement) {
   SplitText.create(title, {
     type: 'lines',
     mask: 'lines',
+    // El texto queda en las líneas y el lector de pantalla lo lee igual
+    aria: 'none',
     linesClass: 'reveal-line',
     autoSplit: true,
     onSplit: (split) =>
@@ -192,11 +225,12 @@ function keepPlace(main: HTMLElement, change: () => void) {
 /**
  * Pone en marcha el movimiento de la página actual y devuelve cómo deshacerlo.
  * `place` es la posición a la que se vuelve (atrás o recarga); sin ella se conserva lo que la persona está viendo.
- * `leaving`: la página se va, no hace falta cuidar el lugar.
+ * `restart` vuelve a empezar cuando un tramo deja de caber en la pantalla.
+ * `leaving`: la página se va, no hace falta cuidar el lugar. La película de la portada (`.film`) se mueve sola y queda aparte.
  */
-export function startMotion(site: HTMLElement, place: number | null): (leaving?: boolean) => void {
+export function startMotion(site: HTMLElement, { place, restart }: { place: number | null; restart: () => void }): (leaving?: boolean) => void {
   const main = site.querySelector('main') ?? site;
-  const all = (selector: string) => Array.from(main.querySelectorAll<HTMLElement>(selector));
+  const all = (selector: string) => Array.from(main.querySelectorAll<HTMLElement>(selector)).filter((element) => !element.closest('.film'));
   const isBelow = (element: HTMLElement) => top(element) >= window.innerHeight;
   const below = new Set(all('[data-reveal], [data-enter], [data-count]').filter(isBelow));
   const stills: Still[] = [];
@@ -273,18 +307,34 @@ export function startMotion(site: HTMLElement, place: number | null): (leaving?:
     const sizes = new ResizeObserver(remeasure);
     [main, ...all('[data-track]')].forEach((element) => sizes.observe(element));
 
+    // Lo que crece dentro de un tramo quieto no cambia el alto de la página: se vigila aparte para no recortarlo
+    const refit = gsap.delayedCall(0.1, () => { if (stills.some(({ section, stage }) => !fits(section, stage))) restart(); }).pause();
+    const contents = new ResizeObserver(() => { refit.restart(true); });
+    const watchContents = () => stills.forEach(({ stage }) => [stage, ...stage.querySelectorAll('*')].forEach((element) => contents.observe(element)));
+    watchContents();
+
     // Con un diálogo o el menú del celular abiertos, la página de atrás no se mueve
     const watch = () => {
       if (site.querySelector('dialog[open], [aria-modal="true"], #menu-movil')) lenis.stop();
       else lenis.start();
     };
-    const dialogs = new MutationObserver(watch);
-    dialogs.observe(site, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'aria-modal'] });
+    const changes = new MutationObserver((records) => {
+      watch();
+      if (records.some(({ type, target }) => type === 'childList' && stills.some(({ stage }) => stage.contains(target)))) watchContents();
+    });
+    changes.observe(site, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'aria-modal'] });
     watch();
 
     // Con el teclado manda el navegador: se corta la inercia y, si el foco cae en algo que no está a la vista, se va hasta allí
-    const onKey = () => lenis.reset();
+    // Al pulsar con el ratón o el dedo también hay foco, pero mover la página ahí haría perder el clic
+    let pressing = false;
+    const onPress = () => { pressing = true; };
+    const onKey = () => {
+      pressing = false;
+      lenis.reset();
+    };
     const onFocus = (event: FocusEvent) => {
+      if (pressing) return;
       for (const still of stills) {
         const position = still.focus(event.target as HTMLElement);
         if (position === null) continue;
@@ -293,15 +343,19 @@ export function startMotion(site: HTMLElement, place: number | null): (leaving?:
         return;
       }
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPress, true);
+    window.addEventListener('keydown', onKey, true);
     main.addEventListener('focusin', onFocus);
 
     cleanups.push(() => {
       refresh.kill();
       sizes.disconnect();
-      dialogs.disconnect();
+      refit.kill();
+      contents.disconnect();
+      changes.disconnect();
       main.removeEventListener('load', remeasure, true);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPress, true);
+      window.removeEventListener('keydown', onKey, true);
       main.removeEventListener('focusin', onFocus);
     });
     ScrollTrigger.refresh();
