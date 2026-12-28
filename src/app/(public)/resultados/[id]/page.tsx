@@ -1,10 +1,16 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 
-import { PageBand } from "../../../../components/layout/page-band";
 import { DrawVerifier } from "../../../../components/raffles/draw-verifier";
-import { Badge, Notice } from "../../../../components/ui/kit";
+import { WinnerTicket } from "../../../../components/raffles/winner-ticket";
+import { BigTitle } from "../../../../components/site/big-title";
+import { SCENE_WRAP, Scene } from "../../../../components/site/scene";
+import { Badge } from "../../../../components/ui/kit";
 import { prisma, toPlain } from "../../../../lib/db";
+import { DRAW_ALGORITHM } from "../../../../lib/raffle/draw-algorithm";
 import { publicState } from "../../../../lib/raffle/public-state";
 import { eligibleEntriesWhere } from "../../../../lib/raffle/raffle-algorithm";
 import { ENTRY_MODES, FORFEIT_REASONS, PUBLIC_WINNER_STATUS, abbreviateName, formatDateTime } from "../../../../lib/raffle/labels";
@@ -50,6 +56,8 @@ async function loadResult(id: string) {
   });
 }
 
+type Result = NonNullable<Awaited<ReturnType<typeof loadResult>>>;
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const raffle = await loadResult((await params).id);
   return raffle
@@ -67,128 +75,191 @@ export default async function RaffleResultPage({ params }: PageProps) {
     orderBy: { ticket_number: "asc" },
   });
   const tickets = entries.map((entry) => entry.ticket_number);
-  const drawn = raffle.status !== "closed" && raffle.draw_seed;
-  const pendingResult = publicState(toPlain(raffle), new Date()).key === "pending_result";
-  // Un puesto puede haber pasado por varios boletos: el actual y los que lo perdieron
-  const positions = Array.from(new Set(raffle.winners.map((winner) => winner.prize_position))).map((position) => {
-    const history = raffle.winners.filter((winner) => winner.prize_position === position);
-    return { position, current: history.find((winner) => winner.status !== "forfeited"), previous: history.filter((winner) => winner.status === "forfeited") };
-  });
+  const drawn = raffle.status !== "closed";
   const byDrawOrder = [...raffle.winners].sort((a, b) => (a.draw_order ?? 0) - (b.draw_order ?? 0));
-  const legacy = drawn && raffle.draw_algorithm !== "sha256-v1";
+  const { draw_seed: seed, draw_commitment: commitment, entries_hash: entriesHash } = raffle;
+  // Los sorteos de la versión anterior no publicaron con qué repetir el cálculo
+  const legacy = drawn && !(seed && commitment && entriesHash && raffle.draw_algorithm === DRAW_ALGORITHM);
 
   return (
     <>
-      <PageBand color="night" title={raffle.title} description={raffle.prize_description} back={{ href: "/resultados", label: "Todos los resultados" }}>
-        {drawn ? (
-          <section aria-label="Ganadores" className="mt-8">
-            <ul className="divide-y divide-white/25 border-y border-white/25">
-              {positions.map(({ position, current, previous }) => {
-                const status = current ? (PUBLIC_WINNER_STATUS[current.status] ?? PUBLIC_WINNER_STATUS.pending_contact) : null;
-                return (
-                  <li key={position} className="grid items-center gap-x-8 gap-y-3 py-6 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-                    <span className={`ticket-number leading-[0.85] text-[#ff7a1a] ${positions.length === 1 ? "text-[clamp(5rem,14vw,10rem)]" : "text-6xl sm:text-7xl"}`}>{current ? current.raffle_entries?.ticket_number : "Desierto"}</span>
-                    <div>
-                      <p className="text-xl font-bold sm:text-2xl">{current ? abbreviateName(current.profiles?.full_name) : "No quedaron boletos para un suplente"}</p>
-                      <p className="text-[#cddbff]">{positions.length > 1 ? `${position}.º lugar` : "Boleto ganador"}</p>
-                      {previous.length > 0 && (
-                        <ul className="mt-3 space-y-1 text-sm text-[#cddbff]">
-                          {previous.map((winner) => (
-                            <li key={winner.id}>
-                              Antes: boleto {winner.raffle_entries?.ticket_number}. {FORFEIT_REASONS[winner.forfeit_reason ?? ""] ?? "Perdió el puesto"} ({formatDateTime(winner.forfeited_at)})
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                    {status && <Badge tone={status.tone} className="justify-self-start">{status.label}</Badge>}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ) : (
-          <p className="mt-8 max-w-2xl border-t border-white/25 pt-6 text-lg">
-            {pendingResult
-              ? "La fecha ya pasó y el resultado todavía no está publicado. Te avisaremos aquí mismo."
-              : `El sorteo aún no se realiza. Está programado para el ${formatDateTime(raffle.draw_date)}.`}{" "}
-            Ya puedes ver el compromiso de la semilla y la lista de boletos que participan.
-          </p>
-        )}
-      </PageBand>
+      <Scene color={drawn ? "gold" : "night"} className="result-opening">
+        <div className={SCENE_WRAP}>
+          <Link href="/resultados" className="inline-flex min-h-11 items-center gap-2 font-semibold underline-offset-4 hover:underline">
+            <ArrowLeft className="size-4" aria-hidden /> Todos los resultados
+          </Link>
+          <BigTitle as="h1">{raffle.title}</BigTitle>
+          <p className="mt-3 text-lg">{raffle.prize_description}</p>
+          {drawn ? <Winners winners={raffle.winners} /> : <Waiting raffle={raffle} />}
+        </div>
+      </Scene>
 
-      <div className="mx-auto grid w-full max-w-7xl gap-x-14 gap-y-10 px-4 py-12 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="space-y-6">
-        {drawn && !legacy && raffle.draw_commitment && raffle.entries_hash && (
-          <div className="space-y-5 rounded-3xl bg-[color:var(--muted)] p-6 sm:p-8">
-            <div>
-              <h2 className="text-3xl">Compruébalo tú mismo</h2>
-              <p className="mt-3 text-[color:var(--muted-foreground)]">
-                Tu navegador repetirá el cálculo con la semilla y la lista de boletos publicadas. No se envía nada a nuestros servidores.
-              </p>
-            </div>
+      <Scene color="paper">
+        <div className={SCENE_WRAP}>
+          {legacy ? (
+            <>
+              <BigTitle className="result-title">Datos del sorteo</BigTitle>
+              <p className="mt-6 max-w-2xl text-xl leading-relaxed">Este sorteo se realizó con una versión anterior del sistema que no publicaba compromiso previo; no admite verificación automática.</p>
+              <dl className="draw-data mt-8 max-w-2xl">
+                <Data label="Modalidad">{ENTRY_MODES[raffle.entry_mode]?.label ?? raffle.entry_mode}</Data>
+                <Data label="Cierre de participación">{formatDateTime(raffle.closed_at)}</Data>
+                <Data label="Fecha de ejecución">{formatDateTime(raffle.drawn_at)}</Data>
+              </dl>
+            </>
+          ) : (
+            <>
+              <BigTitle className="result-title">{drawn ? "Así salió el resultado" : "Así saldrá el resultado"}</BigTitle>
+              <ol className="draw-steps">
+                <Step title="Cierre">
+                  <p>La lista de boletos quedó fija y se publicó su huella. Si cambiara un solo boleto, la huella sería otra.</p>
+                  <dl className="draw-data">
+                    <Data label="Modalidad">{ENTRY_MODES[raffle.entry_mode]?.label ?? raffle.entry_mode}</Data>
+                    <Data label="Cierre de participación">{formatDateTime(raffle.closed_at)}</Data>
+                    <Data label="Boletos participantes">{tickets.length}</Data>
+                    <Data label="Huella de la lista de boletos (SHA-256)" code>{entriesHash ?? "—"}</Data>
+                  </dl>
+                  <details>
+                    <summary>Ver los {tickets.length} boletos participantes</summary>
+                    <p className="draw-list" tabIndex={0} role="group" aria-label="Boletos participantes">{tickets.join("  ")}</p>
+                  </details>
+                </Step>
+                <Step title="Semilla">
+                  <p>Es un dato secreto que se genera al azar al cerrar. Su huella se publica en ese momento y la semilla se revela al sortear: así puedes comprobar que no cambió.</p>
+                  <dl className="draw-data">
+                    <Data label="Compromiso (SHA-256 de la semilla, publicado al cierre)" code>{commitment ?? "—"}</Data>
+                    <Data label="Semilla revelada" code={drawn}>{drawn ? seed : "Se revela al ejecutar el sorteo"}</Data>
+                  </dl>
+                </Step>
+                <Step title="Cálculo">
+                  <p>La semilla y la huella de la lista producen siempre los mismos boletos. Por eso cualquiera puede repetir el cálculo.</p>
+                  <dl className="draw-data">
+                    <Data label="Fecha de ejecución">{drawn ? formatDateTime(raffle.drawn_at) : "Pendiente"}</Data>
+                    <Data label="Algoritmo">{raffle.draw_algorithm ?? "—"}</Data>
+                  </dl>
+                  <details>
+                    <summary>Cómo funciona el algoritmo</summary>
+                    <ol className="draw-method">
+                      <li>Al cerrar, el sistema genera una semilla aleatoria de 256 bits y publica su huella SHA-256 (el compromiso). Así cualquiera puede comprobar que no se cambió después de publicarla.</li>
+                      <li>También publica la huella de la lista de boletos participantes, ordenada y separada por saltos de línea.</li>
+                      <li>Al sortear, para cada puesto se calcula SHA-256(&quot;semilla:huella:puesto:intento&quot;). Los primeros 4 bytes forman un número; si cae en el rango sin sesgo, el ganador es el boleto en la posición (número mod boletos restantes).</li>
+                      <li>El boleto elegido sale de la lista y se repite para el siguiente puesto.</li>
+                      <li>Si un ganador no acepta a tiempo, renuncia o es descalificado, el puesto pasa al boleto que el mismo cálculo elige a continuación. Solo se omiten las cuentas suspendidas.</li>
+                    </ol>
+                  </details>
+                </Step>
+                <Step title={raffle.total_winners === 1 ? "Ganador" : "Ganadores"}>
+                  {drawn ? (
+                    <>
+                      <p>Estos son los boletos en el orden en que los eligió el cálculo.</p>
+                      <ol className="draw-order">
+                        {byDrawOrder.map((winner) => (
+                          <li key={winner.id}>
+                            <span>{winner.draw_order ?? winner.prize_position}.º</span>
+                            <span className="ticket-number">{winner.raffle_entries?.ticket_number}</span>
+                            <span>{winner.status === "forfeited" ? "Perdió el puesto" : raffle.total_winners === 1 ? "Ganador" : `${winner.prize_position}.º lugar`}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </>
+                  ) : (
+                    <p>Pendiente. Aquí estará {raffle.total_winners === 1 ? "el boleto ganador" : `cada uno de los ${raffle.total_winners} boletos ganadores`}.</p>
+                  )}
+                </Step>
+              </ol>
+            </>
+          )}
+        </div>
+      </Scene>
+
+      {drawn && !legacy && (
+        <Scene color="orange" id="comprobar">
+          <div className={SCENE_WRAP}>
+            <BigTitle className="result-title">Compruébalo tú mismo</BigTitle>
+            <p className="mt-6 mb-8 max-w-2xl text-xl leading-relaxed">
+              Tu navegador repetirá el cálculo con la semilla y la lista de boletos publicadas. No se envía nada a nuestros servidores.
+            </p>
             <DrawVerifier
-              seed={raffle.draw_seed!}
-              commitment={raffle.draw_commitment}
-              entriesHash={raffle.entries_hash}
+              seed={seed!}
+              commitment={commitment!}
+              entriesHash={entriesHash!}
               tickets={tickets}
               winningTickets={byDrawOrder.map((winner) => winner.raffle_entries?.ticket_number ?? "")}
               drawOrders={byDrawOrder.map((winner) => winner.draw_order ?? winner.prize_position ?? 0)}
               raffleTitle={raffle.title}
             />
           </div>
-        )}
-        {legacy && (
-          <Notice tone="warning">Este sorteo se realizó con una versión anterior del sistema que no publicaba compromiso previo; no admite verificación automática.</Notice>
-        )}
-
-        <details className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-5">
-          <summary className="cursor-pointer font-semibold">Cómo funciona el algoritmo</summary>
-          <ol className="prose-legal mt-4 space-y-2">
-            <li>Al cerrar, el sistema genera una semilla aleatoria de 256 bits y publica su huella SHA-256 (el compromiso). Así cualquiera puede comprobar que no se cambió después de publicarla.</li>
-            <li>También publica la huella de la lista de boletos participantes, ordenada y separada por saltos de línea.</li>
-            <li>Al sortear, para cada puesto se calcula SHA-256(&quot;semilla:huella:puesto:intento&quot;). Los primeros 4 bytes forman un número; si cae en el rango sin sesgo, el ganador es el boleto en la posición (número mod boletos restantes).</li>
-            <li>El boleto elegido sale de la lista y se repite para el siguiente puesto.</li>
-            <li>Si un ganador no acepta a tiempo, renuncia o es descalificado, el puesto pasa al boleto que el mismo cálculo elige a continuación. Solo se omiten las cuentas suspendidas.</li>
-          </ol>
-        </details>
-
-        <details className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-5">
-          <summary className="cursor-pointer font-semibold">Ver los {tickets.length} boletos participantes</summary>
-          <p className="mt-4 max-h-72 overflow-y-auto break-words font-mono text-xs leading-6 text-[color:var(--muted-foreground)]">{tickets.join("  ")}</p>
-        </details>
-        </div>
-
-        <section aria-labelledby="datos" className="lg:order-first">
-          <h2 id="datos" className="text-3xl sm:text-4xl">Datos de verificación</h2>
-        <div className="mt-5 divide-y divide-[color:var(--border)] border-y border-[color:var(--border)]">
-          {[
-            ["Modalidad", ENTRY_MODES[raffle.entry_mode]?.label ?? raffle.entry_mode],
-            ["Cierre de participación", formatDateTime(raffle.closed_at)],
-            ["Fecha de ejecución", drawn ? formatDateTime(raffle.drawn_at) : "Pendiente"],
-            ["Boletos participantes", String(tickets.length)],
-            ["Algoritmo", raffle.draw_algorithm ?? "—"],
-          ].map(([label, value]) => (
-            <div key={label} className="flex flex-wrap justify-between gap-2 py-4">
-              <span className="text-[color:var(--muted-foreground)]">{label}</span>
-              <span className="font-semibold">{value}</span>
-            </div>
-          ))}
-          <div className="space-y-1 py-4">
-            <p className="text-[color:var(--muted-foreground)]">Compromiso (SHA-256 de la semilla, publicado al cierre)</p>
-            <p className="break-all font-mono text-xs">{raffle.draw_commitment ?? "—"}</p>
-          </div>
-          <div className="space-y-1 py-4">
-            <p className="text-[color:var(--muted-foreground)]">Huella de la lista de boletos (SHA-256)</p>
-            <p className="break-all font-mono text-xs">{raffle.entries_hash ?? "—"}</p>
-          </div>
-          <div className="space-y-1 py-4">
-            <p className="text-[color:var(--muted-foreground)]">Semilla revelada</p>
-            <p className="break-all font-mono text-xs">{drawn ? raffle.draw_seed : "Se revela al ejecutar el sorteo"}</p>
-          </div>
-        </div>
-        </section>
-      </div>
+        </Scene>
+      )}
     </>
+  );
+}
+
+/** Un puesto puede haber pasado por varios boletos: el actual y los que lo perdieron */
+function Winners({ winners }: { winners: Result["winners"] }) {
+  const positions = Array.from(new Set(winners.map((winner) => winner.prize_position)));
+  const standing = winners.filter((winner) => winner.status !== "forfeited").length;
+  return (
+    <section className="mt-8">
+      <h2 className="live-lead">{standing === 0 ? "Resultado" : standing === 1 ? "Boleto ganador" : "Boletos ganadores"}</h2>
+      <ul className="winner-tickets" data-single={positions.length === 1 ? "" : undefined}>
+        {positions.map((position) => {
+          const history = winners.filter((winner) => winner.prize_position === position);
+          const current = history.find((winner) => winner.status !== "forfeited");
+          const status = current && (PUBLIC_WINNER_STATUS[current.status] ?? PUBLIC_WINNER_STATUS.pending_contact);
+          return (
+            <li key={position}>
+              <WinnerTicket
+                ticket={current?.raffle_entries?.ticket_number ?? null}
+                name={current ? abbreviateName(current.profiles.full_name) : "No quedaron boletos para un suplente"}
+                label={positions.length > 1 ? `${position}.º lugar` : undefined}
+              >
+                {status && <Badge tone={status.tone}>{status.label}</Badge>}
+              </WinnerTicket>
+              {history.filter((winner) => winner.status === "forfeited").map((winner) => (
+                <p key={winner.id} className="winner-before">
+                  Antes: boleto {winner.raffle_entries?.ticket_number}. {FORFEIT_REASONS[winner.forfeit_reason ?? ""] ?? "Perdió el puesto"} ({formatDateTime(winner.forfeited_at)})
+                </p>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Cerrado y sin sortear: qué falta y dónde verlo */
+function Waiting({ raffle }: { raffle: Result }) {
+  const { key, label } = publicState(toPlain(raffle), new Date());
+  const [headline, detail] =
+    key === "paused"
+      ? [label, "Estamos revisando este sorteo antes de continuar."]
+      : key === "pending_result"
+        ? [label, "La fecha ya pasó y el resultado todavía no está publicado. Aparecerá en esta página."]
+        : [`Se sortea el ${formatDateTime(raffle.draw_date)}`, "El sorteo aún no se realiza."];
+  return (
+    <div className="result-waiting">
+      <h2>{headline}</h2>
+      <p className="mt-5 max-w-2xl text-xl leading-relaxed">{detail} Ya puedes ver el compromiso de la semilla y la lista de boletos que participan.</p>
+      <Link href={`/sorteos/${raffle.id}/en-vivo`} className="site-cta mt-8 inline-flex min-h-13 items-center rounded-full px-7 font-bold">Seguir el sorteo en vivo</Link>
+    </div>
+  );
+}
+
+function Step({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <li data-reveal="rise">
+      <h3>{title}</h3>
+      <div>{children}</div>
+    </li>
+  );
+}
+
+function Data({ label, code = false, children }: { label: string; code?: boolean; children: ReactNode }) {
+  return (
+    <div data-code={code ? "" : undefined}>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
   );
 }

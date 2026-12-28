@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { PageBand } from '../../../../../components/layout/page-band';
 import { LiveDraw } from '../../../../../components/raffles/live-draw';
 import { prisma } from '../../../../../lib/db';
 import { getPublicRaffle, loadLiveState } from '../../../../../lib/queries/public';
@@ -26,12 +25,5 @@ export default async function LiveDrawPage({ params }: PageProps) {
     select: { stream_url: true },
   });
 
-  return (
-    <>
-      <PageBand color="night" title={raffle.title} description={raffle.prize_description} back={{ href: `/sorteos/${raffle.id}`, label: 'Ver el sorteo' }} overlap />
-      <div className="mx-auto -mt-24 w-full max-w-7xl px-4 pb-16 sm:-mt-28 sm:px-8 sm:pb-24">
-        <LiveDraw raffleId={raffle.id} initial={state} streamUrl={event?.stream_url ?? null} />
-      </div>
-    </>
-  );
+  return <LiveDraw raffleId={raffle.id} title={raffle.title} prize={raffle.prize_description} initial={state} streamUrl={event?.stream_url ?? null} />;
 }
