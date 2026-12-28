@@ -5,12 +5,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
-import { Check, Circle, Eye, EyeOff, Gift, Loader2 } from 'lucide-react';
+import { ArrowLeft, Check, Circle, Gift } from 'lucide-react';
 import { useToast } from '../../hooks/use-toast';
 import { getEcuadorianIdError } from '../../lib/validators/ecuador-id';
 import { checkEmailExists, checkIdNumberExists, getEcuadorLocations, registerUser } from '../../lib/actions/auth';
-import { Button, Card, Field, Input, Notice, inputStyles } from '../ui/kit';
+import { REGISTER_STEPS, stepOfField } from '../../lib/auth/register-steps';
+import { Field, Input, Notice, inputStyles } from '../ui/kit';
 import { cn } from '../../lib/utils';
+import { PasswordInput, TicketSubmit } from './auth-controls';
+import { useStepHistory } from './use-step-history';
 
 type FormState = {
   fullName: string;
@@ -45,6 +48,15 @@ function passwordChecks(password: string) {
   ];
 }
 
+const cleanId = (value: string) => value.replace(/\D/g, '').slice(0, 10);
+const cleanPhone = (value: string) => value.replace(/\D/g, '').replace(/^0/, '').slice(0, 9);
+
+const STEP_INTROS = [
+  'Usamos estos datos para verificar tu identidad y entregarte el premio si ganas.',
+  'Con tu dirección coordinamos la entrega de premios.',
+  'Con este correo y esta contraseña entrarás a tu cuenta.',
+];
+
 export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -67,7 +79,25 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const emailTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { step, direction, goTo, rewind } = useStepHistory('reg-step-title');
+
+  useEffect(() => {
+    // Lo que se escribió o se completó antes de hidratar: sin esto, React lo borraría
+    const typed = new FormData(formRef.current);
+    const text = (field: keyof FormState) => String(typed.get(field) ?? '');
+    setForm((prev) => ({
+      ...prev,
+      fullName: text('fullName'),
+      idNumber: cleanId(text('idNumber')),
+      phone: cleanPhone(text('phone')),
+      address: text('address'),
+      email: text('email'),
+      password: text('password'),
+      confirmPassword: text('confirmPassword'),
+    }));
+    setReady(true);
+  }, []);
 
   useEffect(() => {
     getEcuadorLocations()
@@ -84,29 +114,32 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
   };
 
   const onIdNumber = (event: ChangeEvent<HTMLInputElement>) => {
-    const value = event.target.value.replace(/\D/g, '').slice(0, 10);
+    const input = event.target;
+    const value = cleanId(input.value);
     setField('idNumber', value);
     if (value.length === 10) {
       const formatError = getEcuadorianIdError(value);
       if (formatError) {
         setErrors((prev) => ({ ...prev, idNumber: formatError }));
       } else {
+        // Es solo un aviso temprano: si falla, el servidor lo comprueba al crear la cuenta
         checkIdNumberExists(value).then((exists) => {
-          if (exists) setErrors((prev) => ({ ...prev, idNumber: 'Esta cédula ya tiene una cuenta. Inicia sesión o recupera tu contraseña.' }));
-        });
+          if (exists && input.value === value) setErrors((prev) => ({ ...prev, idNumber: 'Esta cédula ya tiene una cuenta. Inicia sesión o recupera tu contraseña.' }));
+        }).catch(() => {});
       }
     }
   };
 
   const onEmail = (event: ChangeEvent<HTMLInputElement>) => {
-    const value = event.target.value;
+    const input = event.target;
+    const { value } = input;
     setField('email', value);
     if (emailTimer.current) clearTimeout(emailTimer.current);
     if (EMAIL_PATTERN.test(value.trim())) {
       emailTimer.current = setTimeout(() => {
         checkEmailExists(value).then((exists) => {
-          if (exists) setErrors((prev) => ({ ...prev, email: 'Este correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.' }));
-        });
+          if (exists && input.value === value) setErrors((prev) => ({ ...prev, email: 'Este correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.' }));
+        }).catch(() => {});
       }, 500);
     }
   };
@@ -130,15 +163,20 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
     return next;
   };
 
+  /** Lleva al paso del campo y lo enfoca */
+  const goToField = (field: string) => goTo(stepOfField(field), `reg-${field}`);
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
+    const last = step === REGISTER_STEPS.length - 1;
     const found = validate();
-    setErrors(found);
-    if (Object.values(found).some(Boolean)) {
-      const firstField = Object.keys(found)[0];
-      document.getElementById(`reg-${firstField}`)?.focus();
-      return;
-    }
+    // «Continuar» solo revisa su paso; «Crear cuenta», todos
+    const checked = last ? REGISTER_STEPS.flatMap(({ fields }) => fields) : REGISTER_STEPS[step].fields;
+    const wrong = checked.filter((field) => found[field as keyof Errors]);
+    setErrors((prev) => ({ ...prev, form: undefined, ...Object.fromEntries(checked.map((field) => [field, found[field as keyof Errors]])) }));
+    if (wrong.length > 0) return goToField(wrong[0]);
+    if (!last) return goTo(step + 1);
 
     setSubmitting(true);
     const result = await registerUser({
@@ -152,16 +190,20 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
       password: form.password,
       acceptTerms: form.acceptTerms,
       referralCode: referralCode ?? null,
-    });
+    }).catch(() => ({ success: false, error: 'No pudimos crear tu cuenta. Intenta nuevamente.', field: undefined }));
 
     if (!result.success) {
-      setErrors({ form: result.error });
+      const field = result.field;
+      setErrors({ [field ?? 'form']: result.error });
       setSubmitting(false);
+      if (field) goToField(field);
       return;
     }
 
     // Iniciar sesión directamente para no hacer que la persona escriba sus datos otra vez
     const login = await signIn('credentials', { email: form.email, password: form.password, redirect: false });
+    // Los pasos no quedan en el historial: «Atrás» sale del registro
+    await rewind();
     if (!login || login.error) {
       router.replace('/iniciar-sesion?reason=registered');
       return;
@@ -174,58 +216,64 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
 
   const fieldProps = (field: keyof FormState) => ({
     id: `reg-${field}`,
+    name: field,
     'aria-invalid': errors[field] ? true : undefined,
     'aria-describedby': errors[field] ? `reg-${field}-error` : undefined,
   });
 
+  const stepProps = (index: number) => ({ hidden: step !== index, className: 'auth-step', 'aria-labelledby': 'reg-step-title' });
+
   return (
-    <Card className="p-6 sm:p-8">
-      <form onSubmit={handleSubmit} method="post" noValidate className="space-y-6">
-        <div>
-          <h2 className="text-xl font-bold">Crea tu cuenta</h2>
-          <p className="mt-1 text-sm text-[color:var(--muted-foreground)]">
-            Usamos estos datos para verificar tu identidad y entregarte el premio si ganas.
-          </p>
-        </div>
+    <form ref={formRef} onSubmit={handleSubmit} method="post" noValidate className="auth-fields" data-direction={direction}>
+      {referralCode && step === 0 && (
+        <Notice tone="success" icon={Gift}>
+          Te invitó un amigo con el código <strong>{referralCode}</strong>.
+        </Notice>
+      )}
 
-        {referralCode && (
-          <Notice tone="success" icon={Gift}>
-            Te invitó un amigo con el código <strong>{referralCode}</strong>.
-          </Notice>
+      <div className="auth-progress">
+        {REGISTER_STEPS.map(({ key, label }, index) =>
+          index === step ? (
+            <h2 key={key} id="reg-step-title" tabIndex={-1}>
+              <span className="auth-progress-count">Paso {step + 1} de {REGISTER_STEPS.length}</span> {label}
+            </h2>
+          ) : (
+            <span key={key} data-done={index < step || undefined} aria-hidden>
+              {index < step ? <Check /> : <span className="ticket-number">{index + 1}</span>}
+            </span>
+          ),
         )}
-        {errors.form && <Notice tone="danger">{errors.form}</Notice>}
-        {locationsError && <Notice tone="warning">{locationsError}</Notice>}
+      </div>
 
-        <fieldset className="grid gap-4 sm:grid-cols-2">
-          <legend className="mb-3 text-lg font-bold">Datos personales</legend>
-          <div className="sm:col-span-2">
-            <Field label="Nombre completo" htmlFor="reg-fullName" error={errors.fullName} required>
-              <Input {...fieldProps('fullName')} autoComplete="name" value={form.fullName} onChange={(e) => setField('fullName', e.target.value)} maxLength={120} />
-            </Field>
-          </div>
+      <fieldset {...stepProps(0)}>
+        <p>{STEP_INTROS[0]}</p>
+        <Field label="Nombre completo" htmlFor="reg-fullName" error={errors.fullName} required>
+          <Input {...fieldProps('fullName')} autoComplete="name" value={form.fullName} onChange={(e) => setField('fullName', e.target.value)} maxLength={120} />
+        </Field>
+        <div className="auth-pair">
           <Field label="Cédula" htmlFor="reg-idNumber" error={errors.idNumber} hint="10 dígitos" required>
             <Input {...fieldProps('idNumber')} inputMode="numeric" value={form.idNumber} onChange={onIdNumber} />
           </Field>
           <Field label="Celular" htmlFor="reg-phone" error={errors.phone} hint="Te contactaremos aquí si ganas" required>
-            <div className="flex">
-              <span className="inline-flex items-center rounded-l-xl border border-r-0 border-[color:var(--border-strong)] bg-[color:var(--muted)] px-3 text-sm text-[color:var(--muted-foreground)]">
-                {PHONE_PREFIX}
-              </span>
+            <div className="auth-phone">
+              <span>{PHONE_PREFIX}</span>
               <Input
                 {...fieldProps('phone')}
                 inputMode="numeric"
                 autoComplete="tel-national"
-                className="rounded-l-none"
                 value={form.phone}
-                onChange={(e) => setField('phone', e.target.value.replace(/\D/g, '').replace(/^0/, '').slice(0, 9))}
+                onChange={(e) => setField('phone', cleanPhone(e.target.value))}
                 placeholder="991234567"
               />
             </div>
           </Field>
-        </fieldset>
+        </div>
+      </fieldset>
 
-        <fieldset className="grid gap-4 sm:grid-cols-2">
-          <legend className="mb-3 text-lg font-bold">Ubicación</legend>
+      <fieldset {...stepProps(1)}>
+        <p>{STEP_INTROS[1]}</p>
+        {locationsError && <Notice tone="warning">{locationsError}</Notice>}
+        <div className="auth-pair">
           <Field label="Ciudad" htmlFor="reg-cityId" error={errors.cityId} required>
             <select
               {...fieldProps('cityId')}
@@ -250,94 +298,68 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
               ))}
             </select>
           </Field>
-          <div className="sm:col-span-2">
-            <Field label="Dirección" htmlFor="reg-address" error={errors.address} required>
-              <Input {...fieldProps('address')} autoComplete="street-address" value={form.address} onChange={(e) => setField('address', e.target.value)} maxLength={250} />
-            </Field>
-          </div>
-        </fieldset>
+        </div>
+        <Field label="Dirección" htmlFor="reg-address" error={errors.address} required>
+          <Input {...fieldProps('address')} autoComplete="street-address" value={form.address} onChange={(e) => setField('address', e.target.value)} maxLength={250} />
+        </Field>
+      </fieldset>
 
-        <fieldset className="grid gap-4 sm:grid-cols-2">
-          <legend className="mb-3 text-lg font-bold">Acceso</legend>
-          <div className="sm:col-span-2">
-            <Field label="Correo electrónico" htmlFor="reg-email" error={errors.email} required>
-              <Input {...fieldProps('email')} type="email" autoComplete="email" value={form.email} onChange={onEmail} />
-            </Field>
-          </div>
+      <fieldset {...stepProps(2)}>
+        <p>{STEP_INTROS[2]}</p>
+        <Field label="Correo electrónico" htmlFor="reg-email" error={errors.email} required>
+          <Input {...fieldProps('email')} type="email" autoComplete="email" value={form.email} onChange={onEmail} />
+        </Field>
+        <div className="space-y-3">
           <Field label="Contraseña" htmlFor="reg-password" error={errors.password} required>
-            <div className="relative">
-              <Input
-                {...fieldProps('password')}
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                className="pr-12"
-                value={form.password}
-                onChange={(e) => setField('password', e.target.value)}
-                maxLength={128}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((value) => !value)}
-                className="absolute inset-y-0 right-2 my-auto flex size-9 items-center justify-center rounded-lg text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"
-                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-              >
-                {showPassword ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
-              </button>
-            </div>
+            <PasswordInput {...fieldProps('password')} shown={showPassword} onShownChange={setShowPassword} autoComplete="new-password" value={form.password} onChange={(e) => setField('password', e.target.value)} maxLength={128} />
           </Field>
-          <Field label="Confirmar contraseña" htmlFor="reg-confirmPassword" error={errors.confirmPassword} required>
-            <Input
-              {...fieldProps('confirmPassword')}
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              value={form.confirmPassword}
-              onChange={(e) => setField('confirmPassword', e.target.value)}
-            />
-          </Field>
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs sm:col-span-2" aria-label="Requisitos de la contraseña">
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Requisitos de la contraseña">
             {checks.map((check) => (
-              <li key={check.label} className={cn(check.ok ? 'text-[color:var(--success)]' : 'text-[color:var(--muted-foreground)]')}>
-                <span className="inline-flex items-center gap-1">{check.ok ? <Check className="size-3.5" aria-hidden /> : <Circle className="size-2" aria-hidden />} {check.label}</span>
+              <li key={check.label} className={cn('inline-flex items-center gap-1.5', check.ok && 'font-semibold text-[color:var(--success)]')}>
+                {check.ok ? <Check className="size-4" aria-hidden /> : <Circle className="size-2" aria-hidden />} {check.label}
               </li>
             ))}
           </ul>
-        </fieldset>
-
+        </div>
+        <Field label="Confirmar contraseña" htmlFor="reg-confirmPassword" error={errors.confirmPassword} required>
+          <Input
+            {...fieldProps('confirmPassword')}
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="new-password"
+            value={form.confirmPassword}
+            onChange={(e) => setField('confirmPassword', e.target.value)}
+          />
+        </Field>
         <div className="space-y-1.5">
-          <label htmlFor="reg-acceptTerms" className="flex items-start gap-3 text-sm text-[color:var(--muted-foreground)]">
-            <input
-              id="reg-acceptTerms"
-              type="checkbox"
-              checked={form.acceptTerms}
-              onChange={(e) => setField('acceptTerms', e.target.checked)}
-              className="mt-0.5 size-4 shrink-0 accent-[color:var(--accent)]"
-              aria-invalid={errors.acceptTerms ? true : undefined}
-              aria-describedby={errors.acceptTerms ? 'reg-acceptTerms-error' : undefined}
-            />
+          <label htmlFor="reg-acceptTerms" className="auth-terms">
+            <input {...fieldProps('acceptTerms')} type="checkbox" checked={form.acceptTerms} onChange={(e) => setField('acceptTerms', e.target.checked)} />
             <span>
               Declaro que soy mayor de 18 años y acepto los{' '}
-              <Link href="/terminos" target="_blank" className="font-semibold text-[color:var(--accent-text)] underline-offset-2 hover:underline">términos y condiciones</Link>, las{' '}
-              <Link href="/bases" target="_blank" className="font-semibold text-[color:var(--accent-text)] underline-offset-2 hover:underline">bases de los sorteos</Link> y la{' '}
-              <Link href="/privacidad" target="_blank" className="font-semibold text-[color:var(--accent-text)] underline-offset-2 hover:underline">política de privacidad</Link>.
+              <Link href="/terminos" target="_blank">términos y condiciones</Link>, las{' '}
+              <Link href="/bases" target="_blank">bases de los sorteos</Link> y la{' '}
+              <Link href="/privacidad" target="_blank">política de privacidad</Link>.
             </span>
           </label>
           {errors.acceptTerms && (
-            <p id="reg-acceptTerms-error" role="alert" className="text-xs font-medium text-[color:var(--danger)]">{errors.acceptTerms}</p>
+            <p id="reg-acceptTerms-error" role="alert" className="font-medium text-[color:var(--danger)]">{errors.acceptTerms}</p>
           )}
         </div>
+      </fieldset>
 
-        <Button type="submit" size="lg" block disabled={submitting || !ready}>
-          {submitting && <Loader2 className="animate-spin" aria-hidden />}
-          {submitting ? 'Creando tu cuenta…' : 'Crear cuenta'}
-        </Button>
+      {errors.form && <Notice tone="danger">{errors.form}</Notice>}
+      <TicketSubmit label={step < REGISTER_STEPS.length - 1 ? 'Continuar' : 'Crear cuenta'} busyLabel="Creando tu cuenta…" busy={submitting} ready={ready} />
 
-        <p className="text-center text-sm text-[color:var(--muted-foreground)]">
+      <div className="auth-links">
+        {step > 0 && (
+          <button type="button" onClick={() => goTo(step - 1)} disabled={submitting}>
+            <ArrowLeft aria-hidden /> Volver
+          </button>
+        )}
+        <p>
           ¿Ya tienes cuenta?{' '}
-          <Link href={redirectTo ? `/iniciar-sesion?redirectTo=${encodeURIComponent(redirectTo)}` : '/iniciar-sesion'} className="font-semibold text-[color:var(--accent-text)] hover:underline">
-            Inicia sesión
-          </Link>
+          <Link href={redirectTo ? `/iniciar-sesion?redirectTo=${encodeURIComponent(redirectTo)}` : '/iniciar-sesion'}>Inicia sesión</Link>
         </p>
-      </form>
-    </Card>
+      </div>
+    </form>
   );
 }

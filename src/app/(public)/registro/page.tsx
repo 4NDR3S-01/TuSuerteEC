@@ -29,16 +29,7 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
   const referralCode = typeof candidate === "string" && /^[A-Za-z0-9]{4,12}$/.test(candidate) ? candidate.toUpperCase() : null;
 
   return (
-    <AuthPageLayout
-      wide
-      title="Crea tu cuenta en un par de minutos"
-      description="Registrarte no tiene costo. Solo pagas cuando decides comprar boletos o un plan, y nuestro equipo verifica cada pago."
-      highlights={[
-        "Tu cédula garantiza una cuenta por persona y protege la entrega del premio.",
-        "Cada boleto tiene un número único que verás en tu cuenta.",
-        "Puedes revisar el procedimiento y el resultado de cada sorteo.",
-      ]}
-    >
+    <AuthPageLayout title="Crea tu cuenta" description="Registrarte no tiene costo.">
       <RegisterForm referralCode={referralCode} redirectTo={safeInternalPath(params?.redirectTo)} />
     </AuthPageLayout>
   );

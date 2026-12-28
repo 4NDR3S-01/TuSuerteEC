@@ -1,32 +1,47 @@
-import type { ReactNode } from "react";
-import { BrandMark } from "../ui/brand-mark";
+import type { ReactNode } from 'react';
+import { loadHomeRaffles, type PublicRaffle } from '../../lib/queries/public';
+import { BigTitle } from '../site/big-title';
+import { Scene } from '../site/scene';
+import { AuthStage } from './auth-stage';
 
-interface AuthPageLayoutProps {
-  readonly title: string;
-  readonly description: string;
-  readonly highlights: readonly string[];
-  readonly callout?: ReactNode;
-  readonly children: ReactNode;
-  /** Ancho del formulario */
-  readonly wide?: boolean;
+/** Lo máximo que el formulario espera por el premio */
+const PRIZE_WAIT_MS = 1000;
+
+/** El premio acompaña: si la consulta falla o tarda, la página sale sin él */
+async function loadStageRaffle(): Promise<PublicRaffle | null> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), PRIZE_WAIT_MS); });
+  const prize = loadHomeRaffles(new Date())
+    .then(({ featured }) => featured)
+    .catch((error) => {
+      console.error('[acceso] no se pudo cargar el premio destacado', error);
+      return null;
+    });
+  return Promise.race([prize, late]).finally(() => clearTimeout(timer));
 }
 
-/** Páginas de acceso: mensaje y formulario sobre un mismo fondo de marca; el mensaje queda fijo si el formulario es largo */
-export function AuthPageLayout({ title, description, highlights, callout, children, wide = false }: AuthPageLayoutProps) {
+type AuthPageLayoutProps = {
+  title: string;
+  description?: string;
+  children: ReactNode;
+};
+
+/**
+ * Páginas de acceso: el premio es el cuerpo del boleto y el formulario, su talón.
+ * El formulario va primero en el HTML; el CSS pone el premio a la izquierda, o arriba en el celular.
+ */
+export async function AuthPageLayout({ title, description, children }: AuthPageLayoutProps) {
+  const raffle = await loadStageRaffle();
   return (
-    <section className="page-band auth-page relative overflow-clip lg:flex lg:min-h-[min(100svh,54rem)] lg:flex-col lg:justify-center" data-color="orange">
-      <BrandMark className="auth-mark pointer-events-none absolute -bottom-28 -left-24 hidden w-[38rem] -rotate-12 lg:block" />
-      <div className={`relative mx-auto grid w-full max-w-7xl gap-8 px-4 pt-4 pb-10 sm:px-8 lg:gap-16 ${wide ? "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:pt-12 lg:pb-20" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-center lg:pt-6 lg:pb-16"}`}>
-        <div className={wide ? "lg:sticky lg:top-32 lg:self-start" : undefined}>
-          <h1 className="max-w-xl text-[clamp(2rem,4.2vw,4rem)]">{title}</h1>
-          <p className="mt-4 max-w-md text-lg leading-relaxed">{description}</p>
-          <ul className="mt-8 hidden max-w-md divide-y divide-current/30 border-y border-current/30 font-medium lg:block">
-            {highlights.map((item) => <li key={item} className="py-4">{item}</li>)}
-          </ul>
-          {callout ? <div className="mt-8 hidden max-w-md lg:block">{callout}</div> : null}
+    <Scene color="paper" className="auth">
+      <div className="auth-side">
+        <div className="auth-content">
+          <BigTitle as="h1">{title}</BigTitle>
+          {description && <p className="auth-lead">{description}</p>}
+          {children}
         </div>
-        <div className={`auth-form mx-auto w-full ${wide ? "max-w-2xl" : "max-w-md lg:max-w-none"}`}>{children}</div>
       </div>
-    </section>
+      <AuthStage raffle={raffle} />
+    </Scene>
   );
 }

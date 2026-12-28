@@ -1,13 +1,13 @@
 'use client';
 
 import type { ChangeEvent, FormEvent } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import { useToast } from '../../hooks/use-toast';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { safeInternalPath } from '../../lib/auth/roles';
-import { Button, Field, Input, Notice } from '../ui/kit';
+import { Field, Input, Notice } from '../ui/kit';
+import { PasswordInput, TicketSubmit } from './auth-controls';
 
 type FormState = {
   email: string;
@@ -22,13 +22,18 @@ export function LoginForm({ redirectTo }: LoginFormProps = {}) {
   const router = useRouter();
   const [form, setForm] = useState<FormState>({ email: '', password: '' });
   const [isLoading, setIsLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
   const safeRedirectTo = safeInternalPath(redirectTo);
   // Hasta hidratar, el envío nativo haría un GET y perdería los datos: el botón espera
   const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    // El gestor de contraseñas puede llenar los campos antes de hidratar: sin esto, React los borraría
+    const typed = new FormData(formRef.current);
+    setForm({ email: String(typed.get('email') ?? ''), password: String(typed.get('password') ?? '') });
+    setReady(true);
+  }, []);
 
   const handleChange = (field: keyof FormState) => (event: ChangeEvent<HTMLInputElement>) => {
     setForm((prev) => ({ ...prev, [field]: event.target.value }));
@@ -81,36 +86,15 @@ export function LoginForm({ redirectTo }: LoginFormProps = {}) {
   };
 
   return (
-    <form onSubmit={handleSubmit} method="post" className="flex w-full flex-col gap-4">
+    <form ref={formRef} onSubmit={handleSubmit} method="post" className="auth-fields">
       {error && <Notice tone="danger">{error}</Notice>}
       <Field label="Correo electrónico" htmlFor="email" required>
-        <Input id="email" type="email" autoComplete="email" required value={form.email} onChange={handleChange('email')} />
+        <Input id="email" name="email" type="email" autoComplete="email" required value={form.email} onChange={handleChange('email')} />
       </Field>
       <Field label="Contraseña" htmlFor="password" required>
-        <div className="relative">
-          <Input
-            id="password"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
-            required
-            value={form.password}
-            onChange={handleChange('password')}
-            className="pr-12"
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((prev) => !prev)}
-            className="absolute inset-y-0 right-2 my-auto flex size-9 items-center justify-center rounded-lg text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"
-            aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-          >
-            {showPassword ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
-          </button>
-        </div>
+        <PasswordInput id="password" name="password" autoComplete="current-password" required value={form.password} onChange={handleChange('password')} />
       </Field>
-      <Button type="submit" size="lg" block disabled={isLoading || !ready} className="mt-2">
-        {isLoading && <Loader2 className="animate-spin" aria-hidden />}
-        {isLoading ? 'Ingresando…' : 'Ingresar'}
-      </Button>
+      <TicketSubmit label="Ingresar" busyLabel="Ingresando…" busy={isLoading} ready={ready} />
     </form>
   );
 }

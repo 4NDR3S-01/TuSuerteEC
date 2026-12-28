@@ -35,6 +35,8 @@ function passwordError(password: string): string | null {
 
 // Forma plana (sin unión discriminada) porque el proyecto compila con `strict: false`
 type ActionResult = { success: boolean; error?: string };
+/** `field` es el campo del formulario que hay que corregir, si el error es de uno solo */
+type RegisterResult = ActionResult & { field?: string };
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
@@ -95,7 +97,7 @@ export type RegisterUserInput = {
   referralCode?: string | null;
 };
 
-export async function registerUser(input: RegisterUserInput): Promise<ActionResult> {
+export async function registerUser(input: RegisterUserInput): Promise<RegisterResult> {
   if (!(await allowFromIp('register', REGISTER_LIMIT))) {
     return { success: false, error: 'Demasiados registros desde esta conexión. Intenta más tarde.' };
   }
@@ -107,22 +109,22 @@ export async function registerUser(input: RegisterUserInput): Promise<ActionResu
   const address = String(input.address ?? '').trim();
   const password = String(input.password ?? '');
 
-  if (!fullName || fullName.length > 120) return { success: false, error: 'Ingresa tu nombre completo.' };
+  if (!fullName || fullName.length > 120) return { success: false, error: 'Ingresa tu nombre completo.', field: 'fullName' };
   const idError = getEcuadorianIdError(idNumber);
-  if (idError) return { success: false, error: idError };
+  if (idError) return { success: false, error: idError, field: 'idNumber' };
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { success: false, error: 'El formato del correo electrónico no es válido.' };
+    return { success: false, error: 'El formato del correo electrónico no es válido.', field: 'email' };
   }
   if (!/^\+?[0-9\s-]{7,20}$/.test(phoneNumber)) {
-    return { success: false, error: 'Ingresa un número de teléfono válido.' };
+    return { success: false, error: 'Ingresa un número de teléfono válido.', field: 'phone' };
   }
   if (!address || address.length > 250) {
-    return { success: false, error: 'Ingresa tu dirección.' };
+    return { success: false, error: 'Ingresa tu dirección.', field: 'address' };
   }
   const pwdError = passwordError(password);
-  if (pwdError) return { success: false, error: pwdError };
+  if (pwdError) return { success: false, error: pwdError, field: 'password' };
   if (input.acceptTerms !== true) {
-    return { success: false, error: 'Debes ser mayor de edad y aceptar los términos y la política de privacidad.' };
+    return { success: false, error: 'Debes ser mayor de edad y aceptar los términos y la política de privacidad.', field: 'acceptTerms' };
   }
 
   const cityId = Number.isInteger(input.cityId) ? input.cityId : null;
@@ -130,7 +132,7 @@ export async function registerUser(input: RegisterUserInput): Promise<ActionResu
   if (parishId) {
     const parish = await prisma.parishes.findUnique({ where: { id: parishId }, select: { city_id: true } });
     if (!parish || parish.city_id !== cityId) {
-      return { success: false, error: 'La parroquia no corresponde a la ciudad seleccionada.' };
+      return { success: false, error: 'La parroquia no corresponde a la ciudad seleccionada.', field: 'parishId' };
     }
   }
 
@@ -140,10 +142,10 @@ export async function registerUser(input: RegisterUserInput): Promise<ActionResu
     : null;
 
   if (await prisma.users.count({ where: { email } })) {
-    return { success: false, error: 'Este correo electrónico ya está registrado. Si ya tienes una cuenta, inicia sesión.' };
+    return { success: false, error: 'Este correo electrónico ya está registrado. Si ya tienes una cuenta, inicia sesión.', field: 'email' };
   }
   if (await prisma.profiles.count({ where: { id_number: idNumber } })) {
-    return { success: false, error: 'Esta cédula ya está registrada en el sistema. Si ya tienes una cuenta, inicia sesión.' };
+    return { success: false, error: 'Esta cédula ya está registrada en el sistema. Si ya tienes una cuenta, inicia sesión.', field: 'idNumber' };
   }
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
@@ -184,7 +186,8 @@ export async function registerUser(input: RegisterUserInput): Promise<ActionResu
   } catch (error) {
     // Carrera entre dos registros con el mismo correo o cédula
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      return { success: false, error: 'El correo o la cédula ya están registrados.' };
+      const repeatedId = String(error.meta?.target ?? '').includes('id_number');
+      return { success: false, error: 'El correo o la cédula ya están registrados.', field: repeatedId ? 'idNumber' : 'email' };
     }
     console.error('[registerUser] error:', error);
     return { success: false, error: 'No pudimos crear tu cuenta. Intenta nuevamente.' };

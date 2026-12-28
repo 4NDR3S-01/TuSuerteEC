@@ -7,7 +7,7 @@ import { CheckCircle2 } from "lucide-react";
 import { LoginForm } from "../../../components/auth/login-form";
 import { AuthPageLayout } from "../../../components/auth/auth-page-layout";
 import { SessionExpiredMessage } from "../../../components/auth/session-expired-message";
-import { Card, Notice } from "../../../components/ui/kit";
+import { Notice } from "../../../components/ui/kit";
 import { getCurrentUser } from "../../../lib/auth/get-user";
 import { getRedirectPath, safeInternalPath } from "../../../lib/auth/roles";
 
@@ -41,43 +41,23 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const reason = params?.reason ? REASONS[params.reason] : undefined;
 
   return (
-    <AuthPageLayout
-      title="Ingresa para ver tus boletos y participar"
-      description="Desde tu cuenta revisas tus boletos, el estado de tus pagos y los resultados de cada sorteo."
-      highlights={[
-        "Tus boletos con número único y comprobante de cada pago.",
-        "Avisos cuando verificamos tu pago o publicamos resultados.",
-        "Resultados verificables con el procedimiento completo.",
-      ]}
-    >
-      <Card className="p-6 sm:p-8">
-        <h2 className="text-xl font-bold">Inicia sesión</h2>
-        <p className="mt-1 text-sm text-[color:var(--muted-foreground)]">Usa el correo y la contraseña con los que te registraste.</p>
-        <div className="mt-4 space-y-3">
-          <Suspense fallback={null}>
-            <SessionExpiredMessage />
-          </Suspense>
-          {reason && (
-            <Notice tone="success" icon={CheckCircle2}>
-              {reason}
-            </Notice>
-          )}
-        </div>
-        <div className="mt-6">
-          <LoginForm redirectTo={redirectTo} />
-        </div>
-        <div className="mt-6 flex flex-col gap-2 border-t border-[color:var(--border)] pt-5 text-sm text-[color:var(--muted-foreground)] sm:flex-row sm:justify-between">
-          <Link href="/recuperar" className="font-semibold text-[color:var(--accent-text)] hover:underline">
-            ¿Olvidaste tu contraseña?
-          </Link>
-          <p>
-            ¿No tienes cuenta?{" "}
-            <Link href={redirectTo ? `/registro?redirectTo=${encodeURIComponent(redirectTo)}` : "/registro"} className="font-semibold text-[color:var(--accent-text)] hover:underline">
-              Regístrate
-            </Link>
-          </p>
-        </div>
-      </Card>
+    <AuthPageLayout title="Inicia sesión" description="Usa el correo y la contraseña con los que te registraste.">
+      <Suspense fallback={null}>
+        <SessionExpiredMessage />
+      </Suspense>
+      {reason && (
+        <Notice tone="success" icon={CheckCircle2}>
+          {reason}
+        </Notice>
+      )}
+      <LoginForm redirectTo={redirectTo} />
+      <div className="auth-links">
+        <Link href="/recuperar">¿Olvidaste tu contraseña?</Link>
+        <p>
+          ¿No tienes cuenta?{" "}
+          <Link href={redirectTo ? `/registro?redirectTo=${encodeURIComponent(redirectTo)}` : "/registro"}>Regístrate</Link>
+        </p>
+      </div>
     </AuthPageLayout>
   );
 }
