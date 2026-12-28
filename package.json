@@ -3,9 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/check-db.mjs",
     "dev": "next dev",
     "build": "prisma generate && next build",
+    "prestart": "node scripts/check-db.mjs",
     "start": "next start",
+    "preworker": "node scripts/check-db.mjs",
     "worker": "tsx --conditions=react-server src/worker/index.ts",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",

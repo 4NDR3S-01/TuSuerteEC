@@ -154,7 +154,7 @@ BASE_URL=http://localhost:3100 SCREENSHOTS_DIR=/tmp/capturas RAFFLE_ID=… DRAWN
 - Deja siempre encendido el proceso automático. `deploy/tusuerte-worker.service` es un ejemplo para `systemd`: ajusta el usuario y la carpeta, cópialo a `/etc/systemd/system/` y ejecuta `sudo systemctl enable --now tusuerte-worker`.
 - **Antes de encenderlo por primera vez sobre una base con sorteos anteriores**, revisa los publicados cuya fecha de cierre ya pasó: el proceso los cerrará y sorteará cerca de una hora después, o los volverá a abrir una vez si no tienen boletos. Cancela o actualiza los que no deban seguir.
 - Respalda la base de datos y la carpeta `uploads/` (comprobantes e imágenes); si usas varias instancias, mueve `uploads/` a un almacenamiento compartido y el limitador de solicitudes (`src/lib/security/rate-limit.ts`) a Redis.
-- Ejecuta `npm run db:deploy` en cada despliegue.
+- Ejecuta `npm run db:deploy` en cada despliegue. `npm run dev`, `npm start` y `npm run worker` se detienen con un aviso si faltan migraciones.
 - Revisa con un abogado los permisos que exige Ecuador para estos sorteos y los textos de `/terminos`, `/bases`, `/privacidad` y `/reembolsos` y luego define `NEXT_PUBLIC_LEGAL_REVIEWED=true`.
 
 ## Estructura
