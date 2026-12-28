@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import type { SceneColor } from '../../lib/site/scene-colors';
 
+/** Ancho y margen lateral del contenido de una escena */
+export const SCENE_WRAP = 'mx-auto w-full max-w-7xl px-4 sm:px-8';
+
 type SceneProps = {
   color: SceneColor;
   id?: string;

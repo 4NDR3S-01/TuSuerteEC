@@ -234,7 +234,7 @@
 
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   /* Antes de que cargue el JavaScript la portada ya está en la primera escena */
-  .site:has(.film):not([data-ready]),
+  .site:has(main > .film:first-child):not([data-ready]),
   .site[data-tone] {
     /* La película se ve detrás del menú flotante */
     --field: transparent;
@@ -754,5 +754,770 @@ html.lenis {
   .plan-strip > * + * {
     border-top: 0;
     border-left: 2px dashed var(--border-strong);
+  }
+}
+
+/* ========================================================================================================
+ * PORTADA CON EL PREMIO (components/home)
+ * ===================================================================================================== */
+
+/* El espacio entre letras sigue al tamaño real del título, no al de su contenedor */
+main > .scene .big-title > span {
+  letter-spacing: -0.035em;
+}
+
+/*
+ * Apertura. Ningún texto va encima de la foto: el título queda detrás y lo demás, en un boleto de papel. Se lee igual con
+ * una foto clara u oscura, y en cualquier momento de la expansión.
+ */
+main > .scene:first-child .opening-scene,
+main > .scene:first-child.opening-scene {
+  padding: 0;
+}
+.opening {
+  /* Cuánto tapa la foto al título (según el tamaño real de la letra), y márgenes del marco a los lados y abajo */
+  --overlap: calc(var(--letter) * var(--tuck));
+  --side: 1rem;
+  --foot: 8.25rem;
+  --notice: 0rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+  padding-top: var(--header);
+  overflow: clip;
+}
+/* Con el aviso de un evento encima, el premio deja sitio al boleto, que sube (ver .prize-ticket) */
+.site:has(> [data-announcement-bar]) .opening {
+  --notice: 5.5rem;
+}
+.opening-title {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: var(--title);
+  padding-inline: var(--side);
+}
+/*
+ * El título ocupa todo su espacio: entre 1, 2 y 3 líneas (hasta 6 en el celular) gana la que permite la letra más grande.
+ * `--line` es la letra con que el título llena una sola línea; `--width` y `--word`, el ancho del título y de su palabra más ancha.
+ * Con varias se usa solo el 80 % del ancho: las palabras no llenan justo cada línea.
+ */
+.opening {
+  --line: calc((100vw - 2 * var(--side)) / var(--width));
+  --fit: max(
+    min(var(--title) / 0.96, var(--line)),
+    min(var(--title) / 1.92, var(--line) * 1.6),
+    min(var(--title) / 2.88, var(--line) * 2.64),
+    var(--small, 0px)
+  );
+  --letter: min(var(--fit), (100vw - 2 * var(--side)) / (var(--word) * 1.08));
+}
+.opening .big-title > span {
+  font-size: var(--letter);
+}
+@media (max-width: 767px) {
+  .opening {
+    --title: min(21svh, var(--line) * 27.6);
+  }
+  /* Un título corto no reserva más alto del que usan sus líneas: el resto es para la foto */
+  .opening[data-short] {
+    --title: min(21svh, (100vw - 2 * var(--side)) / (var(--word) * 1.08) * 0.97 * var(--lines));
+  }
+  .opening {
+    --small: max(min(var(--title) / 3.84, var(--line) * 3.2), min(var(--title) / 4.8, var(--line) * 4), min(var(--title) / 5.76, var(--line) * 4.8));
+  }
+}
+
+/* Sin las librerías la foto se queda en su marco: abierta taparía el título */
+.site .opening .opening-photo[data-expand] {
+  --expand: 0;
+}
+/* La foto entera se ve primero dentro del marco y crece con él hasta llenar la pantalla. tan(atan2()) divide dos medidas. */
+.opening-photo[data-expand] {
+  --top: calc(var(--header) + var(--title) - var(--overlap));
+  --bottom: calc(var(--foot) + var(--notice));
+  --image-w: max(100vw, 100svh * var(--ratio));
+  --image-h: max(100svh, 100vw / var(--ratio));
+  --rest: max(tan(atan2(100vw - 2 * var(--side), var(--image-w))), tan(atan2(100svh - var(--top) - var(--bottom), var(--image-h))));
+  /* De lo que sobra a lo alto se esconde más abajo que arriba: abajo ya tapa el boleto, y arriba está el techo del auto */
+  --shift: calc((var(--top) - var(--bottom)) / 2 + (var(--image-h) * var(--rest) - (100svh - var(--top) - var(--bottom))) * 0.3);
+  --closed: calc(1 - var(--expand));
+  position: absolute;
+  inset: 0;
+  clip-path: inset(calc(var(--closed) * var(--top)) calc(var(--closed) * var(--side)) calc(var(--closed) * var(--bottom)) round calc(var(--closed) * 1.5rem));
+}
+.opening-photo[data-expand] > img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--image-w);
+  max-width: none;
+  height: var(--image-h);
+  /* Una foto sin fondo no deja ver el título a través de ella */
+  background: var(--card);
+  transform: translate(-50%, calc(-50% + var(--closed) * var(--shift))) scale(calc(var(--rest) + (1 - var(--rest)) * var(--expand)));
+}
+/* Sin esa división, la foto ocupa la pantalla desde el principio y solo crece el marco */
+@supports not (transform: scale(tan(atan2(100vw - 1rem, 100svh)))) {
+  .opening-photo[data-expand] > img {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+  }
+}
+/* Si la foto no carga no hay nada que crecer: la escena no se queda quieta */
+.site[data-motion="on"] .scene[data-pin][data-active]:has(.opening-photo:empty) {
+  height: 100svh;
+}
+
+.opening-product {
+  position: absolute;
+  inset: calc(var(--header) + var(--title) - var(--overlap)) -1rem calc(var(--foot) + var(--notice) + 2rem);
+}
+.opening-product img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 1.5rem 1.25rem rgba(5, 10, 31, 0.32));
+}
+
+/* Sin foto, el título llena la pantalla con el dibujo de la categoría detrás */
+.opening.opening[data-picture="none"] {
+  --title: 48svh;
+}
+.opening[data-picture="none"] .opening-title {
+  position: relative;
+  z-index: 1;
+  justify-content: flex-start;
+}
+.opening-drawing {
+  position: absolute;
+  right: -6svh;
+  bottom: calc(var(--foot) + var(--notice) - 1rem);
+  width: auto;
+  height: 46svh;
+  aspect-ratio: 1;
+  color: #ffffff;
+}
+
+/* Dinero: la cifra es la protagonista, el título la acompaña y la foto no la tapa. `--around` es lo que ocupan los textos a su alrededor. */
+.opening[data-opening="amount"] {
+  --around: 3.5rem;
+  --figure-line: calc((100vw - 2 * var(--side)) / (var(--figure) * 0.44));
+}
+.opening[data-opening="amount"]:has(.opening-each) {
+  --around: 6.25rem;
+}
+.opening.opening[data-opening="amount"]:not([data-picture="none"]) {
+  --title: min(30svh, var(--figure-line) * 1.04 + var(--around));
+  --overlap: -0.5rem;
+}
+.site .opening-name {
+  font-size: clamp(1.25rem, 2.6svh, 2rem);
+  overflow-wrap: anywhere;
+}
+.opening-amount > .ticket-number {
+  display: block;
+  font-size: min(var(--figure-line), (var(--title) - var(--around)) / 1.04);
+  line-height: 0.82;
+  /* Abajo queda sitio para la coma de los centavos */
+  padding-block: 0.06em 0.16em;
+}
+.opening-each {
+  display: block;
+  padding-block: 0.5rem 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+/*
+ * El boleto del premio: el mismo papel del menú. El talón es el botón.
+ * El troquel se recorta en ::before para que el contorno del foco se vea completo.
+ */
+.prize-ticket {
+  --paper-color: var(--bar);
+  --stub-color: #0d1b45;
+  --stub-text: #ffffff;
+  --edge: 0.75rem;
+  /* Pegado al borde de abajo de la pantalla: con un aviso encima, de cualquier alto, el botón sigue a la vista y baja al irse el aviso */
+  position: sticky;
+  bottom: var(--edge);
+  z-index: 1;
+  display: grid;
+  flex: none;
+  width: min(100% - 1.5rem, 58rem);
+  margin: auto auto var(--edge);
+  color: var(--ticket-text, #0d1b45);
+  filter: drop-shadow(0 0 1px rgba(5, 10, 31, 0.4)) drop-shadow(0 10px 22px rgba(5, 10, 31, 0.28));
+}
+[data-theme="dark"] .prize-ticket {
+  --ticket-text: #ffffff;
+  --stub-color: #ff7a1a;
+  --stub-text: #0d1b45;
+}
+.prize-ticket-body,
+.prize-ticket-stub {
+  --notch: 0.55rem;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+}
+.prize-ticket-body::before,
+.prize-ticket-stub::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--paper-color);
+  mask: radial-gradient(circle at var(--notch-a), transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at var(--notch-b), transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+.prize-ticket-body {
+  --notch-a: 0 100%;
+  --notch-b: 100% 100%;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem 0.95rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.prize-ticket-body::before {
+  border-radius: 1.1rem 1.1rem 0 0;
+}
+.prize-ticket-price {
+  display: block;
+  padding-bottom: 0.14em;
+  font-size: 2.8rem;
+  line-height: 0.85;
+}
+.prize-ticket-plan {
+  max-width: 8rem;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.05;
+}
+.prize-ticket-terms {
+  text-align: right;
+  text-wrap: balance;
+}
+.prize-ticket-stub {
+  --notch-a: 0 0;
+  --notch-b: 100% 0;
+  justify-content: center;
+  min-height: 3.75rem;
+  color: var(--stub-text);
+  font-size: 1.35rem;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.prize-ticket-stub::before {
+  background: var(--stub-color);
+  border-radius: 0 0 1.1rem 1.1rem;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.prize-ticket-stub > span {
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* La línea por donde se arranca */
+.prize-ticket-stub::after {
+  content: "";
+  position: absolute;
+  inset: -1px 0.9rem auto;
+  border-top: 2px dashed color-mix(in srgb, var(--ticket-text, #0d1b45) 45%, var(--paper-color));
+}
+/* Sobre cualquier foto: un anillo oscuro y otro claro */
+.scene .prize-ticket-stub:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 0;
+  box-shadow: 0 0 0 6px #0d1b45;
+  border-radius: 1.1rem;
+}
+@media (hover: hover) {
+  .prize-ticket-stub:hover > span {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+}
+
+@media (min-width: 768px) {
+  .opening {
+    --title: min(30svh, var(--line) * 7.6);
+    --side: max(4vw, (100vw - 90rem) / 2);
+    --foot: 4.25rem;
+  }
+  .opening.opening[data-picture="none"] {
+    --title: 60svh;
+  }
+  .opening.opening[data-opening="amount"]:not([data-picture="none"]) {
+    --title: min(36svh, var(--figure-line) * 1.04 + var(--around));
+  }
+  .opening-product {
+    inset: calc(var(--header) + var(--title) - var(--overlap)) var(--side) calc(var(--foot) + var(--notice) + 2rem);
+  }
+  /* Un título corto cruza la pantalla en una línea, y la foto gana el resto */
+  .opening[data-short]:not([data-picture="none"]) {
+    --title: min(30svh, var(--line) * 0.98);
+    --letter: calc(var(--title) / 0.98);
+  }
+  .opening[data-short]:not([data-picture="none"]) .big-title > span {
+    white-space: nowrap;
+  }
+  .opening-drawing {
+    right: max(0rem, (100vw - 90rem) / 2);
+    height: 66svh;
+  }
+  .prize-ticket {
+    grid-template-columns: minmax(0, 1fr) auto;
+    --edge: 1.25rem;
+  }
+  .prize-ticket-body {
+    --notch-a: 100% 0;
+    --notch-b: 100% 100%;
+    padding: 1.1rem 2rem;
+    font-size: 1rem;
+  }
+  .prize-ticket-body::before {
+    border-radius: 1.1rem 0 0 1.1rem;
+  }
+  .prize-ticket-body > p {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.75rem;
+  }
+  .prize-ticket-price {
+    padding-bottom: 0;
+    font-size: 4.25rem;
+    line-height: 0.8;
+  }
+  .prize-ticket-plan {
+    max-width: none;
+    font-size: 1.75rem;
+  }
+  .prize-ticket-stub {
+    --notch-a: 0 0;
+    --notch-b: 0 100%;
+    padding-inline: 3rem;
+    font-size: 1.6rem;
+  }
+  .prize-ticket-stub::before {
+    border-radius: 0 1.1rem 1.1rem 0;
+  }
+  .prize-ticket-stub::after {
+    inset: 0.9rem auto 0.9rem -1px;
+    border-top: 0;
+    border-left: 2px dashed color-mix(in srgb, var(--ticket-text, #0d1b45) 45%, var(--paper-color));
+  }
+  /* Al pasar el ratón, el talón empieza a arrancarse */
+  @media (hover: hover) {
+    .prize-ticket-stub:hover::before,
+    .prize-ticket-stub:hover > span {
+      transform: translateX(0.5rem);
+    }
+  }
+}
+
+/* Pantallas muy bajas (celular acostado): no cabe la composición y todo va uno debajo de otro */
+@media (max-height: 540px) {
+  .opening,
+  .opening[data-picture="none"] {
+    --title: 60svh;
+    --notice: 0rem;
+    height: auto;
+    padding-bottom: 1.5rem;
+  }
+  .opening-title {
+    height: auto;
+  }
+  .opening-photo[data-expand] {
+    position: relative;
+    height: auto;
+    margin: 1.5rem var(--side) 0;
+    clip-path: none;
+  }
+  .opening-photo[data-expand] > img {
+    position: static;
+    width: 100%;
+    height: auto;
+    border-radius: 1.5rem;
+    transform: none;
+  }
+  .opening-product {
+    position: static;
+    height: 80svh;
+    margin: 1rem var(--side) 0;
+  }
+  .opening-drawing {
+    position: static;
+    margin: 1rem auto 0;
+  }
+  .prize-ticket {
+    position: relative;
+    bottom: auto;
+    margin-block: 1.5rem 0;
+  }
+}
+
+/* De cerca: la foto llega a tres bordes de la pantalla y el texto corto ocupa el resto */
+.close-ups.close-ups {
+  padding: 0;
+}
+/* Fotos que no cargaron: con una sola pantalla no hay relevo, y sin ninguna no hay escena */
+.site[data-motion="on"] .scene[data-pin][data-active]:has(.close-up:only-child) {
+  height: 100svh;
+}
+.site[data-motion="on"] .close-up:first-child {
+  clip-path: none !important;
+}
+.scene:has(> .close-ups > :empty),
+.scene.close-ups:has(> :empty) {
+  display: none;
+}
+.close-up {
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+}
+.close-up-photo {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.close-up-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.close-up-photo[data-transparent] img {
+  object-fit: contain;
+  padding: calc(var(--header) + 1rem) 1.5rem 1.5rem;
+}
+.close-up figcaption {
+  display: flex;
+  align-items: center;
+  min-height: 34svh;
+  padding: 1.5rem 1rem;
+}
+.close-up .big-title {
+  --title-cap: 3.6rem;
+}
+.close-up .big-title > span {
+  --size: min(750cqi / var(--length), 100cqi / (var(--word) * 1.08));
+}
+.close-up[data-alone] {
+  padding: calc(var(--header) + 0.5rem) 1rem 1.5rem;
+}
+.close-up[data-alone] .close-up-photo {
+  overflow: clip;
+  border-radius: 1.5rem;
+}
+@media (min-width: 768px) and (min-aspect-ratio: 1/1) {
+  .close-up {
+    flex-direction: row;
+  }
+  .close-up .big-title {
+    --title-cap: 8rem;
+  }
+  /* Un lado y otro, para que cada foto entre distinto */
+  .close-up:nth-child(even) {
+    flex-direction: row-reverse;
+  }
+  .close-up figcaption {
+    width: 40%;
+    padding: var(--header) 3vw 3vw;
+  }
+  .close-up[data-alone] {
+    padding-inline: 4vw;
+  }
+}
+
+/* Los datos: cada fila es un boleto del talonario, separado por su línea de puntos */
+.numbers {
+  margin-top: clamp(1.5rem, 4svh, 3rem);
+  border-bottom: 3px dashed var(--border-strong);
+}
+.numbers > div {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: clamp(0.9rem, 2.2svh, 1.75rem);
+  border-top: 3px dashed var(--border-strong);
+}
+.numbers dt {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.numbers dd {
+  container-type: inline-size;
+}
+.numbers .ticket-number {
+  display: block;
+  font-size: min(100cqi / (var(--length) * 0.43), 15svh, 10rem);
+  line-height: 0.86;
+}
+.numbers-bar {
+  display: block;
+  height: 0.75rem;
+  margin-top: 0.75rem;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--border);
+}
+.numbers-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left;
+}
+.numbers-title {
+  --title-cap: 5.5rem;
+}
+@media (min-width: 768px) {
+  .numbers > div {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    align-items: center;
+  }
+  .numbers dt {
+    font-size: 1.375rem;
+  }
+}
+
+/* Cómo funciona: la película a media página. Sus colores de texto son suyos; el menú los toma solo cuando la tiene detrás. */
+.film {
+  scroll-margin-top: -5.5rem;
+}
+/* Al abrir la página con #como-funciona se llega de un salto: un viaje suave se cortaría cuando arranca el movimiento */
+html:has(.film) {
+  scroll-behavior: auto;
+}
+@media (max-width: 640px) {
+  .film {
+    scroll-margin-top: -4.5rem;
+  }
+}
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .film {
+    --on-field: #0d1b45;
+    --cta: #0d1b45;
+    --on-cta: #ffffff;
+  }
+  .film[data-tone="dark"] {
+    --on-field: #ffffff;
+    --cta: #ff7a1a;
+    --on-cta: #0d1b45;
+  }
+}
+.film .film-title {
+  font-size: clamp(3.4rem, 15vw, 6.5rem);
+}
+.film .film-step {
+  font-size: clamp(2.4rem, 3.9vw, 4.6rem);
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-wrap: balance;
+}
+@media (max-width: 899px) and (max-height: 740px) {
+  .film .film-step {
+    font-size: 1.95rem;
+  }
+}
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  .film .film-title {
+    font-size: clamp(4rem, 7.2vw, 8.5rem);
+  }
+}
+
+.more-title {
+  --title-cap: 8.5rem;
+}
+/* Más sorteos: la foto manda y su boleto la pisa. Las filas alternan una tarjeta ancha y una angosta; la última impar ocupa todo. */
+.more-raffles {
+  display: grid;
+  gap: 1rem;
+  margin-top: clamp(1.75rem, 5svh, 3.5rem);
+}
+.more-raffle {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: clamp(25rem, 68svh, 40rem);
+  overflow: clip;
+  border-radius: 1.5rem;
+  background: var(--picture-field);
+}
+.more-raffles > li:nth-child(4n + 1) {
+  --picture-field: #ff7a1a;
+}
+.more-raffles > li:nth-child(4n + 2) {
+  --picture-field: #cddbff;
+}
+.more-raffles > li:nth-child(4n + 3) {
+  --picture-field: #f2c03d;
+}
+.more-raffles > li:nth-child(4n) {
+  --picture-field: #8fb0ff;
+}
+.more-raffle-picture {
+  position: absolute;
+  inset: 0 0 5.5rem;
+  color: #0d1b45;
+}
+.more-raffle-picture > svg {
+  position: absolute;
+  inset: 8% 0 auto;
+  width: auto;
+  height: 74%;
+  margin-inline: auto;
+}
+.more-raffle-amount {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  container-type: inline-size;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.more-raffle-amount > span {
+  font-size: min(80cqi / (var(--length) * 0.44), 20rem);
+  line-height: 1;
+}
+.more-raffle-picture > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--picture-field);
+  object-fit: cover;
+  transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.more-raffle-picture[data-transparent] > img {
+  object-fit: contain;
+  padding: 1.5rem;
+}
+.more-raffle-ticket {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem;
+  margin: auto 0.75rem 0.75rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: 1.1rem;
+  background: var(--bar);
+  color: var(--ticket-text, #0d1b45);
+}
+[data-theme="dark"] .more-raffle-ticket {
+  --ticket-text: #ffffff;
+}
+.more-raffle-ticket h3 {
+  font-size: clamp(1.35rem, 2vw, 1.9rem);
+  font-stretch: 118%;
+  font-weight: 800;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.more-raffle-ticket h3 + p {
+  margin-top: 0.4rem;
+}
+/* Toda la tarjeta lleva al sorteo */
+.more-raffle h3 a::after {
+  content: "";
+  position: absolute;
+  inset: -100svh -5rem -2rem;
+}
+.more-raffle-price {
+  font-size: 3rem;
+  line-height: 0.8;
+}
+.more-raffle-plan {
+  max-width: 7rem;
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: right;
+}
+@media (hover: hover) {
+  .more-raffle:hover .more-raffle-picture > img {
+    transform: scale(1.04);
+  }
+  .more-raffle:hover h3 {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+@media (min-width: 768px) {
+  .more-raffles {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .more-raffles > li {
+    grid-column: span 5;
+  }
+  .more-raffles > li:nth-child(4n + 1),
+  .more-raffles > li:nth-child(4n) {
+    grid-column: span 7;
+  }
+  .more-raffles > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+.proof-title,
+.plans-title {
+  --title-cap: 4.6rem;
+}
+/* Sobre azul noche, el plan recomendado se distingue sin perder el texto claro */
+.scene[data-color="night"] .plan-strip {
+  --sky: #2a4190;
+}
+
+/* Compruébalo: el boleto ganador, tan grande como quepa */
+.proof-result {
+  display: grid;
+  gap: 1.5rem 4rem;
+  align-items: end;
+  margin-top: clamp(2rem, 6svh, 4rem);
+}
+.proof-ticket {
+  container-type: inline-size;
+}
+.proof-ticket > .ticket-number {
+  display: block;
+  font-size: min(100cqi / (var(--length) * 0.43), 46svh);
+  line-height: 0.86;
+}
+.proof-doubts {
+  display: grid;
+  gap: 0 3rem;
+  margin-top: clamp(2.5rem, 7svh, 5rem);
+}
+.proof-doubts > div {
+  padding-block: 1.5rem;
+  border-top: 3px dashed var(--border-strong);
+}
+.proof-doubts dt {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.proof-doubts dd {
+  margin-top: 0.5rem;
+  line-height: 1.6;
+}
+@media (min-width: 900px) {
+  .proof-result {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  .proof-doubts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

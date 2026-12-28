@@ -8,6 +8,8 @@ const PLAYS = '(scripting: enabled) and (prefers-reduced-motion: no-preference)'
 /** Pantallas anchas: el texto va a la izquierda y la película ocupa todo el fondo */
 const WIDE = '(min-width: 900px) and (min-aspect-ratio: 1/1)';
 const NEARBY = 10;
+/** Alto al que está el centro del menú flotante, en píxeles */
+const MENU = 40;
 
 const frameUrl = (view: FilmView, index: number) => `${FILM.views[view].path}/${String(index).padStart(3, '0')}.webp`;
 
@@ -104,11 +106,19 @@ const stillColors = (time: number) => {
   return { '--still': light.field, '--still-dark': dark.field, '--still-text': light.dark ? '#ffffff' : '#0d1b45', '--still-text-dark': dark.dark ? '#ffffff' : '#0d1b45' } as CSSProperties;
 };
 
+type FilmStoryProps = {
+  /** Los textos de las escenas, en orden */
+  panels: ReactNode[];
+  anchorId: string;
+  /** Abre la página: su primera imagen carga con prioridad y el enlace lleva a la segunda escena */
+  opening?: boolean;
+};
+
 /**
- * Portada: una película que avanza con el desplazamiento. El texto dice todo lo que se ve, así que las imágenes son decorativas.
- * `panels` son los textos de las escenas, en orden.
+ * Una película que avanza con el desplazamiento. El texto dice todo lo que se ve, así que las imágenes son decorativas.
+ * Los cuadros se descargan al acercarse a ella; hasta entonces se ve su primera imagen.
  */
-export function FilmStory({ panels, anchorId }: { panels: ReactNode[]; anchorId: string }) {
+export function FilmStory({ panels, anchorId, opening = false }: FilmStoryProps) {
   const root = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -138,39 +148,46 @@ export function FilmStory({ panels, anchorId }: { panels: ReactNode[]; anchorId:
       let current = timeAt(progress());
       let last = 0;
       let frame = 0;
-      const player = createPlayer(canvas, wide.matches ? 'pc' : 'movil', () => wake());
+      let player: ReturnType<typeof createPlayer> | null = null;
+      const load = () => { player ??= createPlayer(canvas, wide.matches ? 'pc' : 'movil', () => wake()); };
 
       const paint = (now: number) => {
         frame = 0;
+        site.dataset.ready = '';
+        const { top, bottom } = story.getBoundingClientRect();
+        // El menú toma los colores de la película solo mientras la tiene detrás
+        const behindMenu = top <= MENU && bottom >= MENU;
+        if (!behindMenu) delete site.dataset.tone;
+        const near = top < window.innerHeight * 2 && bottom > -window.innerHeight;
+        if (!near) return;
+        // Al abrir la página basta la primera imagen: el resto llega cuando la persona empieza a bajar
+        if (window.scrollY > 0) load();
         const target = timeAt(progress());
         const elapsed = last ? Math.min(64, now - last) : 16;
         current += (target - current) * (1 - Math.exp(-elapsed / 85));
         if (Math.abs(target - current) < 0.05) current = target;
-        site.dataset.ready = '';
-        const outside = story.getBoundingClientRect().bottom < 72;
-        if (outside) {
-          delete site.dataset.tone;
-        } else {
-          const theme: FilmTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-          const { field, next, cover, dark } = colorsAt(current, theme);
-          site.dataset.tone = dark ? 'dark' : 'light';
-          screen.style.setProperty('--now', field);
-          screen.style.setProperty('--next', next);
-          screen.style.setProperty('--cover', cover.toFixed(4));
-        }
+        const theme: FilmTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+        const { field, next, cover, dark } = colorsAt(current, theme);
+        const tone = dark ? 'dark' : 'light';
+        story.dataset.tone = tone;
+        if (behindMenu) site.dataset.tone = tone;
+        screen.style.setProperty('--now', field);
+        screen.style.setProperty('--next', next);
+        screen.style.setProperty('--cover', cover.toFixed(4));
         copies.forEach((copy, index) => {
           const { opacity, shift } = copyAt(current, index);
           copy.style.opacity = String(opacity);
           copy.style.transform = shift ? `translate3d(0, ${(shift * 2.5).toFixed(2)}rem, 0)` : '';
           copy.style.pointerEvents = opacity > 0.5 ? '' : 'none';
         });
-        player.draw(current);
+        player?.draw(current);
         last = current === target ? 0 : now;
         if (last) wake();
       };
       const wake = () => { frame ||= requestAnimationFrame(paint); };
       // Con el teclado se llega a enlaces de escenas que no están a la vista: la película va hasta ellas
       const onFocus = (event: FocusEvent) => {
+        load();
         const index = copies.findIndex((copy) => copy.contains(event.target as Node));
         if (index >= 0 && copyAt(timeAt(progress()), index).opacity < 1) scrollToTime(index === 0 ? 1 : SCENES[index].from + 2);
       };
@@ -185,13 +202,14 @@ export function FilmStory({ panels, anchorId }: { panels: ReactNode[]; anchorId:
         stop = () => {};
         cancelAnimationFrame(frame);
         frame = -1;
-        player.destroy();
+        player?.destroy();
         themeWatch.disconnect();
         window.removeEventListener('scroll', wake);
         window.removeEventListener('resize', wake);
         story.removeEventListener('focusin', onFocus);
         copies.forEach((copy) => copy.removeAttribute('style'));
         screen.removeAttribute('style');
+        delete story.dataset.tone;
         delete site.dataset.tone;
         delete site.dataset.ready;
       };
@@ -208,10 +226,10 @@ export function FilmStory({ panels, anchorId }: { panels: ReactNode[]; anchorId:
   }, []);
 
   return (
-    <section ref={root} className="film">
+    <section ref={root} id={opening ? undefined : anchorId} className="film">
       <div className="film-screen">
         <div className="film-picture" aria-hidden>
-          <Still time={FILM.start} className="film-poster" eager />
+          <Still time={FILM.start} className="film-poster" eager={opening} />
           <canvas ref={canvasRef} />
         </div>
         {panels.map((panel, index) => (
@@ -221,7 +239,7 @@ export function FilmStory({ panels, anchorId }: { panels: ReactNode[]; anchorId:
           </div>
         ))}
       </div>
-      <span id={anchorId} className="film-anchor" />
+      {opening && <span id={anchorId} className="film-anchor" />}
     </section>
   );
 }

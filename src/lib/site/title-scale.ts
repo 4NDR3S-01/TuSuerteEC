@@ -16,6 +16,8 @@ export function titleScale(title: string): TitleScale {
   return LIMITS.find((limit) => total <= limit.total && longest <= limit.word)?.scale ?? 'sm';
 }
 
+/** Ancho aproximado de un texto en una sola línea, en em */
+export const textWidth = (text: string) => Array.from(text).reduce((sum, letter) => sum + (/[\p{Lu}mw@]/u.test(letter) ? 0.9 : 0.68), 0);
+
 /** Ancho aproximado de la palabra más ancha, en em: el CSS lo usa para que ninguna palabra se parta */
-export const widestWord = (title: string) =>
-  Math.max(...words(title).map((word) => Array.from(word).reduce((sum, letter) => sum + (/[\p{Lu}mw@]/u.test(letter) ? 0.9 : 0.68), 0)));
+export const widestWord = (title: string) => Math.max(...words(title).map(textWidth));

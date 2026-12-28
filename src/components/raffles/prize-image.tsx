@@ -11,10 +11,11 @@ type Props = {
   height?: number | null;
   priority?: boolean;
   className?: string;
+  onFail?: () => void;
 };
 
 /** Foto de un premio en varios tamaños. Si no carga, se oculta y deja ver el fondo que tenga detrás. */
-export function PrizeImage({ url, alt, sizes, width, height, priority = false, className }: Props) {
+export function PrizeImage({ url, alt, sizes, width, height, priority = false, className, onFail }: Props) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const ref = useRef<HTMLImageElement>(null);
 
@@ -24,7 +25,14 @@ export function PrizeImage({ url, alt, sizes, width, height, priority = false, c
     if (image?.complete && image.naturalWidth === 0) setFailedUrl(url);
   }, [url]);
 
-  if (failedUrl === url) return null;
+  const failed = failedUrl === url;
+  useEffect(() => {
+    if (failed) onFail?.();
+    // Solo importa el momento en que falla, no que cambie la función
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failed]);
+
+  if (failed) return null;
   // Las fotos que no son archivos propios (antiguas o externas) se sirven tal cual
   const own = url.startsWith('/api/files/');
   return (
