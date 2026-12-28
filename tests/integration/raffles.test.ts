@@ -22,7 +22,7 @@ function input(overrides: Partial<RaffleInput> = {}): RaffleInput {
     description: null,
     prize_description: 'Una moto',
     prize_category: 'vehicles',
-    image_url: null,
+    photos: [],
     start_date: new globalThis.Date(Date.now() - 1000).toISOString(),
     end_date: new globalThis.Date(Date.now() + 5 * day).toISOString(),
     draw_date: new globalThis.Date(Date.now() + 7 * day).toISOString(),
@@ -65,7 +65,7 @@ describe('gestión de sorteos', () => {
     expect((await createRaffleAction(input({ end_date: new Date(Date.now() + 10 * 86_400_000).toISOString() }))).error).toMatch(/después del cierre/);
     expect((await createRaffleAction(input({ ticket_price: null }))).error).toMatch(/precio/);
     expect((await createRaffleAction(input({ total_winners: 0 }))).error).toMatch(/ganadores/);
-    expect((await createRaffleAction(input({ image_url: 'https://evil.com/x.png' }))).error).toMatch(/imagen/);
+    expect((await createRaffleAction(input({ photos: [{ url: 'https://evil.com/x.png', caption: null }] }))).error).toMatch(/foto/);
     expect((await createRaffleAction(input({ start_date: 'no-es-fecha' }))).error).toMatch(/no es válida/);
   });
 

@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export default async function NewRafflePage({ searchParams }: { searchParams?: SearchParams }) {
   await requirePagePermission('raffles.manage', '/administrador/sorteos/nuevo');
   const { copiar } = await readParams(searchParams);
-  const [deadlines, source] = await Promise.all([getRaffleSettings(), isUuid(copiar) ? prisma.raffles.findUnique({ where: { id: copiar } }) : null]);
+  const [deadlines, source] = await Promise.all([getRaffleSettings(), isUuid(copiar) ? prisma.raffles.findUnique({ where: { id: copiar }, include: { photos: { orderBy: { position: 'asc' } } } }) : null]);
   const copy = source && { id: source.id, title: source.title, form: { ...toRaffleForm(toPlain(source)), title: `${source.title} (copia)`.slice(0, 120), start_date: '', end_date: '', draw_date: '', is_trending: false } };
   return (
     <div className="space-y-6">

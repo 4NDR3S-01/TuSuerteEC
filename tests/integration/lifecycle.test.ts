@@ -221,7 +221,7 @@ describe('ejecución automática', () => {
 describe('publicación y cambios', () => {
   const start = Date.now();
   const input = (overrides: Partial<RaffleInput> = {}): RaffleInput => ({
-    title: 'Moto', description: null, prize_description: 'Una moto', prize_category: 'vehicles', image_url: null,
+    title: 'Moto', description: null, prize_description: 'Una moto', prize_category: 'vehicles', photos: [],
     start_date: null, end_date: new Date(start + 5 * DAY).toISOString(), draw_date: new Date(start + 7 * DAY).toISOString(),
     entry_mode: 'tickets_only', total_winners: 1, max_entries_per_user: null, ticket_price: 3, min_tickets: 100, status: 'active', ...overrides,
   });

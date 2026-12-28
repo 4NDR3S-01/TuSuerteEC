@@ -19,7 +19,9 @@ import { raffleAudience } from '../raffle/cancel';
 import { formatDateTime } from '../format';
 import { notifyMany } from '../notify';
 import { getRaffleSettings, type RaffleSettings } from '../settings';
+import { imageInfo } from '../images';
 import { safeStoredFileUrl } from '../uploads';
+import { MAX_CAPTION, MAX_RAFFLE_PHOTOS, replaceRafflePhotos, type RafflePhoto, type RafflePhotoInput } from '../raffle/photos';
 import { getEcuadorianIdError } from '../validators/ecuador-id';
 import { generateReferralCode } from '../marketing/referral-code';
 import type { PaymentMethodConfig, PaymentMethodType } from '../payments/types';
@@ -440,7 +442,10 @@ export type RaffleInput = {
   description: string | null;
   prize_description: string;
   prize_category: string | null;
-  image_url: string | null;
+  /** En orden: la primera es la principal. Las medidas las calcula el servidor */
+  photos: RafflePhotoInput[];
+  /** Monto en dinero que recibe cada ganador; solo con la categoría de dinero */
+  cash_amount?: number | null;
   start_date: string | null;
   end_date: string | null;
   draw_date: string | null;
@@ -506,15 +511,16 @@ function raffleData(input: RaffleInput, finished = false) {
   if (startDate && endDate && startDate >= endDate) throw new ValidationError('La fecha de inicio debe ser anterior al cierre');
   if (endDate && drawDate && endDate > drawDate) throw new ValidationError('El sorteo debe realizarse después del cierre de participaciones');
 
-  const imageUrl = input.image_url ? safeStoredFileUrl(input.image_url, 'raffle-prizes') : null;
-  if (input.image_url && !imageUrl) throw new ValidationError('La imagen del premio no es válida');
+  const prizeCategory = PRIZE_CATEGORIES.includes(String(input.prize_category)) ? String(input.prize_category) : 'other';
+  const cashAmount = prizeCategory === 'cash' ? optionalAmount(input.cash_amount, 'El monto del premio') : null;
+  if (cashAmount === 0) throw new ValidationError('El monto del premio no es válido');
 
   return {
     title,
     description: optionalText(input.description, 3000, 'La descripción'),
     prize_description: prizeDescription,
-    prize_category: PRIZE_CATEGORIES.includes(String(input.prize_category)) ? String(input.prize_category) : 'other',
-    image_url: imageUrl,
+    prize_category: prizeCategory,
+    cash_amount: cashAmount,
     start_date: startDate,
     end_date: endDate,
     draw_date: drawDate,
@@ -529,6 +535,32 @@ function raffleData(input: RaffleInput, finished = false) {
     terms: optionalText(input.terms, 5000, 'Las condiciones'),
   };
 }
+
+/**
+ * Valida las fotos y calcula sus medidas en el servidor. `known` son las fotos que el sorteo ya tenía:
+ * una foto anterior sin cambios se conserva aunque no sea de nuestras subidas; solo las nuevas se validan.
+ */
+async function rafflePhotos(value: unknown, known: ReadonlySet<string> = new Set()): Promise<RafflePhoto[]> {
+  const list = Array.isArray(value) ? (value as Array<Partial<RafflePhotoInput> | null>) : [];
+  if (list.length > MAX_RAFFLE_PHOTOS) throw new ValidationError(`Puedes subir hasta ${MAX_RAFFLE_PHOTOS} fotos por sorteo.`);
+
+  const seen = new Set<string>();
+  const photos: RafflePhotoInput[] = list.map((photo) => {
+    const url = typeof photo?.url === 'string' ? photo.url : '';
+    if (!known.has(url) && !safeStoredFileUrl(url, 'raffle-prizes')) throw new ValidationError('Una de las fotos no es válida: súbela de nuevo.');
+    if (seen.has(url)) throw new ValidationError('Una foto está repetida.');
+    seen.add(url);
+    return { url, caption: optionalText(photo?.caption, MAX_CAPTION, 'El texto de la foto') };
+  });
+
+  return Promise.all(photos.map(async (photo) => {
+    const info = await imageInfo(photo.url, 'raffle-prizes');
+    if (!info && !known.has(photo.url)) throw new ValidationError('Una de las fotos no es válida: súbela de nuevo.');
+    return { ...photo, width: info?.width ?? null, height: info?.height ?? null, transparent: info?.transparent ?? false };
+  }));
+}
+
+const photoSummary = (photos: Array<{ url: string; caption: string | null }>) => photos.map(({ url, caption }) => ({ url, caption }));
 
 type Publishable = { entry_mode: string; ticket_price: number | null; min_tickets: number | null; end_date: Date | null; draw_date: Date | null };
 
@@ -566,7 +598,7 @@ function minuteOf(date: Date | null | undefined) {
  */
 function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after: RaffleData, hasParticipants: boolean) {
   if (before.status === 'drawn' || before.status === 'completed') {
-    const changed = (['entry_mode', 'ticket_price', 'total_winners', 'prize_description', 'max_entries_per_user'] as const)
+    const changed = (['entry_mode', 'ticket_price', 'total_winners', 'prize_description', 'cash_amount', 'max_entries_per_user'] as const)
       .some((field) => before[field] !== after[field]);
     if (changed || minuteOf(before.end_date) !== minuteOf(after.end_date) || minuteOf(before.draw_date) !== minuteOf(after.draw_date)) {
       throw new ValidationError('El sorteo ya se ejecutó: solo puedes editar textos e imagen.');
@@ -578,7 +610,7 @@ function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after:
 
   if (before.entry_mode !== after.entry_mode) throw new ValidationError('No puedes cambiar la modalidad: ya hay participaciones.');
   if (before.ticket_price !== after.ticket_price) throw new ValidationError('No puedes cambiar el precio del boleto: ya hay participaciones o pagos.');
-  if (before.prize_description !== after.prize_description || (before.prize_category ?? 'other') !== after.prize_category) {
+  if (before.prize_description !== after.prize_description || (before.prize_category ?? 'other') !== after.prize_category || before.cash_amount !== after.cash_amount) {
     throw new ValidationError('No puedes cambiar el premio: ya hay participaciones o pagos.');
   }
   if (after.total_winners < before.total_winners || (before.status === 'closed' && after.total_winners !== before.total_winners)) {
@@ -626,7 +658,12 @@ export async function createRaffle(input: RaffleInput): Promise<MutationResult<{
     const status = input.status === 'active' ? 'active' : 'draft';
     const data = raffleData(input);
     const deadlines = status === 'active' ? publishData(data, await getRaffleSettings()) : {};
-    const raffle = await prisma.raffles.create({ data: { ...data, ...deadlines, status } });
+    const photos = await rafflePhotos(input.photos);
+    const raffle = await prisma.$transaction(async (tx) => {
+      const created = await tx.raffles.create({ data: { ...data, ...deadlines, status, image_url: photos[0]?.url ?? null } });
+      await replaceRafflePhotos(tx, created.id, photos);
+      return created;
+    });
     await audit(actor, 'raffle.create', 'raffle', raffle.id, { title: raffle.title, status });
     if (status === 'active') await enrollActiveSubscribersInRaffle(raffle.id);
     return { id: raffle.id };
@@ -637,8 +674,10 @@ export async function createRaffle(input: RaffleInput): Promise<MutationResult<{
 
 export async function updateRaffle(raffleId: string, input: RaffleInput): Promise<MutationResult> {
   const result = await guarded('raffles.manage', 'Error al actualizar el sorteo', async (actor) => {
-    const current = await prisma.raffles.findUnique({ where: { id: String(raffleId) }, select: { status: true } });
+    const current = await prisma.raffles.findUnique({ where: { id: String(raffleId) }, select: { status: true, image_url: true, photos: { select: { url: true } } } });
     const data = raffleData(input, ['drawn', 'completed'].includes(current?.status ?? ''));
+    // Los archivos se leen antes de abrir la transacción
+    const photos = await rafflePhotos(input.photos, new Set([...(current?.photos.map((photo) => photo.url) ?? []), ...(current?.image_url ? [current.image_url] : [])]));
     const raffle = await prisma.$transaction(async (tx) => {
       // Bloqueado: el proceso automático puede estar cerrando este mismo sorteo
       await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${String(raffleId)}::uuid FOR UPDATE`;
@@ -658,12 +697,17 @@ export async function updateRaffle(raffleId: string, input: RaffleInput): Promis
         else if (datesChanged) assertDrawGap(data, reviewHours);
       }
 
-      const updated = await tx.raffles.update({ where: { id: raffleId }, data });
-      const changes = Object.fromEntries(
+      const beforePhotos = photoSummary(await tx.raffle_photos.findMany({ where: { raffle_id: raffleId }, orderBy: { position: 'asc' }, select: { url: true, caption: true } }));
+      const afterPhotos = photoSummary(photos);
+      const photosChanged = JSON.stringify(beforePhotos) !== JSON.stringify(afterPhotos);
+      const updated = await tx.raffles.update({ where: { id: raffleId }, data: { ...data, image_url: photos[0]?.url ?? null } });
+      if (photosChanged) await replaceRafflePhotos(tx, raffleId, photos);
+      const changes: Record<string, { from: unknown; to: unknown }> = Object.fromEntries(
         (Object.keys(data) as Array<keyof RaffleData>)
           .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(data[key]))
           .map((key) => [key, { from: before[key], to: data[key] }]),
       );
+      if (photosChanged) changes.photos = { from: beforePhotos, to: afterPhotos };
       if (datesChanged && hasParticipants && ['active', 'verifying', 'closed'].includes(before.status)) {
         await notifyMany(tx, await raffleAudience(tx, raffleId), {
           title: 'Cambio de fecha del sorteo',

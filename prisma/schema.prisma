@@ -176,7 +176,10 @@ model raffles {
   description          String?
   prize_description    String
   prize_category       String?   @default("other")
+  /// Siempre igual a la primera foto de `photos`
   image_url            String?
+  /// Monto en dinero que recibe CADA ganador (nunca la suma). Solo en la categoría de dinero
+  cash_amount          Float?
   start_date           DateTime? @db.Timestamptz(6)
   end_date             DateTime? @db.Timestamptz(6)
   draw_date            DateTime? @db.Timestamptz(6)
@@ -223,8 +226,25 @@ model raffles {
   favorites            raffle_favorites[]
   discount_codes       discount_codes[]
   refunds              refunds[]
+  photos               raffle_photos[]
 
   @@index([status, draw_date])
+}
+
+model raffle_photos {
+  id          String   @id @default(uuid()) @db.Uuid
+  raffle_id   String   @db.Uuid
+  url         String
+  caption     String?
+  position    Int
+  width       Int?
+  height      Int?
+  transparent Boolean  @default(false)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  raffles raffles @relation(fields: [raffle_id], references: [id], onDelete: Cascade)
+
+  @@unique([raffle_id, position])
 }
 
 model raffle_entries {

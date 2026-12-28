@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export default async function EditRafflePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await requirePagePermission('raffles.manage', `/administrador/sorteos/${id}/editar`);
-  const raffle = isUuid(id) ? await prisma.raffles.findUnique({ where: { id } }) : null;
+  const raffle = isUuid(id) ? await prisma.raffles.findUnique({ where: { id }, include: { photos: { orderBy: { position: 'asc' } } } }) : null;
   if (!raffle) notFound();
   if (raffle.status === 'canceled') redirect(`/administrador/sorteos/${id}`);
   const [settings, entries, sold, payments] = await Promise.all([

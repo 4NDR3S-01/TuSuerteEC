@@ -4,7 +4,7 @@ type Data = Record<string, unknown>;
 type Phrase = string | ((data: Data) => string);
 
 const FIELD_LABELS: Record<string, string> = {
-  title: 'título', description: 'descripción', prize_description: 'premio', prize_category: 'categoría', image_url: 'imagen', start_date: 'fecha de apertura', end_date: 'fecha de cierre',
+  title: 'título', description: 'descripción', prize_description: 'premio', prize_category: 'categoría', image_url: 'imagen', photos: 'fotos', cash_amount: 'monto del premio', start_date: 'fecha de apertura', end_date: 'fecha de cierre',
   draw_date: 'fecha del sorteo', entry_mode: 'modalidad', total_winners: 'cantidad de ganadores', max_entries_per_user: 'máximo por persona', is_trending: 'destacado', ticket_price: 'precio del boleto',
   min_tickets: 'meta mínima', prize_cost: 'costo del premio', extra_costs: 'otros gastos', terms: 'condiciones',
 };

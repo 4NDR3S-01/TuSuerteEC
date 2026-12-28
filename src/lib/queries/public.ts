@@ -17,6 +17,8 @@ const PUBLIC_RAFFLE_SELECT = {
   prize_description: true,
   prize_category: true,
   image_url: true,
+  cash_amount: true,
+  photos: { orderBy: { position: 'asc' }, select: { url: true, caption: true, width: true, height: true, transparent: true } },
   status: true,
   entry_mode: true,
   ticket_price: true,

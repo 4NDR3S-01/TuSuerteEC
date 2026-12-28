@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromLocalInput, toLocalInput } from '../../src/lib/datetime-input';
-import { EMPTY_RAFFLE_FORM, lockedFields, toRaffleInput, validateStep, type RaffleFormState } from '../../src/lib/raffle/form';
+import { EMPTY_RAFFLE_FORM, lockedFields, toRaffleForm, toRaffleInput, validateStep, type RaffleFormState } from '../../src/lib/raffle/form';
 import { clearDraft, loadDraft, saveDraft } from '../../src/components/admin/raffle-form/draft-storage';
 
 const now = new Date('2027-01-01T12:00:00Z');
@@ -54,11 +54,31 @@ describe('toRaffleInput', () => {
     expect(toRaffleInput(valid)).toMatchObject({ ticket_price: 3, min_tickets: 100, total_winners: 1, max_entries_per_user: null, prize_cost: null, end_date: '2027-01-11T01:00:00.000Z' });
     expect(toRaffleInput({ ...valid, entry_mode: 'subscribers_only' })).toMatchObject({ ticket_price: null, min_tickets: null });
   });
+
+  it('envía las fotos en orden y el monto solo con la categoría de dinero', () => {
+    const photos = [{ url: '/api/files/raffle-prizes/a.webp', caption: 'Frente' }, { url: '/api/files/raffle-prizes/b.webp', caption: null }];
+    expect(toRaffleInput({ ...valid, photos })).toMatchObject({ photos, cash_amount: null });
+    expect(toRaffleInput({ ...valid, prize_category: 'cash', cash_amount: '500' }).cash_amount).toBe(500);
+    expect(toRaffleInput({ ...valid, prize_category: 'cash', cash_amount: '' }).cash_amount).toBeNull();
+    expect(toRaffleInput({ ...valid, prize_category: 'vehicles', cash_amount: '500' }).cash_amount).toBeNull();
+  });
+});
+
+describe('toRaffleForm', () => {
+  it('al duplicar o editar conserva las fotos y el monto', () => {
+    const photos = [{ url: '/api/files/raffle-prizes/a.webp', caption: 'Frente' }];
+    const raffle = {
+      title: 'Moto', description: null, prize_description: 'Una moto', prize_category: 'cash', photos, cash_amount: 500, start_date: null, end_date: null, draw_date: null,
+      entry_mode: 'tickets_only', total_winners: 2, max_entries_per_user: null, ticket_price: 3, min_tickets: 10, prize_cost: null, extra_costs: null, is_trending: false, terms: null,
+    };
+    expect(toRaffleForm(raffle)).toMatchObject({ photos, cash_amount: '500' });
+    expect(toRaffleForm({ ...raffle, photos: [], cash_amount: null })).toMatchObject({ photos: [], cash_amount: '' });
+  });
 });
 
 describe('lockedFields', () => {
   const locked = (status: string, hasParticipants = false) => Object.keys(lockedFields({ status, hasParticipants })).sort();
-  const conditions = ['entry_mode', 'prize_category', 'prize_description', 'start_date', 'ticket_price'];
+  const conditions = ['cash_amount', 'entry_mode', 'prize_category', 'prize_description', 'start_date', 'ticket_price'];
   it('coincide con lo que el servidor rechaza en cada estado', () => {
     expect(locked('draft')).toEqual([]);
     expect(locked('active')).toEqual([]);
@@ -87,6 +107,20 @@ describe('borrador guardado en el navegador', () => {
     }
     saveDraft(storage, valid);
     clearDraft(storage);
+    expect(loadDraft(storage)).toBeNull();
+  });
+  it('descarta sin error un borrador de la versión 1', () => {
+    const storage = memory();
+    const { photos: _photos, cash_amount: _cash, ...rest } = valid;
+    storage.setItem('tusuerte:sorteo-nuevo', JSON.stringify({ version: 1, form: { ...rest, image_url: null } }));
+    expect(loadDraft(storage)).toBeNull();
+  });
+  it('un borrador con fotos mal formadas se descarta', () => {
+    const storage = memory();
+    saveDraft(storage, { ...valid, photos: [{ url: '/a.webp', caption: null }] });
+    expect(loadDraft(storage)?.photos).toHaveLength(1);
+    const [key] = Array.from(storage.data.keys());
+    storage.data.set(key, JSON.stringify({ version: 2, form: { ...valid, photos: [{ url: 5 }] } }));
     expect(loadDraft(storage)).toBeNull();
   });
   it('una copia y un sorteo nuevo no se pisan', () => {

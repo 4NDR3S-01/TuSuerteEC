@@ -10,7 +10,7 @@ const number = (value: string) => (Number(value) > 0 ? Number(value) : null);
 export function RafflePreview({ form, facts = false }: { form: RaffleFormState; facts?: boolean }) {
   const free = form.entry_mode === 'subscribers_only';
   const raffle = {
-    id: 'vista-previa', title: form.title.trim() || 'Título del sorteo', prize_description: form.prize_description.trim() || 'Qué recibe el ganador', prize_category: form.prize_category, image_url: form.image_url,
+    id: 'vista-previa', title: form.title.trim() || 'Título del sorteo', prize_description: form.prize_description.trim() || 'Qué recibe el ganador', prize_category: form.prize_category, image_url: form.photos[0]?.url ?? null,
     status: 'active', entry_mode: form.entry_mode, ticket_price: free ? null : number(form.ticket_price), total_winners: number(form.total_winners) ?? 1, max_entries_per_user: number(form.max_entries_per_user),
     start_date: fromLocalInput(form.start_date), end_date: fromLocalInput(form.end_date), draw_date: fromLocalInput(form.draw_date), is_trending: form.is_trending, goal_percent: free || !number(form.min_tickets) ? null : 0,
   };

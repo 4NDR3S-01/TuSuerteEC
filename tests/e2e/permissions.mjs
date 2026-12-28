@@ -183,7 +183,7 @@ async function main() {
 
   console.log('Acciones de servidor llamadas directamente');
   const fakeId = '00000000-0000-4000-8000-000000000000';
-  const raffleInput = { title: 'X', description: null, prize_description: 'Y', prize_category: 'other', image_url: null, start_date: null, end_date: new Date(Date.now() + 86400000).toISOString(), draw_date: new Date(Date.now() + 2 * 86400000).toISOString(), entry_mode: 'tickets_only', total_winners: 1, max_entries_per_user: null, ticket_price: 1 };
+  const raffleInput = { title: 'X', description: null, prize_description: 'Y', prize_category: 'other', photos: [], start_date: null, end_date: new Date(Date.now() + 86400000).toISOString(), draw_date: new Date(Date.now() + 2 * 86400000).toISOString(), entry_mode: 'tickets_only', total_winners: 1, max_entries_per_user: null, ticket_price: 1 };
   const adminOnly = [
     ['createRaffle', raffleInput],
     ['setRaffleStatus', fakeId, 'active'],

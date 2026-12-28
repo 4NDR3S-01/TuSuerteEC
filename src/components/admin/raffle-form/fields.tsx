@@ -48,7 +48,7 @@ export function PrizeFields(props: GroupProps) {
     setUploading(true);
     setUploadError(null);
     try {
-      set('image_url', await uploadFile(file, 'raffle-prizes'));
+      set('photos', [{ url: await uploadFile(file, 'raffle-prizes'), caption: form.photos[0]?.caption ?? null }, ...form.photos.slice(1)]);
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'No se pudo subir la imagen.');
     } finally {
@@ -61,15 +61,15 @@ export function PrizeFields(props: GroupProps) {
       <Wide>
         <p className="text-sm font-semibold">Foto del premio</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          {form.image_url && (
+          {form.photos[0] && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={form.image_url} alt="Foto del premio" className="size-24 rounded-xl object-cover" />
+            <img src={form.photos[0].url} alt="Foto del premio" className="size-24 rounded-xl object-cover" />
           )}
           <label className={cn(buttonStyles({ variant: 'secondary' }), 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[color:var(--ring)]', uploading && 'pointer-events-none opacity-60')}>
-            {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <ImagePlus aria-hidden />} {form.image_url ? 'Cambiar foto' : 'Subir foto'}
+            {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <ImagePlus aria-hidden />} {form.photos[0] ? 'Cambiar foto' : 'Subir foto'}
             <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ''; }} />
           </label>
-          {form.image_url && <Button variant="ghost" onClick={() => set('image_url', null)}>Quitar</Button>}
+          {form.photos[0] && <Button variant="ghost" onClick={() => set('photos', form.photos.slice(1))}>Quitar</Button>}
         </div>
         {uploadError ? <p role="alert" className="mt-2 text-xs font-medium text-[color:var(--danger)]">{uploadError}</p> : <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">Usa una foto real del premio: da más confianza que una imagen de catálogo.</p>}
       </Wide>
