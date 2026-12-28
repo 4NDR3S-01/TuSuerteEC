@@ -5,7 +5,7 @@ import type { SceneColor } from '../../lib/site/scene-colors';
 import { BigTitle } from '../site/big-title';
 import { SCENE_WRAP, Scene } from '../site/scene';
 
-/** Los datos del sorteo en cifras grandes, separados como los boletos de un talonario */
+/** Los datos del sorteo en cifras grandes, separados como los boletos de un talonario. El dinero no se anima: siempre se lee el precio real. */
 export function RaffleNumbers({ raffle, color }: { raffle: PublicRaffle; color: SceneColor }) {
   const goal = raffle.goal_percent;
   return (
@@ -16,11 +16,17 @@ export function RaffleNumbers({ raffle, color }: { raffle: PublicRaffle; color: 
           {raffle.entry_mode === 'subscribers_only' ? (
             <Row label="Participas con" value="Tu plan" />
           ) : (
-            <Row label="Cada boleto" value={formatPrice(raffle.ticket_price)} count={raffle.ticket_price} />
+            <Row label="Cada boleto" value={formatPrice(raffle.ticket_price)} />
           )}
           <Row label="Se sortea el" value={formatDate(raffle.draw_date)} />
           <Row label="Se reparte entre" value={`${raffle.total_winners} ${raffle.total_winners === 1 ? 'ganador' : 'ganadores'}`} count={raffle.total_winners > 1 ? raffle.total_winners : null} />
-          {goal !== null && (
+          {goal === 0 && (
+            <div data-reveal="rise">
+              <dt>Avance de la meta</dt>
+              <dd className="text-lg">Aún en 0 %</dd>
+            </div>
+          )}
+          {goal !== null && goal > 0 && (
             <Row label={goal >= 100 ? 'Meta alcanzada' : 'Avance de la meta'} value={`${goal} %`} count={goal}>
               <span className="numbers-bar" aria-hidden><span style={{ transform: `scaleX(${goal / 100})` }} /></span>
             </Row>

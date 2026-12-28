@@ -3,7 +3,7 @@ import type { PublicRaffle } from '../../lib/queries/public';
 import { prizeCategory } from '../../lib/raffle/labels';
 import { openingFor, prizeFigure } from '../../lib/site/opening';
 import type { SceneColor } from '../../lib/site/scene-colors';
-import { widestWord } from '../../lib/site/title-scale';
+import { textWidth, widestWord } from '../../lib/site/title-scale';
 import { PrizeImage } from '../raffles/prize-image';
 import { BigTitle } from '../site/big-title';
 import { Scene } from '../site/scene';
@@ -20,14 +20,14 @@ export function PrizeOpening({ raffle, color, now, id }: { raffle: PublicRaffle;
   const picture = !photo ? null : opening === 'amount' ? (photo.transparent ? 'float' : 'expand') : opening;
   const Drawing = prizeCategory(raffle.prize_category).icon;
   const figure = prizeFigure(raffle.cash_amount ?? 0);
-  const size = { '--length': raffle.title.length, '--word': widestWord(raffle.title).toFixed(2), '--lines': raffle.title.trim().includes(' ') ? 2 : 1, '--figure': figure.length } as CSSProperties;
+  const size = { '--width': textWidth(raffle.title).toFixed(2), '--word': widestWord(raffle.title).toFixed(2), '--lines': raffle.title.trim().includes(' ') ? 2 : 1, '--figure': figure.length } as CSSProperties;
   const alt = `Premio: ${raffle.prize_description}`;
 
   return (
     <Scene id={id} color={color} pin={picture === 'expand' ? 1 : undefined} className="opening-scene">
       <div className="opening" data-opening={opening} data-picture={picture ?? 'none'} data-short={raffle.title.length <= 22 ? '' : undefined} style={size}>
         <div className="opening-title">
-          {opening === 'amount' ? <Amount title={raffle.title} amount={raffle.cash_amount ?? 0} figure={figure} winners={raffle.total_winners} /> : <BigTitle as="h1">{raffle.title}</BigTitle>}
+          {opening === 'amount' ? <Amount title={raffle.title} figure={figure} winners={raffle.total_winners} /> : <BigTitle as="h1">{raffle.title}</BigTitle>}
         </div>
         {picture === 'expand' && (
           <div data-expand className="opening-photo" style={{ '--ratio': photo.width && photo.height ? photo.width / photo.height : 1.5 } as CSSProperties}>
@@ -46,12 +46,13 @@ export function PrizeOpening({ raffle, color, now, id }: { raffle: PublicRaffle;
   );
 }
 
-function Amount({ title, amount, figure, winners }: { title: string; amount: number; figure: string; winners: number }) {
+/** El monto no se anima: el dinero se lee bien en todo momento */
+function Amount({ title, figure, winners }: { title: string; figure: string; winners: number }) {
   return (
     <>
       <h1 className="opening-name">{title}</h1>
       <p className="opening-amount">
-        <span className="ticket-number" data-count={amount}>{figure}</span>
+        <span className="ticket-number">{figure}</span>
         {winners > 1 && <span className="opening-each">para cada ganador</span>}
       </p>
     </>

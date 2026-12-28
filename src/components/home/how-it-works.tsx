@@ -38,7 +38,6 @@ export function HowItWorks({ opening = false }: { opening?: boolean }) {
             <p className="mt-5 lg:mt-8">
               <Link href="/registro" className="site-cta inline-flex min-h-13 items-center justify-center rounded-full px-7 text-base font-bold">Crear mi cuenta</Link>
             </p>
-            <p className="mt-4 text-sm font-medium lg:mt-8">Solo para mayores de 18 años.</p>
           </div>
         ) : (
           <h2 key="inicio" className="film-title">Cómo funciona</h2>

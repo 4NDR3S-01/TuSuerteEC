@@ -775,8 +775,8 @@ main > .scene:first-child.opening-scene {
   padding: 0;
 }
 .opening {
-  /* Alto del título, cuánto lo tapa la foto, y márgenes del marco de la foto a los lados y abajo */
-  --overlap: min(0.4rem, var(--line) * 0.9);
+  /* Alto del título, cuánto lo tapa la foto (nada si la letra es chica: perdería tildes y colas), y márgenes del marco a los lados y abajo */
+  --overlap: clamp(-0.25rem, (var(--line) - 0.5rem) * 0.4, 0.4rem);
   --side: 1rem;
   --foot: 8.25rem;
   --notice: 0rem;
@@ -798,11 +798,11 @@ main > .scene:first-child.opening-scene {
 }
 /*
  * El título ocupa todo su espacio: entre 1, 2 y 3 líneas (hasta 6 en el celular) gana la que permite la letra más grande.
- * 0.64 es el ancho medio de una letra; `--line`, la letra con que el título llena una sola línea.
+ * `--line` es la letra con que el título llena una sola línea; `--width` y `--word`, el ancho del título y de su palabra más ancha.
  * Con varias se usa solo el 80 % del ancho: las palabras no llenan justo cada línea.
  */
 .opening {
-  --line: calc((100vw - 2 * var(--side)) / (var(--length) * 0.64));
+  --line: calc((100vw - 2 * var(--side)) / var(--width));
 }
 .opening .big-title > span {
   --fit: max(
@@ -811,7 +811,7 @@ main > .scene:first-child.opening-scene {
     min(var(--title) / 2.88, var(--line) * 2.64),
     var(--small, 0px)
   );
-  font-size: min(var(--fit), 100cqi / var(--word));
+  font-size: min(var(--fit), 100cqi / (var(--word) * 1.08));
 }
 @media (max-width: 767px) {
   .opening {
@@ -819,16 +819,19 @@ main > .scene:first-child.opening-scene {
   }
   /* Un título corto no reserva más alto del que usan sus líneas: el resto es para la foto */
   .opening[data-short] {
-    --title: min(21svh, (100vw - 2 * var(--side)) / var(--word) * 0.97 * var(--lines));
+    --title: min(21svh, (100vw - 2 * var(--side)) / (var(--word) * 1.08) * 0.97 * var(--lines));
   }
   .opening .big-title > span {
     --small: max(min(var(--title) / 3.84, var(--line) * 3.2), min(var(--title) / 4.8, var(--line) * 4), min(var(--title) / 5.76, var(--line) * 4.8));
   }
 }
 
+/* Sin las librerías la foto se queda en su marco: abierta taparía el título */
+.site .opening .opening-photo[data-expand] {
+  --expand: 0;
+}
 /* La foto entera se ve primero dentro del marco y crece con él hasta llenar la pantalla. tan(atan2()) divide dos medidas. */
 .opening-photo[data-expand] {
-  --expand: 0;
   --top: calc(var(--header) + var(--title) - var(--overlap));
   --bottom: calc(var(--foot) + var(--notice));
   --image-w: max(100vw, 100svh * var(--ratio));
@@ -1025,7 +1028,7 @@ main > .scene:first-child.opening-scene {
   .opening {
     --title: min(30svh, var(--line) * 7.6);
     --side: max(4vw, (100vw - 90rem) / 2);
-    --overlap: min(1rem, var(--line) * 0.5);
+    --overlap: clamp(-0.4rem, (var(--line) - 2rem) * 0.5, 1rem);
     --foot: 4.25rem;
   }
   .opening.opening[data-picture="none"] {
@@ -1175,7 +1178,7 @@ main > .scene:first-child.opening-scene {
   --title-cap: 3.6rem;
 }
 .close-up .big-title > span {
-  --size: calc(750cqi / var(--length));
+  --size: min(750cqi / var(--length), 100cqi / (var(--word) * 1.08));
 }
 .close-up[data-alone] {
   padding: calc(var(--header) + 0.5rem) 1rem 1.5rem;
@@ -1258,6 +1261,10 @@ main > .scene:first-child.opening-scene {
 /* Cómo funciona: la película a media página. Sus colores de texto son suyos; el menú los toma solo cuando la tiene detrás. */
 .film {
   scroll-margin-top: -5.5rem;
+}
+/* Al abrir la página con #como-funciona se llega de un salto: un viaje suave se cortaría cuando arranca el movimiento */
+html:has(.film) {
+  scroll-behavior: auto;
 }
 @media (max-width: 640px) {
   .film {
