@@ -19,3 +19,32 @@ export async function uploadFile(file: Blob, folder: UploadFolder, fileName = 'a
 
   return body.url;
 }
+
+export type UploadedPhoto = { url: string; transparent: boolean };
+
+/** Sube una foto y avisa el avance (0 a 1) de lo enviado. `fetch` no lo da, por eso se usa XMLHttpRequest. */
+export function uploadPhoto(file: File, folder: UploadFolder, onProgress: (sent: number) => void): Promise<UploadedPhoto> {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    formData.append('folder', folder);
+
+    const request = new XMLHttpRequest();
+    request.open('POST', '/api/upload');
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+    request.onerror = () => reject(new Error('No hay conexión: la imagen no se subió. Vuelve a intentarlo.'));
+    request.onload = () => {
+      let body: { url?: string; transparent?: boolean; error?: string } = {};
+      try {
+        body = JSON.parse(request.responseText);
+      } catch {
+        // Respuesta sin cuerpo válido: se informa abajo
+      }
+      if (request.status >= 200 && request.status < 300 && body.url) resolve({ url: body.url, transparent: body.transparent === true });
+      else reject(new Error(body.error ?? 'No se pudo subir el archivo'));
+    };
+    request.send(formData);
+  });
+}

@@ -8,6 +8,7 @@ import { lockedFields, toRaffleInput, validateStep, type FormErrors, type Raffle
 import { useToast } from '../../../hooks/use-toast';
 import { Button, ButtonLink, Notice } from '../../ui/kit';
 import { DateFields, MoneyFields, PrizeFields, focusFirstError, type SetField } from './fields';
+import { SAVE_BLOCKED, usePhotoUploads, type UpdatePhotos } from './photo-fields';
 import { RafflePreview, RaffleTimeline } from './preview';
 
 type Props = {
@@ -38,7 +39,15 @@ export function RaffleEditForm({ raffle, initial, deadlines }: Props) {
     setError(null);
   };
 
+  const updatePhotos: UpdatePhotos = (change) => {
+    setForm((prev) => ({ ...prev, photos: change(prev.photos) }));
+    setError(null);
+  };
+  const uploads = usePhotoUploads(updatePhotos);
+  const uploading = uploads.active > 0;
+
   const save = async () => {
+    if (uploading) return setError(SAVE_BLOCKED);
     // Un sorteo antiguo puede incumplir reglas de hoy: solo se revisa lo que se está cambiando
     const datesChanged = form.end_date !== initial.end_date || form.draw_date !== initial.draw_date;
     const found = Object.fromEntries(
@@ -75,7 +84,7 @@ export function RaffleEditForm({ raffle, initial, deadlines }: Props) {
         {raffle.hasParticipants && raffle.status === 'active' && (
           <Notice tone="info">Ya hay participantes: las fechas solo se pueden postergar, la meta solo puede bajar y los límites no se pueden reducir. Si cambias una fecha, les avisamos.</Notice>
         )}
-        <Group title="Premio"><PrizeFields form={form} set={set} errors={errors} locked={locked} /></Group>
+        <Group title="Premio"><PrizeFields form={form} set={set} errors={errors} locked={locked} updatePhotos={updatePhotos} uploads={uploads} /></Group>
         <Group title="Dinero y meta"><MoneyFields form={form} set={set} errors={errors} locked={locked} ticketsSold={raffle.ticketsSold} /></Group>
         <Group title="Fechas y reglas">
           <DateFields form={form} set={set} errors={errors} locked={locked} />
@@ -83,9 +92,10 @@ export function RaffleEditForm({ raffle, initial, deadlines }: Props) {
         </Group>
         <div className="sticky bottom-14 z-10 space-y-3 border-t border-[color:var(--border)] bg-[color:var(--background)] py-4 lg:bottom-0">
           {error && <p role="alert" className="text-sm font-medium text-[color:var(--danger)]">{error}</p>}
+          {uploading && <p className="text-sm font-medium text-[color:var(--muted-foreground)]">{SAVE_BLOCKED}</p>}
           <div className="flex justify-end gap-3">
             <ButtonLink href={href} variant="secondary">Descartar cambios</ButtonLink>
-            <Button type="submit" disabled={busy}>{busy && <Loader2 className="animate-spin" aria-hidden />} Guardar cambios</Button>
+            <Button type="submit" disabled={busy || uploading}>{busy && <Loader2 className="animate-spin" aria-hidden />} Guardar cambios</Button>
           </div>
         </div>
       </form>

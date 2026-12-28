@@ -4,12 +4,15 @@ import type { RafflePhotoInput } from './photos';
 
 /** Lógica de los formularios de sorteo. El servidor vuelve a validar todo: aquí solo se avisa antes. */
 
+/** Foto en el formulario. `transparent` solo se conoce si el servidor midió el archivo. */
+export type FormPhoto = RafflePhotoInput & { transparent?: boolean | null };
+
 export type RaffleFormState = {
   title: string;
   description: string;
   prize_description: string;
   prize_category: string;
-  photos: RafflePhotoInput[];
+  photos: FormPhoto[];
   /** Monto que recibe cada ganador (solo categoría de dinero) */
   cash_amount: string;
   start_date: string;
@@ -34,7 +37,7 @@ export const EMPTY_RAFFLE_FORM: RaffleFormState = {
 };
 
 export type EditableRaffle = {
-  title: string; description: string | null; prize_description: string; prize_category: string | null; photos: RafflePhotoInput[]; cash_amount: number | null;
+  title: string; description: string | null; prize_description: string; prize_category: string | null; photos: Array<RafflePhotoInput & { width?: number | null; transparent?: boolean }>; cash_amount: number | null;
   start_date: string | null; end_date: string | null; draw_date: string | null; entry_mode: string; total_winners: number; max_entries_per_user: number | null;
   ticket_price: number | null; min_tickets: number | null; prize_cost: number | null; extra_costs: number | null; is_trending: boolean; terms: string | null;
 };
@@ -43,7 +46,7 @@ const text = (value: number | null) => (value === null ? '' : String(value));
 
 export function toRaffleForm(raffle: EditableRaffle): RaffleFormState {
   return {
-    title: raffle.title, description: raffle.description ?? '', prize_description: raffle.prize_description, prize_category: raffle.prize_category ?? 'other', photos: raffle.photos.map(({ url, caption }) => ({ url, caption })), cash_amount: text(raffle.cash_amount),
+    title: raffle.title, description: raffle.description ?? '', prize_description: raffle.prize_description, prize_category: raffle.prize_category ?? 'other', photos: raffle.photos.map(({ url, caption, width, transparent }) => ({ url, caption, transparent: width == null ? null : Boolean(transparent) })), cash_amount: text(raffle.cash_amount),
     start_date: toLocalInput(raffle.start_date), end_date: toLocalInput(raffle.end_date), draw_date: toLocalInput(raffle.draw_date), entry_mode: raffle.entry_mode,
     total_winners: String(raffle.total_winners), max_entries_per_user: text(raffle.max_entries_per_user), ticket_price: text(raffle.ticket_price), min_tickets: text(raffle.min_tickets),
     prize_cost: text(raffle.prize_cost), extra_costs: text(raffle.extra_costs), is_trending: raffle.is_trending, terms: raffle.terms ?? '',
@@ -55,11 +58,21 @@ const number = (value: string) => (value.trim() ? Number(value) : null);
 export function toRaffleInput(form: RaffleFormState): RaffleInput {
   const free = form.entry_mode === 'subscribers_only';
   return {
-    title: form.title, description: form.description || null, prize_description: form.prize_description, prize_category: form.prize_category, photos: form.photos, cash_amount: form.prize_category === 'cash' ? number(form.cash_amount) : null,
+    title: form.title, description: form.description || null, prize_description: form.prize_description, prize_category: form.prize_category, photos: form.photos.map(({ url, caption }) => ({ url, caption })), cash_amount: form.prize_category === 'cash' ? number(form.cash_amount) : null,
     start_date: fromLocalInput(form.start_date), end_date: fromLocalInput(form.end_date), draw_date: fromLocalInput(form.draw_date), entry_mode: form.entry_mode,
     total_winners: Number(form.total_winners), max_entries_per_user: number(form.max_entries_per_user), ticket_price: free ? null : number(form.ticket_price), min_tickets: free ? null : number(form.min_tickets),
     prize_cost: number(form.prize_cost), extra_costs: number(form.extra_costs), is_trending: form.is_trending, terms: form.terms || null,
   };
+}
+
+/** Mueve una foto de lugar sin tocar el arreglo original. Con un destino fuera de rango, no cambia nada. */
+export function movePhoto<T>(photos: T[], from: number, to: number): T[] {
+  const valid = (index: number) => Number.isInteger(index) && index >= 0 && index < photos.length;
+  if (!valid(from) || !valid(to) || from === to) return [...photos];
+  const next = [...photos];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
 }
 
 const wholeFrom = (value: string, min: number, max: number) => /^\d+$/.test(value.trim()) && Number(value) >= min && Number(value) <= max;
@@ -71,6 +84,7 @@ export function validateStep(form: RaffleFormState, step: FormStep, opts: { revi
   if (step === 'premio') {
     if (!form.title.trim()) errors.title = 'Escribe el título.';
     if (!form.prize_description.trim()) errors.prize_description = 'Describe qué recibe el ganador.';
+    if (form.prize_category === 'cash' && form.cash_amount.trim() && !(Number(form.cash_amount) > 0)) errors.cash_amount = 'Escribe un monto mayor que cero.';
   }
 
   if (step === 'dinero') {

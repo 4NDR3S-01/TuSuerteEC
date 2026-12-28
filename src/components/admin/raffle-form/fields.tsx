@@ -1,22 +1,20 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { ImagePlus, Loader2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { fromLocalInput } from '../../../lib/datetime-input';
 import type { FormErrors, RaffleFormState } from '../../../lib/raffle/form';
 import { ENTRY_MODES, PRIZE_CATEGORIES, formatDateTime, formatPrice } from '../../../lib/raffle/labels';
-import { uploadFile } from '../../../lib/upload-client';
-import { cn } from '../../../lib/utils';
-import { Button, Field, Input, buttonStyles, inputStyles } from '../../ui/kit';
+import { Field, Input, inputStyles } from '../../ui/kit';
 import { RaffleCosts } from '../raffle-costs';
 import { LockedField } from './locked-field';
+import { PhotoFields, type PhotoUploads, type UpdatePhotos } from './photo-fields';
 
 export type SetField = <K extends keyof RaffleFormState>(key: K, value: RaffleFormState[K]) => void;
 type GroupProps = { form: RaffleFormState; set: SetField; errors: FormErrors; locked?: FormErrors };
-type TextKey = 'title' | 'prize_description' | 'ticket_price' | 'total_winners' | 'max_entries_per_user' | 'start_date' | 'end_date' | 'draw_date';
+type TextKey = 'title' | 'cash_amount' | 'prize_description' | 'ticket_price' | 'total_winners' | 'max_entries_per_user' | 'start_date' | 'end_date' | 'draw_date';
 
 const IDS: Partial<Record<keyof RaffleFormState, string>> = {
-  title: 'rf-title', prize_description: 'rf-prize', ticket_price: 'rf-price', min_tickets: 'rf-min', prize_cost: 'rf-cost', extra_costs: 'rf-extra',
+  title: 'rf-title', prize_description: 'rf-prize', cash_amount: 'rf-cash', ticket_price: 'rf-price', min_tickets: 'rf-min', prize_cost: 'rf-cost', extra_costs: 'rf-extra',
   total_winners: 'rf-winners', max_entries_per_user: 'rf-max', start_date: 'rf-start', end_date: 'rf-end', draw_date: 'rf-draw',
 };
 
@@ -38,41 +36,12 @@ function TextField({ form, set, errors, locked = {}, name, label, hint, required
 
 const Wide = ({ children }: { children: ReactNode }) => <div className="sm:col-span-2">{children}</div>;
 
-export function PrizeFields(props: GroupProps) {
-  const { form, set, locked = {} } = props;
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
-    setUploading(true);
-    setUploadError(null);
-    try {
-      set('photos', [{ url: await uploadFile(file, 'raffle-prizes'), caption: form.photos[0]?.caption ?? null }, ...form.photos.slice(1)]);
-    } catch (error) {
-      setUploadError(error instanceof Error ? error.message : 'No se pudo subir la imagen.');
-    } finally {
-      setUploading(false);
-    }
-  };
+export function PrizeFields(props: GroupProps & { updatePhotos: UpdatePhotos; uploads: PhotoUploads }) {
+  const { form, set, locked = {}, updatePhotos, uploads } = props;
 
   return (
     <div className="grid gap-5 sm:grid-cols-2">
-      <Wide>
-        <p className="text-sm font-semibold">Foto del premio</p>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          {form.photos[0] && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={form.photos[0].url} alt="Foto del premio" className="size-24 rounded-xl object-cover" />
-          )}
-          <label className={cn(buttonStyles({ variant: 'secondary' }), 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[color:var(--ring)]', uploading && 'pointer-events-none opacity-60')}>
-            {uploading ? <Loader2 className="animate-spin" aria-hidden /> : <ImagePlus aria-hidden />} {form.photos[0] ? 'Cambiar foto' : 'Subir foto'}
-            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ''; }} />
-          </label>
-          {form.photos[0] && <Button variant="ghost" onClick={() => set('photos', form.photos.slice(1))}>Quitar</Button>}
-        </div>
-        {uploadError ? <p role="alert" className="mt-2 text-xs font-medium text-[color:var(--danger)]">{uploadError}</p> : <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">Usa una foto real del premio: da más confianza que una imagen de catálogo.</p>}
-      </Wide>
+      <Wide><PhotoFields photos={form.photos} update={updatePhotos} uploads={uploads} /></Wide>
       <Wide><TextField {...props} name="title" label="Título" maxLength={120} required /></Wide>
       <Wide><TextField {...props} name="prize_description" label="Qué recibe el ganador" hint="Marca, modelo, año, color y lo que incluye" maxLength={500} required /></Wide>
       {locked.prize_category ? (
@@ -83,6 +52,9 @@ export function PrizeFields(props: GroupProps) {
             {Object.entries(PRIZE_CATEGORIES).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </Field>
+      )}
+      {form.prize_category === 'cash' && (
+        <TextField {...props} name="cash_amount" label="Monto para cada ganador (USD)" hint="Es lo que verá el público en grande. Con varios ganadores, cada uno recibe este monto." type="number" inputMode="decimal" min={0.01} step="0.01" shown={formatPrice(Number(form.cash_amount) || null)} />
       )}
       <Wide>
         <Field label="Descripción" htmlFor="rf-desc">

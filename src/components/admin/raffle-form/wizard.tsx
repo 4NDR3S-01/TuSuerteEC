@@ -11,6 +11,7 @@ import { cn } from '../../../lib/utils';
 import { Button, Notice } from '../../ui/kit';
 import { clearDraft, loadDraft, saveDraft } from './draft-storage';
 import { DateFields, MoneyFields, PrizeFields, focusFirstError, type SetField } from './fields';
+import { SAVE_BLOCKED, usePhotoUploads, type UpdatePhotos } from './photo-fields';
 import { RafflePreview, RaffleTimeline } from './preview';
 
 const STEPS: Array<{ key: FormStep; label: string; title: string }> = [
@@ -63,6 +64,14 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
     setError(null);
   };
 
+  const updatePhotos: UpdatePhotos = (change) => {
+    typed.current = true;
+    setForm((prev) => ({ ...prev, photos: change(prev.photos) }));
+    setError(null);
+  };
+  const uploads = usePhotoUploads(updatePhotos);
+  const uploading = uploads.active > 0;
+
   const goTo = (next: number) => {
     setIndex(next);
     setError(null);
@@ -77,6 +86,7 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
   };
 
   const save = async (status: 'draft' | 'active') => {
+    if (uploading) return setError(SAVE_BLOCKED);
     setBusy(status);
     setError(null);
     try {
@@ -132,7 +142,7 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
           }}
         >
           <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">{step.title}</h2>
-          {step.key === 'premio' && <PrizeFields form={form} set={set} errors={errors} />}
+          {step.key === 'premio' && <PrizeFields form={form} set={set} errors={errors} updatePhotos={updatePhotos} uploads={uploads} />}
           {step.key === 'dinero' && <MoneyFields form={form} set={set} errors={errors} />}
           {step.key === 'fechas' && (
             <>
@@ -175,13 +185,14 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
           )}
 
           {error && <p role="alert" className="text-sm font-medium text-[color:var(--danger)]">{error}</p>}
+          {uploading && step.key === 'revisar' && <p className="text-sm font-medium text-[color:var(--muted-foreground)]">{SAVE_BLOCKED}</p>}
           <div className="flex flex-wrap items-center gap-3 border-t border-[color:var(--border)] pt-5">
             {index > 0 && <Button variant="ghost" onClick={() => goTo(index - 1)} disabled={busy !== null}>Atrás</Button>}
             <div className="ml-auto flex flex-wrap justify-end gap-3">
               {step.key === 'revisar' ? (
                 <>
-                  <Button variant="secondary" onClick={() => void save('draft')} disabled={busy !== null}>{busy === 'draft' && <Loader2 className="animate-spin" aria-hidden />} Guardar borrador</Button>
-                  <Button onClick={() => void save('active')} disabled={busy !== null || !complete}>{busy === 'active' && <Loader2 className="animate-spin" aria-hidden />} Publicar</Button>
+                  <Button variant="secondary" onClick={() => void save('draft')} disabled={busy !== null || uploading}>{busy === 'draft' && <Loader2 className="animate-spin" aria-hidden />} Guardar borrador</Button>
+                  <Button onClick={() => void save('active')} disabled={busy !== null || !complete || uploading}>{busy === 'active' && <Loader2 className="animate-spin" aria-hidden />} Publicar</Button>
                 </>
               ) : (
                 <Button type="submit">Continuar</Button>

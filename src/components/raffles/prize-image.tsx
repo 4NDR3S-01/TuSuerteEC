@@ -1,0 +1,47 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { imageSrc, imageSrcSet } from '../../lib/image-url';
+
+type Props = {
+  url: string;
+  alt: string;
+  sizes: string;
+  width?: number | null;
+  height?: number | null;
+  priority?: boolean;
+  className?: string;
+};
+
+/** Foto de un premio en varios tamaños. Si no carga, se oculta y deja ver el fondo que tenga detrás. */
+export function PrizeImage({ url, alt, sizes, width, height, priority = false, className }: Props) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const ref = useRef<HTMLImageElement>(null);
+
+  // Un error ocurrido antes de que React tomara el control no dispara onError
+  useEffect(() => {
+    const image = ref.current;
+    if (image?.complete && image.naturalWidth === 0) setFailedUrl(url);
+  }, [url]);
+
+  if (failedUrl === url) return null;
+  // Las fotos que no son archivos propios (antiguas o externas) se sirven tal cual
+  const own = url.startsWith('/api/files/');
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      ref={ref}
+      src={own ? imageSrc(url, 960) : url}
+      srcSet={own ? imageSrcSet(url) : undefined}
+      sizes={own ? sizes : undefined}
+      alt={alt}
+      width={width ?? undefined}
+      height={height ?? undefined}
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : undefined}
+      decoding="async"
+      onError={() => setFailedUrl(url)}
+      className={className}
+    />
+  );
+}

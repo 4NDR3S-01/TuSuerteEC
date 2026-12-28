@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromLocalInput, toLocalInput } from '../../src/lib/datetime-input';
-import { EMPTY_RAFFLE_FORM, lockedFields, toRaffleForm, toRaffleInput, validateStep, type RaffleFormState } from '../../src/lib/raffle/form';
+import { EMPTY_RAFFLE_FORM, lockedFields, movePhoto, toRaffleForm, toRaffleInput, validateStep, type RaffleFormState } from '../../src/lib/raffle/form';
 import { clearDraft, loadDraft, saveDraft } from '../../src/components/admin/raffle-form/draft-storage';
 
 const now = new Date('2027-01-01T12:00:00Z');
@@ -49,6 +49,48 @@ describe('validateStep', () => {
   });
 });
 
+describe('monto del premio', () => {
+  const cash = (cash_amount: string) => validateStep({ ...valid, prize_category: 'cash', cash_amount }, 'premio', opts).cash_amount;
+
+  it('vacío es válido', () => {
+    expect(cash('')).toBeUndefined();
+    expect(cash('  ')).toBeUndefined();
+    expect(cash('500')).toBeUndefined();
+  });
+
+  it('cero, negativo o texto piden un monto mayor que cero', () => {
+    for (const value of ['0', '-5', 'abc']) expect(cash(value), value).toBe('Escribe un monto mayor que cero.');
+  });
+
+  it('con otra categoría no se revisa, porque no se envía', () => {
+    expect(validateStep({ ...valid, prize_category: 'vehicles', cash_amount: '0' }, 'premio', opts).cash_amount).toBeUndefined();
+  });
+});
+
+describe('movePhoto', () => {
+  const list = ['a', 'b', 'c', 'd'];
+
+  it('mueve hacia ambos lados', () => {
+    expect(movePhoto(list, 0, 2)).toEqual(['b', 'c', 'a', 'd']);
+    expect(movePhoto(list, 3, 1)).toEqual(['a', 'd', 'b', 'c']);
+    expect(movePhoto(list, 1, 0)).toEqual(['b', 'a', 'c', 'd']);
+  });
+
+  it('no muta el arreglo original', () => {
+    const copy = [...list];
+    const moved = movePhoto(list, 0, 3);
+    expect(list).toEqual(copy);
+    expect(moved).not.toBe(list);
+  });
+
+  it('con un destino fuera de rango deja el mismo orden', () => {
+    expect(movePhoto(list, 0, -1)).toEqual(list);
+    expect(movePhoto(list, 3, 4)).toEqual(list);
+    expect(movePhoto(list, 9, 0)).toEqual(list);
+    expect(movePhoto(list, 2, 2)).toEqual(list);
+  });
+});
+
 describe('toRaffleInput', () => {
   it('convierte textos a los datos que espera el servidor', () => {
     expect(toRaffleInput(valid)).toMatchObject({ ticket_price: 3, min_tickets: 100, total_winners: 1, max_entries_per_user: null, prize_cost: null, end_date: '2027-01-11T01:00:00.000Z' });
@@ -73,6 +115,23 @@ describe('toRaffleForm', () => {
     };
     expect(toRaffleForm(raffle)).toMatchObject({ photos, cash_amount: '500' });
     expect(toRaffleForm({ ...raffle, photos: [], cash_amount: null })).toMatchObject({ photos: [], cash_amount: '' });
+  });
+
+  it('la transparencia solo se afirma si el servidor midió la foto', () => {
+    const raffle = {
+      title: 'Moto', description: null, prize_description: 'Una moto', prize_category: 'other', cash_amount: null, start_date: null, end_date: null, draw_date: null,
+      entry_mode: 'tickets_only', total_winners: 1, max_entries_per_user: null, ticket_price: 3, min_tickets: 10, prize_cost: null, extra_costs: null, is_trending: false, terms: null,
+      photos: [
+        { url: '/a', caption: null, width: 900, transparent: true },
+        { url: '/b', caption: null, width: 900, transparent: false },
+        { url: '/c', caption: null, width: null, transparent: false },
+      ],
+    };
+    expect(toRaffleForm(raffle).photos.map((photo) => photo.transparent)).toEqual([true, false, null]);
+  });
+
+  it('no envía al servidor más que la dirección y el texto de cada foto', () => {
+    expect(toRaffleInput({ ...valid, photos: [{ url: '/a', caption: 'x', transparent: true }] }).photos).toEqual([{ url: '/a', caption: 'x' }]);
   });
 });
 

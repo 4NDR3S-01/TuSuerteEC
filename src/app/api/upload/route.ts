@@ -98,5 +98,5 @@ export async function POST(request: Request) {
     data: { owner_id: user.id, folder, file_name: fileName, mime_type: storedMime, size: storedBytes.byteLength, ...measures },
   });
 
-  return NextResponse.json({ url: `/api/files/${folder}/${fileName}` });
+  return NextResponse.json({ url: `/api/files/${folder}/${fileName}`, ...measures });
 }

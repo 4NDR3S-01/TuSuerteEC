@@ -157,7 +157,10 @@ describe('fotos y monto con participaciones', () => {
 
   it('en un sorteo realizado el monto tampoco cambia', async () => {
     const { raffle, same } = await raffleWithParticipant({ status: 'drawn' });
-    expect((await updateRaffle(raffle.id, same({ cash_amount: 600 }))).error).toBeTruthy();
+    expect((await updateRaffle(raffle.id, same({ cash_amount: 600 }))).error).toBe('El sorteo ya se ejecutó: solo puedes editar textos e imagen.');
+    expect((await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } })).cash_amount).toBe(500);
+    // La misma edición con el monto sin cambiar no se rechaza por el monto
+    expect((await updateRaffle(raffle.id, same({ title: 'Título nuevo' }))).error).toBeNull();
     expect((await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } })).cash_amount).toBe(500);
   });
 });
