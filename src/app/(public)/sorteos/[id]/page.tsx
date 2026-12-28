@@ -13,7 +13,8 @@ import { Badge, ButtonLink, Notice } from "../../../../components/ui/kit";
 import { SITE } from "../../../../config/site";
 import { getCurrentUser } from "../../../../lib/auth/get-user";
 import { prisma } from "../../../../lib/db";
-import { ENTRY_MODES, RAFFLE_STATUS, formatDateTime, formatPrice, prizeCategory } from "../../../../lib/raffle/labels";
+import { ENTRY_MODES, formatDateTime, formatPrice, prizeCategory } from "../../../../lib/raffle/labels";
+import { publicState } from "../../../../lib/raffle/public-state";
 import { getPublicRaffle } from "../../../../lib/queries/public";
 
 type PageProps = { params: Promise<{ id: string }> };
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!raffle) return { title: "Sorteo no encontrado" };
   return {
     title: raffle.title,
-    description: `${raffle.prize_description}. Sorteo el ${formatDateTime(raffle.draw_date)}.`,
+    description: raffle.draw_date && new Date(raffle.draw_date) > new Date() ? `${raffle.prize_description}. Sorteo el ${formatDateTime(raffle.draw_date)}.` : raffle.prize_description,
     alternates: { canonical: `/sorteos/${raffle.id}` },
     openGraph: {
       title: raffle.title,
@@ -43,9 +44,9 @@ export default async function PublicRaffleDetailPage({ params }: PageProps) {
     : false;
 
   const category = prizeCategory(raffle.prize_category);
-  const status = RAFFLE_STATUS[raffle.status] ?? RAFFLE_STATUS.active;
-  const now = new Date();
-  const isOpen = raffle.status === "active" && !raffle.automation_paused_at && (!raffle.start_date || new Date(raffle.start_date) <= now) && (!raffle.end_date || new Date(raffle.end_date) > now);
+  const state = publicState(raffle, new Date());
+  const isOpen = state.key === "open";
+  const drawn = state.key === "drawn" || state.key === "completed";
   const byPlan = raffle.entry_mode === "subscribers_only";
   const participateHref = `/app/sorteos/${raffle.id}`;
   const shareUrl = `${SITE.url}/sorteos/${raffle.id}`;
@@ -74,11 +75,13 @@ export default async function PublicRaffleDetailPage({ params }: PageProps) {
                 <span className="block text-sm text-[color:var(--muted-foreground)]">{byPlan ? "Participas con" : "Cada boleto"}</span>
                 <span className="ticket-number block text-6xl leading-none">{byPlan ? "Tu plan" : formatPrice(raffle.ticket_price)}</span>
               </p>
-              <Badge tone={status.tone}>{status.label}</Badge>
+              <Badge tone={state.tone}>{state.label}</Badge>
             </div>
-            <p className="border-t-2 border-dashed border-[color:var(--border-strong)] pt-5">
-              Se sortea el <strong>{formatDateTime(raffle.draw_date)}</strong>{raffle.total_winners > 1 && <> entre {raffle.total_winners} ganadores</>}
-            </p>
+            {state.key !== "pending_result" && state.key !== "canceled" && (
+              <p className="border-t-2 border-dashed border-[color:var(--border-strong)] pt-5">
+                {drawn ? "Se sorteó el" : "Se sortea el"} <strong>{formatDateTime(raffle.draw_date)}</strong>{raffle.total_winners > 1 && <> entre {raffle.total_winners} ganadores</>}
+              </p>
+            )}
 
             <GoalProgress percent={raffle.goal_percent} rule={{ postponeDays: raffle.postpone_days, postponed: raffle.postponed_count > 0 }} />
 
@@ -98,7 +101,7 @@ export default async function PublicRaffleDetailPage({ params }: PageProps) {
                   </p>
                 </div>
               )
-            ) : raffle.status === "drawn" || raffle.status === "completed" ? (
+            ) : drawn ? (
               <ButtonLink href={`/resultados/${raffle.id}`} size="lg" block>
                 Ver resultados y verificar
               </ButtonLink>

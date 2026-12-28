@@ -5,8 +5,9 @@ import { prisma } from '../../../../../lib/db';
 import { requirePageUser } from '../../../../../lib/auth/get-user';
 import { fetchActivePaymentMethods } from '../../../../../lib/payments/server';
 import { getPublicRaffle } from '../../../../../lib/queries/public';
-import { ENTRY_MODES, PAYMENT_STATUS, RAFFLE_STATUS, formatDateTime, formatPrice, prizeCategory } from '../../../../../lib/raffle/labels';
+import { ENTRY_MODES, PAYMENT_STATUS, formatDateTime, formatPrice, prizeCategory } from '../../../../../lib/raffle/labels';
 import { GoalProgress } from '../../../../../components/raffles/goal-progress';
+import { publicState } from '../../../../../lib/raffle/public-state';
 import { RaffleStateNotice } from '../../../../../components/raffles/raffle-state-notice';
 import { RaffleFacts } from '../../../../../components/raffles/raffle-facts';
 import { RafflePurchasePanel } from '../../../../../components/raffles/raffle-purchase-panel';
@@ -51,9 +52,8 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
   const remainingAllowance = raffle.max_entries_per_user ? Math.max(0, raffle.max_entries_per_user - entries.length - pendingTickets) : null;
 
   const category = prizeCategory(raffle.prize_category);
-  const status = RAFFLE_STATUS[raffle.status] ?? RAFFLE_STATUS.active;
-  const now = new Date();
-  const isOpen = raffle.status === 'active' && !raffle.automation_paused_at && (!raffle.end_date || new Date(raffle.end_date) > now) && (!raffle.start_date || new Date(raffle.start_date) <= now);
+  const state = publicState(raffle, new Date());
+  const isOpen = state.key === 'open';
   const sellsTickets = raffle.entry_mode !== 'subscribers_only';
   const shareUrl = `${SITE.url}/sorteos/${raffle.id}${referral?.referral_code ? `?ref=${referral.referral_code}` : ''}`;
 
@@ -77,7 +77,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
             )}
             <div className="space-y-3 p-6">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={status.tone}>{status.label}</Badge>
+                <Badge tone={state.tone}>{state.label}</Badge>
                 <Badge><category.icon aria-hidden /> {category.label}</Badge>
               </div>
               <h1 className="text-2xl font-extrabold sm:text-3xl">{raffle.title}</h1>
@@ -122,7 +122,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
                   !subscription && <ButtonLink href="/app/planes" block>Elegir un plan</ButtonLink>
                 )}
               </>
-            ) : raffle.status === 'drawn' || raffle.status === 'completed' ? (
+            ) : state.key === 'drawn' || state.key === 'completed' ? (
               <>
                 <Notice tone="info" icon={Trophy}>El sorteo ya se realizó.</Notice>
                 <ButtonLink href={`/resultados/${raffle.id}`} block>Ver resultados y verificar</ButtonLink>

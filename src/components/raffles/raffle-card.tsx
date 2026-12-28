@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { CalendarClock, Ticket, Trophy, Users } from 'lucide-react';
 import { Badge } from '../ui/kit';
 import { GoalProgress } from './goal-progress';
-import { ENTRY_MODES, RAFFLE_STATUS, formatDate, formatPrice, prizeCategory } from '../../lib/raffle/labels';
+import { ENTRY_MODES, formatDate, formatPrice, prizeCategory } from '../../lib/raffle/labels';
+import { publicState } from '../../lib/raffle/public-state';
 
 export type RaffleCardData = {
   id: string;
@@ -14,6 +15,7 @@ export type RaffleCardData = {
   entry_mode: string;
   ticket_price: number | null;
   total_winners: number;
+  start_date: string | null;
   end_date: string | null;
   draw_date: string | null;
   is_trending?: boolean;
@@ -23,10 +25,10 @@ export type RaffleCardData = {
   automation_paused_at?: string | null;
 };
 
-function closingLabel(endDate: string | null) {
+function closingLabel(endDate: string | null, now: Date) {
   if (!endDate) return null;
-  const diff = new Date(endDate).getTime() - Date.now();
-  if (diff <= 0) return 'Participación cerrada';
+  const diff = new Date(endDate).getTime() - now.getTime();
+  if (diff <= 0) return null;
   const days = Math.floor(diff / 86_400_000);
   if (days >= 1) return `Cierra en ${days} día${days === 1 ? '' : 's'}`;
   const hours = Math.max(1, Math.floor(diff / 3_600_000));
@@ -37,8 +39,9 @@ function closingLabel(endDate: string | null) {
 export function RaffleCard({ raffle, href, footer }: { raffle: RaffleCardData; href: string; footer?: React.ReactNode }) {
   const category = prizeCategory(raffle.prize_category);
   const CategoryIcon = category.icon;
-  const status = RAFFLE_STATUS[raffle.status] ?? RAFFLE_STATUS.active;
-  const closing = raffle.status === 'active' ? closingLabel(raffle.end_date) : null;
+  const now = new Date();
+  const state = publicState(raffle, now);
+  const closing = state.key === 'open' ? closingLabel(raffle.end_date, now) : null;
 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-[var(--shadow-card)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-raised)]">
@@ -57,8 +60,8 @@ export function RaffleCard({ raffle, href, footer }: { raffle: RaffleCardData; h
           </div>
         )}
         <div className="absolute left-3 top-3 flex flex-wrap gap-2">
-          <Badge tone={status.tone} className="bg-[color:var(--card)]/95 shadow-sm backdrop-blur">{raffle.automation_paused_at ? 'En pausa' : status.label}</Badge>
-          {raffle.is_trending && raffle.status === 'active' && <Badge tone="accent" className="bg-[color:var(--card)]/95 shadow-sm backdrop-blur">Destacado</Badge>}
+          <Badge tone={state.tone} className="bg-[color:var(--card)]/95 shadow-sm backdrop-blur">{state.label}</Badge>
+          {raffle.is_trending && state.key === 'open' && <Badge tone="accent" className="bg-[color:var(--card)]/95 shadow-sm backdrop-blur">Destacado</Badge>}
         </div>
       </div>
 

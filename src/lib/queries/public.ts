@@ -3,6 +3,7 @@ import 'server-only';
 import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
 import { goalPercent } from '../raffle/goal';
+import { pickFeatured } from '../raffle/public-state';
 import { abbreviateName } from '../raffle/labels';
 import type { LiveState } from '../raffle/live';
 import { getRaffleSettings } from '../settings';
@@ -119,6 +120,23 @@ export async function getPublicRaffle(id: string) {
   const raffle = await prisma.raffles.findFirst({ where: { id, status: { in: PUBLIC_STATUSES } }, select: QUERY_SELECT });
   if (!raffle) return null;
   return (await toPublic([raffle]))[0];
+}
+
+export type PublicRaffle = NonNullable<Awaited<ReturnType<typeof getPublicRaffle>>>;
+
+/**
+ * Sorteos de la portada: solo los que venden o están por abrir, sin pausa y con cierre futuro.
+ * El destacado se elige primero (abierto antes que por abrir) y el límite se aplica a los demás.
+ */
+export async function loadHomeRaffles(now: Date): Promise<{ featured: PublicRaffle | null; others: PublicRaffle[] }> {
+  const rows = await prisma.raffles.findMany({
+    where: { status: 'active', automation_paused_at: null, OR: [{ end_date: null }, { end_date: { gt: now } }] },
+    select: QUERY_SELECT,
+    orderBy: [{ is_trending: 'desc' }, { end_date: 'asc' }],
+  });
+  const raffles = await toPublic(rows);
+  const featured = pickFeatured(raffles, now);
+  return { featured, others: raffles.filter((raffle) => raffle !== featured).slice(0, 6) };
 }
 
 /** Estado para la página en vivo; los ganadores solo existen en la base después del sorteo */
