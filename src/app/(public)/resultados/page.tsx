@@ -27,7 +27,6 @@ function loadResults() {
       drawn_at: true,
       _count: { select: { raffle_entries: true } },
       winners: {
-        where: { status: { not: "forfeited" } },
         orderBy: { prize_position: "asc" },
         select: { id: true, status: true, prize_position: true, raffle_entries: { select: { ticket_number: true } }, profiles: { select: { full_name: true } } },
       },
@@ -36,6 +35,21 @@ function loadResults() {
 }
 
 type Result = Awaited<ReturnType<typeof loadResults>>[number];
+
+/** Cada puesto con su ganador actual, o ninguno si quedó desierto. Quien lo perdió solo sale en el detalle. */
+function byPlace({ winners }: Result) {
+  const places = Array.from(new Set(winners.map((winner) => winner.prize_position)));
+  return places.map((place) => {
+    const winner = winners.find((candidate) => candidate.prize_position === place && candidate.status !== "forfeited");
+    return {
+      place,
+      label: places.length > 1 ? `${place}.º lugar` : undefined,
+      ticket: winner?.raffle_entries?.ticket_number ?? null,
+      name: winner ? abbreviateName(winner.profiles.full_name) : "No quedaron boletos para un suplente",
+      status: winner?.status,
+    };
+  });
+}
 
 export default async function ResultsPage() {
   const [latest, ...previous] = await loadResults();
@@ -76,7 +90,7 @@ export default async function ResultsPage() {
 
 /** El último sorteo: sus boletos ganadores abren la página */
 function Latest({ raffle }: { raffle: Result }) {
-  const single = raffle.winners.length <= 1;
+  const places = byPlace(raffle);
   return (
     <article className="results-latest">
       <div>
@@ -84,21 +98,21 @@ function Latest({ raffle }: { raffle: Result }) {
         <Facts raffle={raffle} />
       </div>
       <Link href={`/resultados/${raffle.id}`} aria-label={`Repetir el cálculo de ${raffle.title}`} className="site-cta inline-flex min-h-13 items-center rounded-full px-7 font-bold">Repetir el cálculo</Link>
-      <ul className="winner-tickets" data-single={single ? "" : undefined}>
-        {raffle.winners.map((winner) => (
-          <li key={winner.id}>
-            <WinnerTicket ticket={winner.raffle_entries?.ticket_number ?? null} name={abbreviateName(winner.profiles.full_name)} label={single ? undefined : `${winner.prize_position}.º lugar`}>
-              <WinnerStatus status={winner.status} />
+      <ul className="winner-tickets" data-single={places.length === 1 ? "" : undefined}>
+        {places.map(({ place, label, ticket, name, status }) => (
+          <li key={place}>
+            <WinnerTicket ticket={ticket} name={name} label={label}>
+              {status && <WinnerStatus status={status} />}
             </WinnerTicket>
           </li>
         ))}
-        {raffle.winners.length === 0 && <li><WinnerTicket ticket={null} name="No quedaron boletos para un suplente" /></li>}
       </ul>
     </article>
   );
 }
 
 function Previous({ raffle }: { raffle: Result }) {
+  const places = byPlace(raffle);
   return (
     <article className="results-row">
       <div>
@@ -106,21 +120,20 @@ function Previous({ raffle }: { raffle: Result }) {
         <Facts raffle={raffle} />
         <Link href={`/resultados/${raffle.id}`} aria-label={`Repetir el cálculo de ${raffle.title}`} className="mt-3 inline-flex min-h-11 items-center text-lg font-bold underline underline-offset-4">Repetir el cálculo</Link>
       </div>
-      <ul data-single={raffle.winners.length <= 1 ? "" : undefined}>
-        {raffle.winners.map((winner) => {
-          const ticket = winner.raffle_entries?.ticket_number ?? "Desierto";
+      <ul data-single={places.length === 1 ? "" : undefined}>
+        {places.map(({ place, label, ticket, name, status }) => {
+          const text = ticket ?? "Desierto";
           return (
-            <li key={winner.id}>
-              <p className="ticket-number" style={{ "--length": ticket.length } as CSSProperties}>{ticket}</p>
+            <li key={place}>
+              <p className="ticket-number" style={{ "--length": text.length } as CSSProperties}>{text}</p>
               <p className="results-winner">
-                {raffle.winners.length > 1 && <span>{winner.prize_position}.º lugar</span>}
-                <strong>{abbreviateName(winner.profiles.full_name)}</strong>
-                <WinnerStatus status={winner.status} />
+                {label && <span>{label}</span>}
+                <strong>{name}</strong>
+                {status && <WinnerStatus status={status} />}
               </p>
             </li>
           );
         })}
-        {raffle.winners.length === 0 && <li><p className="ticket-number" style={{ "--length": 8 } as CSSProperties}>Desierto</p><p className="results-winner">No quedaron boletos para un suplente</p></li>}
       </ul>
     </article>
   );

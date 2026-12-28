@@ -25,6 +25,7 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
   const run = async () => {
     setRunning(true);
     setFailed(false);
+    setResult(null);
     try {
       setResult(await verifyDraw({ seed, commitment, entriesHash, ticketNumbers: tickets, winningTickets, drawOrders }));
     } catch {
@@ -75,14 +76,18 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
         </Button>
       </div>
 
-      {/* Siempre presente: así el lector de pantalla anuncia el resultado al llegar */}
-      <div aria-live="polite">
-        {failed && <p className="verifier-result">Tu navegador no pudo hacer el cálculo. Prueba con otro o descarga los datos.</p>}
-        {result && (
-          <div className="verifier-result">
+      <div className={failed || result ? 'verifier-result' : undefined}>
+        {/* Siempre presente: así el lector de pantalla anuncia el veredicto al llegar, sin leer toda la tabla */}
+        <div aria-live="polite">
+          {failed && <p>Tu navegador no pudo hacer el cálculo. Prueba con otro o descarga los datos.</p>}
+          {result && (
             <p className="verifier-verdict" data-ok={allOk}>
               {allOk ? <CheckCircle2 aria-hidden /> : <XCircle aria-hidden />} {allOk ? 'Resultado verificado' : 'La verificación falló'}
             </p>
+          )}
+        </div>
+        {result && (
+          <>
             <p className="mt-2 text-lg">
               {allOk
                 ? `Tu navegador obtuvo los mismos boletos: ${result.recomputedWinners.join(', ')}.${result.skippedTickets.length > 0 ? ` Se omitieron por tener la cuenta suspendida: ${result.skippedTickets.join(', ')}.` : ''}`
@@ -114,7 +119,7 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
                 </li>
               ))}
             </ul>
-          </div>
+          </>
         )}
       </div>
     </div>

@@ -92,6 +92,12 @@ async function main() {
         const { left, right } = range.getBoundingClientRect();
         return left < -1 || right > width + 1;
       });
+      // Un título más ancho que su columna pisa lo que tiene al lado aunque quepa en la pantalla
+      for (const heading of document.querySelectorAll('main :is(h1, h2, h3)')) {
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        if (range.getBoundingClientRect().right > heading.getBoundingClientRect().right + 1) outside.push(heading);
+      }
       return { scroll: document.documentElement.scrollWidth <= width + 1, outside: outside.map((element) => element.textContent) };
     });
     assert(result.scroll && result.outside.length === 0, `${label}: desborda a lo ancho (${result.outside.join(', ')})`);
@@ -135,6 +141,26 @@ async function main() {
     }
     console.log('✔ con más de un ganador se ven todos');
 
+    for (const width of [900, 1100, 1200, 1280, 1366]) {
+      await page.setViewportSize({ width, height: 768 });
+      await page.goto(`${BASE}/resultados/${several}`);
+      await checkFits(page, `El recorrido a ${width} px`);
+    }
+    await page.setViewportSize(DESKTOP);
+
+    // Un puesto desierto entre varios: los demás conservan su lugar
+    const vacant = await createRaffle({ title: 'Bicicleta con un puesto desierto', winners: 3 });
+    await prisma.winners.updateMany({ where: { raffle_id: vacant, prize_position: 2 }, data: { status: 'forfeited', forfeit_reason: 'declined', forfeited_at: new Date() } });
+    for (const path of ['/resultados', `/resultados/${vacant}`, `/sorteos/${vacant}/en-vivo`]) {
+      await page.goto(BASE + path);
+      const scope = path === '/resultados' ? page.locator('article', { hasText: 'Bicicleta con un puesto desierto' }) : page.locator('main');
+      const text = await scope.innerText();
+      const places = ['1.º lugar', '2.º lugar', '3.º lugar'].map((place) => text.indexOf(place));
+      assert(places.every((at, index) => at >= 0 && (index === 0 || at > places[index - 1])), `${path}: se ven los tres puestos en orden (${places})`);
+      assert(/Desierto/.test(text), `${path}: se dice cuál quedó desierto`);
+    }
+    console.log('✔ un puesto desierto entre varios');
+
     // 4. Plazo vencido: el suplente y quien perdió el puesto
     const replaced = await createRaffle({ title: 'Bicicleta con suplente' });
     const [lost] = await standing(replaced);
@@ -143,7 +169,8 @@ async function main() {
     assert((await numbers(page)).includes(lost.ticket), 'En vivo se ve el primer ganador');
     await forfeitPrize(lost.id, { reason: 'no_response', actor: SYSTEM_ACTOR, now: new Date() });
     const [substitute] = await standing(replaced);
-    await page.waitForTimeout(1100);
+    // Una respuesta casi simultánea a la página no se tiene en cuenta: puede ser anterior
+    await page.waitForTimeout(2100);
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.locator('main .ticket-number', { hasText: substitute.ticket }).waitFor();
     assert(!(await numbers(page)).includes(lost.ticket), 'La página que quedó abierta cambia al suplente');
@@ -220,6 +247,140 @@ async function main() {
     assert(pending.length === 1 && result.length === 1, `Cada cambio se anuncia una sola vez (${JSON.stringify(spoken)})`);
     await checkPrivacy(page, `/sorteos/${live}/en-vivo`);
     console.log('✔ sorteo visto en directo, con un corte de conexión');
+
+    // 7b. Pestaña oculta durante una consulta, respuestas lentas y datos viejos
+    const watch = await createRaffle({ title: 'Bicicleta vigilada', state: 'closed', draw: inMs(60 * MINUTE) });
+    const watchPath = `/sorteos/${watch}/en-vivo`;
+    const api = `**/api/sorteos/${watch}/estado`;
+    const hide = (target: Page, hidden: boolean) =>
+      target.evaluate((value) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, hidden);
+    const connectionAlerts = (target: Page) =>
+      target.evaluate(() => {
+        const alerts: string[] = [];
+        Object.assign(window, { alerts });
+        new MutationObserver(() => {
+          const text = document.querySelector('main')!.textContent ?? '';
+          if (/Perdimos la conexión/.test(text)) alerts.push(text);
+        }).observe(document.querySelector('main')!, { subtree: true, childList: true, characterData: true });
+      });
+    const hidden = await open();
+    let asked = 0;
+    await hidden.route(api, async (route) => {
+      asked += 1;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await route.continue().catch(() => undefined);
+    });
+    const inFlight = hidden.waitForRequest(api);
+    await hidden.goto(BASE + watchPath);
+    await connectionAlerts(hidden);
+    await inFlight;
+    await hide(hidden, true);
+    await hidden.waitForTimeout(800);
+    assert((await hidden.evaluate(() => (window as unknown as { alerts: string[] }).alerts.length)) === 0, 'Ocultar la pestaña durante una consulta no es una conexión perdida');
+    const before = asked;
+    await hide(hidden, false);
+    await hidden.waitForTimeout(300);
+    assert(asked > before, 'Al volver a la pestaña consulta de inmediato');
+    console.log('✔ ocultar la pestaña durante una consulta');
+
+    // La API reutiliza un segundo la misma respuesta: una anterior a la página no la deshace, ni con eventos que adelanten la consulta
+    const fresh = await open();
+    const older = await (await fresh.request.get(`${BASE}/api/sorteos/${watch}/estado`)).json();
+    await prisma.raffles.update({ where: { id: watch }, data: { automation_paused_at: new Date() } });
+    let reused = 0;
+    let reuseUntil = Infinity;
+    await fresh.route(api, async (route) => {
+      if (Date.now() > reuseUntil) return route.continue();
+      reused += 1;
+      await route.fulfill({ json: { ...older, serverNow: new Date().toISOString() } });
+    });
+    await fresh.addInitScript(() => {
+      let turns = 0;
+      const nudge = setInterval(() => {
+        turns += 1;
+        if (turns > 20) clearInterval(nudge);
+        window.dispatchEvent(new Event('online'));
+        document.dispatchEvent(new Event('visibilitychange'));
+        if (document.querySelector('[role=timer]')) Object.assign(window, { undone: true });
+      }, 50);
+    });
+    void fresh.waitForResponse((response) => response.url() === BASE + watchPath).then(() => { reuseUntil = Date.now() + 1000; });
+    await fresh.goto(BASE + watchPath);
+    await fresh.waitForTimeout(1500);
+    assert(reused > 0, 'Los eventos consultan enseguida');
+    assert(!(await fresh.evaluate(() => 'undone' in window)), 'Una respuesta anterior a la página no deshace lo que ya se ve');
+    await prisma.raffles.update({ where: { id: watch }, data: { automation_paused_at: null } });
+    await fresh.waitForTimeout(1000);
+    await fresh.evaluate(() => window.dispatchEvent(new Event('online')));
+    await fresh.getByRole('timer').waitFor();
+
+    // Al volver atrás, el navegador muestra la página guardada, que estaba en pausa: se consulta enseguida
+    await fresh.getByRole('link', { name: 'Ver el sorteo' }).click();
+    await fresh.waitForURL(`${BASE}/sorteos/${watch}`);
+    await fresh.goBack();
+    await fresh.waitForURL(BASE + watchPath);
+    await fresh.getByRole('timer').waitFor({ timeout: 1200 });
+
+    // Si el JavaScript tarda en llegar, lo que trae el HTML ya es viejo
+    const slow = await open();
+    let released = 0;
+    await slow.route('**/_next/static/chunks/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      released ||= Date.now();
+      await route.continue();
+    });
+    const firstCheck = slow.waitForRequest(api).then(() => Date.now());
+    await slow.goto(BASE + watchPath);
+    const delay = (await firstCheck) - released;
+    assert(delay < 900, `Con una carga lenta consulta en cuanto puede (${delay} ms después del JavaScript)`);
+    console.log('✔ datos viejos: consulta enseguida; una respuesta anterior no deshace la página');
+
+    // Una respuesta lenta trae una hora atrasada: el reloj no retrocede
+    const edge = await createRaffle({ title: 'Bicicleta al límite', state: 'closed', draw: inMs(6000) });
+    const late = await open();
+    let lag = 0;
+    await late.route(`**/api/sorteos/${edge}/estado`, async (route) => {
+      const response = await route.fetch();
+      const state = await response.json();
+      await route.fulfill({ json: { ...state, serverNow: new Date(Date.parse(state.serverNow) - lag).toISOString() } });
+    });
+    await late.goto(`${BASE}/sorteos/${edge}/en-vivo`);
+    await late.getByRole('timer').waitFor();
+    await late.evaluate(() => {
+      const spoken: string[] = [];
+      Object.assign(window, { spoken });
+      let last = '';
+      new MutationObserver(() => {
+        const text = document.querySelector('main [aria-live]')?.textContent ?? '';
+        if (text !== last) spoken.push(text);
+        last = text;
+      }).observe(document.querySelector('main')!, { subtree: true, childList: true, characterData: true });
+    });
+    await late.locator('main').getByText('Resultado pendiente', { exact: true }).waitFor();
+    lag = 4000;
+    for (let look = 0; look < 40; look += 1) {
+      assert((await late.getByRole('timer').count()) === 0, 'La cuenta regresiva no vuelve después de la hora');
+      await late.waitForTimeout(100);
+    }
+    const announced = await late.evaluate(() => (window as unknown as { spoken: string[] }).spoken.filter((text) => text.includes('Resultado pendiente')).length);
+    assert(announced === 1, `«Resultado pendiente» se anuncia una vez (${announced})`);
+    console.log('✔ el reloj no retrocede');
+
+    // La comprobación que falla no deja a la vista la anterior, y solo se anuncia el veredicto
+    await page.goto(`${BASE}/resultados/${several}`);
+    const verify = page.getByRole('button', { name: 'Verificar en mi navegador' });
+    await verify.click();
+    await page.getByText('Resultado verificado').waitFor();
+    const verdict = await page.locator('main [aria-live]').allInnerTexts();
+    assert(verdict.join('').trim() === 'Resultado verificado', `Solo se anuncia el veredicto (${verdict})`);
+    await page.evaluate(() => { crypto.subtle.digest = () => Promise.reject(new Error('sin cálculo')); });
+    await verify.click();
+    await page.getByText('Tu navegador no pudo hacer el cálculo').waitFor();
+    assert((await page.getByText('Resultado verificado').count()) === 0, 'Un cálculo fallido no convive con «Resultado verificado»');
+    console.log('✔ comprobación repetida');
 
     // 8. Celular: el número no desborda, en reposo ni con más de cien días por delante
     const phone = await open({ viewport: PHONE, isMobile: true, hasTouch: true });

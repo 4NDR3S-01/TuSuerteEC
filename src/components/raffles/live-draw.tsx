@@ -4,26 +4,26 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ExternalLink, WifiOff } from 'lucide-react';
 import { formatDateTime, plural } from '../../lib/format';
-import { isLiveOver, livePublicState, nextCheck, type LiveState } from '../../lib/raffle/live';
+import { isLiveOver, livePublicState, nextCheck, vacantPlaces, type LiveState } from '../../lib/raffle/live';
 import type { SceneColor } from '../../lib/site/scene-colors';
 import { BigTitle } from '../site/big-title';
 import { SCENE_WRAP, Scene } from '../site/scene';
 import { WinnerTicket } from './winner-ticket';
 
-type Props = { raffleId: string; title: string; prize: string; initial: LiveState; streamUrl: string | null };
+type Props = { raffleId: string; title: string; prize: string; places: number; initial: LiveState; streamUrl: string | null };
 
 /** Una consulta que no responde en este tiempo cuenta como conexión perdida */
 const REQUEST_TIMEOUT_MS = 10_000;
-/** La página acaba de llegar del servidor, y la consulta puede devolver algo de un segundo antes: se espera un poco */
-const FIRST_CHECK_MS = 3_000;
+/** La consulta reutiliza respuestas durante un segundo: hasta pasados dos, lo que trae puede ser anterior a la página */
+const MAYBE_OLDER_MS = 2_000;
 
 /** Pantalla del sorteo en vivo: la espera y, en cuanto está guardado, el resultado */
-export function LiveDraw({ raffleId, title, prize, initial, streamUrl }: Props) {
+export function LiveDraw({ raffleId, title, prize, places, initial, streamUrl }: Props) {
   const [state, setState] = useState(initial);
   const [reconnecting, setReconnecting] = useState(false);
   // Se usa la hora del servidor: el reloj del dispositivo puede estar mal
   const [now, setNow] = useState(() => new Date(initial.serverNow).getTime());
-  const offset = useRef(0);
+  const offset = useRef(-Infinity);
   const latest = useRef(initial);
   // Quien llega después del sorteo ve el resultado sin la entrada
   const [witnessed, setWitnessed] = useState(false);
@@ -32,10 +32,22 @@ export function LiveDraw({ raffleId, title, prize, initial, streamUrl }: Props) 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let request: AbortController | undefined;
+    let failures = 0;
+    // Una página guardada por el navegador puede traer un estado viejo: hasta la primera respuesta no se sabe
+    let confirmed = false;
+    const loadedAt = new Date(initial.serverNow).getTime();
+
+    // Toda respuesta llega algo tarde, así que la hora más adelantada es la más cercana a la real. Con ella,
+    // y con un reloj que no se puede cambiar, el tiempo nunca retrocede.
+    const setClock = (serverNow: number) => {
+      offset.current = Math.max(offset.current, serverNow - performance.now());
+      setNow(performance.now() + offset.current);
+    };
 
     const check = async () => {
       clearTimeout(timer);
       request?.abort();
+      request = undefined;
       if (document.hidden || nextCheck(latest.current, 0) === null) return;
       const current = new AbortController();
       request = current;
@@ -45,26 +57,31 @@ export function LiveDraw({ raffleId, title, prize, initial, streamUrl }: Props) 
         if (!response.ok) throw new Error(String(response.status));
         const next = (await response.json()) as LiveState;
         if (request !== current) return;
-        offset.current = new Date(next.serverNow).getTime() - Date.now();
-        if (!isLiveOver(latest.current.status) && isLiveOver(next.status)) setWitnessed(true);
-        latest.current = next;
-        setState(next);
-        setNow(Date.now() + offset.current);
+        const serverNow = new Date(next.serverNow).getTime();
+        setClock(serverNow);
+        if (serverNow - loadedAt >= MAYBE_OLDER_MS) {
+          if (confirmed && !isLiveOver(latest.current.status) && isLiveOver(next.status)) setWitnessed(true);
+          latest.current = next;
+          setState(next);
+        }
+        confirmed = true;
+        failures = 0;
         setReconnecting(false);
       } catch {
-        // La reemplazó otra consulta o la página se cerró
+        // La reemplazó otra consulta, se ocultó la pestaña o la página se cerró
         if (request !== current) return;
+        failures += 1;
         setReconnecting(true);
       } finally {
         clearTimeout(limit);
       }
-      const wait = nextCheck(latest.current, Date.now() + offset.current);
+      const wait = nextCheck(latest.current, performance.now() + offset.current, failures);
       if (wait !== null) timer = setTimeout(check, wait);
     };
     const onReturn = () => void check();
 
-    offset.current = new Date(initial.serverNow).getTime() - Date.now();
-    timer = setTimeout(check, FIRST_CHECK_MS);
+    setClock(loadedAt);
+    void check();
     document.addEventListener('visibilitychange', onReturn);
     window.addEventListener('online', onReturn);
     return () => {
@@ -78,7 +95,7 @@ export function LiveDraw({ raffleId, title, prize, initial, streamUrl }: Props) 
 
   useEffect(() => {
     if (over) return;
-    const timer = setInterval(() => setNow(Date.now() + offset.current), 1000);
+    const timer = setInterval(() => setNow(performance.now() + offset.current), 1000);
     return () => clearInterval(timer);
   }, [over]);
 
@@ -87,6 +104,8 @@ export function LiveDraw({ raffleId, title, prize, initial, streamUrl }: Props) 
   const stopped = key === 'paused' || key === 'canceled';
   const color: SceneColor = drawn ? 'gold' : stopped ? 'sky' : 'night';
   const view = describe(state, now);
+  // Con menos boletos que premios se sortean tantos puestos como boletos
+  const results = byPlace(state.winners, Math.min(places, state.ticketCount ?? places));
 
   return (
     <>
@@ -109,7 +128,7 @@ export function LiveDraw({ raffleId, title, prize, initial, streamUrl }: Props) 
 
           <div className="live-main">
             {drawn ? (
-              <Winners winners={state.winners} />
+              <Winners results={results} />
             ) : view.left !== null ? (
               <>
                 <h2 className="live-lead">Falta para el sorteo</h2>
@@ -141,7 +160,7 @@ export function LiveDraw({ raffleId, title, prize, initial, streamUrl }: Props) 
           </div>
         </div>
         {/* Los avisos solo cambian de texto cuando cambia el estado: consultar otra vez no los repite */}
-        <p className="sr-only" aria-live="polite">{drawn ? announceWinners(state.winners) : `${view.headline}. ${view.detail ?? ''}`}</p>
+        <p className="sr-only" aria-live="polite">{drawn ? announceWinners(results) : `${view.headline}. ${view.detail ?? ''}`}</p>
         <p className="sr-only" aria-live="polite">{reconnecting && !over ? 'Perdimos la conexión. Estamos intentando recuperarla.' : ''}</p>
       </Scene>
 
@@ -219,8 +238,18 @@ function Countdown({ left }: { left: number }) {
   );
 }
 
-function Winners({ winners }: { winners: LiveState['winners'] }) {
-  if (winners.length === 0) {
+type PlaceResult = { position: number; winner: LiveState['winners'][number] | null };
+
+/** Todos los puestos en orden: los que tienen ganador y los que quedaron desiertos */
+function byPlace(winners: LiveState['winners'], places: number): PlaceResult[] {
+  const vacant = vacantPlaces(places, winners.map((winner) => winner.position));
+  return [...winners.map((winner) => ({ position: winner.position, winner })), ...vacant.map((position) => ({ position, winner: null }))]
+    .sort((a, b) => a.position - b.position);
+}
+
+function Winners({ results }: { results: PlaceResult[] }) {
+  const standing = results.filter(({ winner }) => winner).length;
+  if (standing === 0) {
     return (
       <>
         <BigTitle className="live-headline">Desierto</BigTitle>
@@ -230,11 +259,11 @@ function Winners({ winners }: { winners: LiveState['winners'] }) {
   }
   return (
     <>
-      <h2 className="live-lead">{winners.length === 1 ? 'Boleto ganador' : 'Boletos ganadores'}</h2>
-      <ul className="winner-tickets" data-single={winners.length === 1 ? '' : undefined}>
-        {winners.map((winner, index) => (
-          <li key={`${winner.position}-${winner.ticket}`} style={{ '--order': index } as CSSProperties}>
-            <WinnerTicket ticket={winner.ticket} name={winner.name} label={winners.length > 1 ? `${winner.position}.º lugar` : undefined} />
+      <h2 className="live-lead">{standing === 1 ? 'Boleto ganador' : 'Boletos ganadores'}</h2>
+      <ul className="winner-tickets" data-single={results.length === 1 ? '' : undefined}>
+        {results.map(({ position, winner }, index) => (
+          <li key={`${position}-${winner?.ticket}`} style={{ '--order': index } as CSSProperties}>
+            <WinnerTicket ticket={winner?.ticket ?? null} name={winner?.name ?? 'No quedaron boletos para un suplente'} label={results.length > 1 ? `${position}.º lugar` : undefined} />
           </li>
         ))}
       </ul>
@@ -242,8 +271,12 @@ function Winners({ winners }: { winners: LiveState['winners'] }) {
   );
 }
 
-function announceWinners(winners: LiveState['winners']): string {
-  if (winners.length === 0) return 'Los premios de este sorteo quedaron desiertos.';
-  if (winners.length === 1) return `Boleto ganador: ${winners[0].ticket}, ${winners[0].name}`;
-  return winners.map((winner) => `${winner.position}.º lugar: boleto ${winner.ticket}, ${winner.name}`).join('; ');
+function announceWinners(results: PlaceResult[]): string {
+  if (results.every(({ winner }) => !winner)) return 'Los premios de este sorteo quedaron desiertos.';
+  return results
+    .map(({ position, winner }) => {
+      if (results.length === 1) return `Boleto ganador: ${winner!.ticket}, ${winner!.name}`;
+      return winner ? `${position}.º lugar: boleto ${winner.ticket}, ${winner.name}` : `${position}.º lugar: desierto`;
+    })
+    .join('; ');
 }

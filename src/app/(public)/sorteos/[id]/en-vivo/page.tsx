@@ -25,5 +25,5 @@ export default async function LiveDrawPage({ params }: PageProps) {
     select: { stream_url: true },
   });
 
-  return <LiveDraw raffleId={raffle.id} title={raffle.title} prize={raffle.prize_description} initial={state} streamUrl={event?.stream_url ?? null} />;
+  return <LiveDraw raffleId={raffle.id} title={raffle.title} prize={raffle.prize_description} places={raffle.total_winners} initial={state} streamUrl={event?.stream_url ?? null} />;
 }

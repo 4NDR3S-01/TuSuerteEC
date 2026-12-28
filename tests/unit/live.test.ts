@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLiveOver, livePublicState, nextCheck, pollInterval, type LiveState } from '../../src/lib/raffle/live';
+import { isLiveOver, livePublicState, nextCheck, pollInterval, vacantPlaces, type LiveState } from '../../src/lib/raffle/live';
 
 describe('consulta del sorteo en vivo', () => {
   it('consulta cada 30 s y, desde dos minutos antes, cada 3 s', () => {
@@ -48,5 +48,39 @@ describe('próxima consulta', () => {
     expect(nextCheck(live({ status: 'drawn' }), DRAW + 1)).toBe(300_000);
     expect(nextCheck(live({ status: 'completed' }), DRAW + 1)).toBeNull();
     expect(nextCheck(live({ status: 'canceled' }), DRAW + 1)).toBeNull();
+  });
+});
+
+describe('sin insistir a un servidor con problemas', () => {
+  const middle = () => 0.5;
+
+  it('con fallos seguidos espera cada vez más, y cerca de la hora unos 15 s como mucho', () => {
+    const near = [1, 2, 3, 4, 10].map((failures) => nextCheck(live(), DRAW, failures, middle));
+    expect(near).toEqual([6_000, 12_000, 15_000, 15_000, 15_000]);
+    expect([1, 2, 3, 10].map((failures) => nextCheck(live(), DRAW - 3_600_000, failures, middle))).toEqual([60_000, 120_000, 120_000, 120_000]);
+  });
+
+  it('una espera larga no se pasa del comienzo del tramo rápido', () => {
+    expect(nextCheck(live(), DRAW - 150_000, 5, middle)).toBe(30_000);
+    expect(nextCheck(live(), DRAW - 120_500, 5, middle)).toBe(3_000);
+  });
+
+  it('reparte las consultas: ±25 %', () => {
+    expect(nextCheck(live(), DRAW, 1, () => 0)).toBe(4_500);
+    expect(nextCheck(live(), DRAW, 1, () => 1)).toBe(7_500);
+  });
+
+  it('un resultado muy atrasado se consulta con menos frecuencia', () => {
+    expect(nextCheck(live(), DRAW + 599_000, 0, middle)).toBe(3_000);
+    expect(nextCheck(live(), DRAW + 601_000, 0, middle)).toBe(30_000);
+    expect(nextCheck(live(), DRAW + 86_400_001, 0, middle)).toBe(300_000);
+  });
+});
+
+describe('puestos desiertos', () => {
+  it('son los que no tiene nadie', () => {
+    expect(vacantPlaces(3, [1, 3])).toEqual([2]);
+    expect(vacantPlaces(2, [1, 2])).toEqual([]);
+    expect(vacantPlaces(2, [])).toEqual([1, 2]);
   });
 });

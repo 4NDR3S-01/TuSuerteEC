@@ -1783,8 +1783,9 @@ main > .scene:first-child.opening-scene {
   text-align: right;
 }
 @media (min-width: 900px) {
+  /* Crece con el título: «Ganadores» mide unas 6,4 veces su letra */
   .draw-steps > li {
-    grid-template-columns: 22rem minmax(0, 1fr);
+    grid-template-columns: clamp(22rem, 33vw, 28rem) minmax(0, 1fr);
   }
 }
 .verifier-result {

@@ -10,6 +10,7 @@ import { BigTitle } from "../../../../components/site/big-title";
 import { SCENE_WRAP, Scene } from "../../../../components/site/scene";
 import { Badge } from "../../../../components/ui/kit";
 import { prisma, toPlain } from "../../../../lib/db";
+import { plural } from "../../../../lib/format";
 import { DRAW_ALGORITHM } from "../../../../lib/raffle/draw-algorithm";
 import { publicState } from "../../../../lib/raffle/public-state";
 import { eligibleEntriesWhere } from "../../../../lib/raffle/raffle-algorithm";
@@ -119,7 +120,7 @@ export default async function RaffleResultPage({ params }: PageProps) {
                     <Data label="Huella de la lista de boletos (SHA-256)" code>{entriesHash ?? "—"}</Data>
                   </dl>
                   <details>
-                    <summary>Ver los {tickets.length} boletos participantes</summary>
+                    <summary>{tickets.length === 1 ? "Ver el boleto participante" : `Ver los ${plural(tickets.length, "boleto")} participantes`}</summary>
                     <p className="draw-list" tabIndex={0} role="group" aria-label="Boletos participantes">{tickets.join("  ")}</p>
                   </details>
                 </Step>
