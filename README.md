@@ -136,6 +136,7 @@ BASE_URL=http://localhost:3100 node tests/e2e/permissions.mjs   # matriz de perm
 BASE_URL=http://localhost:3100 node tests/e2e/panels.mjs        # crear un sorteo, resolver pendientes, pausar y teclado
 BASE_URL=http://localhost:3100 node tests/e2e/flow.mjs          # registro, compra y aprobación en Chromium
 DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 npx tsx tests/e2e/auth.ts   # ingreso, registro en tres pasos y teclado
+DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 npx tsx tests/e2e/raffles.ts   # lista, filtros, detalle, galería y barra de compra
 BASE_URL=http://localhost:3100 node tests/e2e/motion.mjs        # movimiento del sitio público: sin JavaScript, reducido, navegación y giro
 # Resultados y sorteo en vivo: ganadores, suplentes, estados y cortes de conexión. Vacía los sorteos de la base de pruebas.
 DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 node --conditions=react-server --import tsx tests/e2e/results.ts

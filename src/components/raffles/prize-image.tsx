@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { imageSrc, imageSrcSet } from '../../lib/image-url';
+import { imageSrc, imageSrcSet, isOwnImage } from '../../lib/image-url';
 
 type Props = {
   url: string;
@@ -33,8 +33,7 @@ export function PrizeImage({ url, alt, sizes, width, height, priority = false, c
   }, [failed]);
 
   if (failed) return null;
-  // Las fotos que no son archivos propios (antiguas o externas) se sirven tal cual
-  const own = url.startsWith('/api/files/');
+  const own = isOwnImage(url);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
