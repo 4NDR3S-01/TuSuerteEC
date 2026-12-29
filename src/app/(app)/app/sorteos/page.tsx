@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { Bookmark, Gift } from 'lucide-react';
 import { prisma } from '../../../../lib/db';
 import { requirePageUser } from '../../../../lib/auth/get-user';
-import { ENTRY_MODES, PRIZE_CATEGORIES } from '../../../../lib/raffle/labels';
-import { listPublicRaffles, type PublicRaffleFilters } from '../../../../lib/queries/public';
+import { readParams, type SearchParams } from '../../../../lib/queries/page';
+import { listPublicRaffles, raffleFilters } from '../../../../lib/queries/public';
 import { RaffleCard } from '../../../../components/raffles/raffle-card';
 import { RaffleFilters } from '../../../../components/raffles/raffle-filters';
 import { FavoriteButton } from '../../../../components/raffles/favorite-button';
@@ -12,18 +12,13 @@ import { cn } from '../../../../lib/utils';
 
 export const dynamic = 'force-dynamic';
 
-type PageProps = { searchParams?: Promise<Record<string, string | undefined>> };
+type PageProps = { searchParams?: SearchParams };
 
 export default async function AppRafflesPage({ searchParams }: PageProps) {
   const user = await requirePageUser('/app/sorteos');
-  const params = (await searchParams) ?? {};
+  const params = await readParams(searchParams);
   const onlySaved = params.vista === 'guardados';
-  const filters: PublicRaffleFilters = {
-    q: params.q?.trim() || undefined,
-    category: params.category && params.category in PRIZE_CATEGORIES ? params.category : undefined,
-    mode: params.mode && params.mode in ENTRY_MODES ? params.mode : undefined,
-    sort: (['closing', 'newest', 'price_asc', 'price_desc'] as const).find((value) => value === params.sort),
-  };
+  const filters = raffleFilters(params);
 
   const [raffles, favorites] = await Promise.all([
     listPublicRaffles(filters, 60),

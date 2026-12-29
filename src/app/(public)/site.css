@@ -2168,6 +2168,10 @@ main > .scene.auth:first-child:first-child {
 .raffle-list-goal {
   grid-column: 1 / -1;
 }
+.raffle-list-each {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
 .raffle-list .more-raffle-plan {
   max-width: none;
   text-align: left;
@@ -2549,6 +2553,30 @@ main > .scene.prize-page:first-child:first-child {
     --gutter: 2rem;
   }
 }
+/* Con el celular acostado no hay alto para poner la foto debajo: va al lado del título */
+@media (max-width: 1023px) and (max-height: 500px) and (orientation: landscape) {
+  .prize-stage-body {
+    flex-direction: row;
+    min-height: calc(100svh - 4.25rem);
+  }
+  .prize-stage-title {
+    width: 50%;
+  }
+  .prize-stage .big-title {
+    --title-cap: 3rem;
+  }
+  .prize-picture {
+    min-height: 0;
+    margin-top: 0.5rem;
+  }
+  .prize-picture[data-expand] {
+    --frame-x: 0px;
+    margin: 0 var(--gutter) 1.25rem 0;
+  }
+  .buy-bar-price {
+    padding-block: 0.6rem;
+  }
+}
 @media (min-width: 1024px) {
   main > .scene.prize-page {
     --edge: max(2rem, (100vw - 78rem) / 2 + 0.5rem);
@@ -2595,9 +2623,31 @@ main > .scene.prize-page:first-child:first-child {
   .buy-content {
     position: sticky;
     top: 0;
-    padding-block: calc(var(--header) + 0.75rem) 1.5rem;
+    /* Si aun así no cabe, se desplaza por dentro; el margen es para que no corte el borde del foco */
+    max-height: 100svh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    margin-inline: -0.5rem;
+    padding: calc(var(--header) + 0.75rem) 0.5rem 1.5rem;
   }
   .buy-bar {
     display: none;
+  }
+}
+/* El talón más lleno cabe entero en una portátil */
+@media (min-width: 1024px) and (max-height: 820px) {
+  .buy-content {
+    gap: 0.9rem;
+    padding-bottom: 0.75rem;
+  }
+  .buy-panel {
+    gap: 0.75rem;
+  }
+  .buy-price {
+    font-size: 3.75rem;
+  }
+  .buy-facts {
+    gap: 0.25rem;
+    padding-block: 0.6rem;
   }
 }

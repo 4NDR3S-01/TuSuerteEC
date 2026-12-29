@@ -3,14 +3,15 @@
  *
  *   DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 CHROMIUM_PATH=/usr/bin/chromium npx tsx tests/e2e/raffles.ts
  *
- * Crea sus sorteos en la base de PRUEBAS y al terminar los borra. Mientras corre, oculta los demás.
+ * Requiere la base de PRUEBAS con las personas de tests/e2e/create-users.ts.
+ * Crea sus sorteos y al terminar los borra. Mientras corre, oculta los demás.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Prisma, PrismaClient } from '@prisma/client';
-import { chromium, type Page } from 'playwright-core';
+import { chromium, type BrowserContextOptions, type Page } from 'playwright-core';
 import { makePhotos } from './fixtures/make-photos';
 
 if (!process.env.DATABASE_URL?.includes('tusuerte_test')) {
@@ -29,8 +30,8 @@ function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-type Kind = 'car' | 'phone' | 'beach' | 'broken';
-const SIZES = { car: [2000, 860, true], phone: [900, 1800, true], beach: [2400, 1600, false], broken: [1600, 900, false] } as const;
+type Kind = 'car' | 'phone' | 'beach' | 'broken' | 'thumbless';
+const SIZES = { car: [2000, 860, true], phone: [900, 1800, true], beach: [2400, 1600, false], broken: [1600, 900, false], thumbless: [2400, 1600, false] } as const;
 const kinds = new Map<string, Kind>();
 
 function photos(...list: Array<[Kind, string?]>) {
@@ -60,12 +61,19 @@ async function createRaffles() {
     single: await create('Auto', { prize_category: 'vehicles', photos: photos(['beach']) }),
     broken: await create('Consola', { prize_category: 'electronics', photos: photos(['beach'], ['broken', 'No carga'], ['phone']) }),
     lost: await create('Tableta', { prize_category: 'electronics', photos: photos(['broken']) }),
-    cash: await create('Efectivo', { prize_category: 'cash', cash_amount: 1500, total_winners: 3 }),
+    thumbless: await create('Cámara', { prize_category: 'electronics', photos: photos(['beach'], ['thumbless'], ['car']) }),
+    tall: await create('Teléfono', { prize_category: 'electronics', photos: photos(['phone']) }),
+    cash: await create('Efectivo', { prize_category: 'cash', cash_amount: 1500, total_winners: 3, min_tickets: 100 }),
     paused: await create('Pausado', { automation_paused_at: day(-0.1) }),
+    pausedLate: await create('Detenido', { automation_paused_at: day(-2), end_date: null, draw_date: day(-1) }),
     upcoming: await create('Próximo', { start_date: day(3) }),
     overdue: await create('Vencido', { end_date: null, draw_date: day(-0.5) }),
     plan: await create('Suscriptores', { entry_mode: 'subscribers_only', ticket_price: null }),
     drawn: await create('Sorteado', { status: 'drawn', end_date: day(-3), draw_date: day(-2), drawn_at: day(-2), total_winners: 2 }),
+    completed: await create('Entregado', { status: 'completed', end_date: day(-5), draw_date: day(-4), drawn_at: day(-4) }),
+    saleClosed: await create('Vendido', { end_date: day(-0.1), draw_date: day(2) }),
+    verifying: await create('Verificando', { status: 'verifying', end_date: day(-0.1), draw_date: day(2) }),
+    closed: await create('Cerrado', { status: 'closed', end_date: day(-1), draw_date: day(1) }),
     canceled: await create('Cancelado', { status: 'canceled', cancel_reason: 'No se alcanzó la meta.' }),
   };
 }
@@ -143,7 +151,99 @@ async function listStates(page: Page, raffles: Raffles) {
   await says(raffles.overdue, 'Resultado pendiente', false);
   await says(raffles.plan, 'Incluido en tu plan', false);
   check(!(await page.locator('main').innerText()).includes('entre 3 ganadores'), 'La lista da a entender que el premio se divide');
+  // El precio no se confunde con el premio
+  for (const raffle of [raffles.open, raffles.cash]) check(/Cada boleto\s+\$5,00/.test(await card(page, raffle.title).innerText()), `${raffle.title}: el precio no dice que es de cada boleto`);
+  check(!(await card(page, raffles.plan.title).innerText()).includes('Cada boleto'), 'Con plan no hay precio por boleto');
   await noOverflow(page, '/sorteos');
+}
+
+/** Direcciones escritas a mano o rotas: la página responde y solo cuenta lo que entiende */
+async function oddAddresses(page: Page, raffles: Raffles, path: string) {
+  const open = async (query: string) => {
+    const response = await page.goto(`${BASE}${path}?${query}`);
+    check(response?.status() === 200, `${path}?${query.slice(0, 40)} responde ${response?.status()}`);
+    await page.getByRole('search').waitFor();
+  };
+  for (const query of ['', 'q=', 'q=%00', 'category=&mode=&sort=', 'category=nada&mode=nada&sort=nada', 'category=toString', 'mode=constructor', 'category=__proto__&sort=toString']) {
+    await open(query);
+    await card(page, raffles.cash.title).waitFor({ timeout: 5000 }).catch(() => { throw new Error(`${path}?${query}: un valor desconocido filtró la lista`); });
+    check((await page.getByRole('link', { name: 'Quitar filtros' }).count()) === 0, `${path}?${query}: ofrece quitar filtros que no hay`);
+  }
+  // Repetido: vale el primero
+  await open(`category=travel&category=cash&q=${suffix}&q=otro`);
+  await card(page, raffles.open.title).waitFor();
+  check((await page.locator('main article').count()) === 1, 'Con la categoría repetida no vale la primera');
+  await open(`q=${'x'.repeat(4000)}`);
+  check((await page.locator('main article').count()) === 0, 'Una búsqueda larguísima encontró algo');
+}
+
+/** La lista del panel lee la dirección igual que la pública */
+async function oddPanelAddresses(page: Page, raffles: Raffles) {
+  await page.goto(`${BASE}/iniciar-sesion`);
+  await page.locator('#email').fill('ana@test.local');
+  await page.locator('#password').fill('Clave12345');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.waitForURL((url) => url.pathname.startsWith('/app'), { timeout: 15000 });
+  await oddAddresses(page, raffles, '/app/sorteos');
+}
+
+/** Un sorteo en pausa puede haber pasado su fecha: no se anuncia como si faltara */
+async function pausedLate(page: Page, raffles: Raffles) {
+  await page.goto(`${BASE}/sorteos`);
+  check(!(await card(page, raffles.pausedLate.title).innerText()).includes('Se sortea el'), 'La lista anuncia una fecha que ya pasó');
+  await page.goto(`${BASE}/sorteos/${raffles.pausedLate.id}`);
+  const text = await page.locator('#comprar').innerText();
+  check(text.includes('Sorteo en pausa') && !text.includes('Se sortea el'), 'El panel anuncia una fecha que ya pasó');
+  check(/Estaba previsto para el\s+\d/.test(text), 'El panel no dice para cuándo estaba previsto');
+}
+
+/** Con el celular acostado el premio también se ve en la primera pantalla */
+async function sideways(page: Page, raffles: Raffles) {
+  for (const raffle of [raffles.open, raffles.tall, raffles.cash]) {
+    await page.goto(`${BASE}/sorteos/${raffle.id}`);
+    const seen = await page.evaluate(() => {
+      const picture = document.querySelector('.prize-picture')!.getBoundingClientRect();
+      return { height: Math.min(picture.bottom, document.querySelector('.buy-bar')!.getBoundingClientRect().top) - picture.top, width: picture.width };
+    });
+    check(seen.height >= 180 && seen.width >= 250, `${raffle.title}: del premio solo se ven ${Math.round(seen.width)}x${Math.round(seen.height)} px`);
+    check(await inScreen(page, '.prize-stage-title'), `${raffle.title}: el título no cabe`);
+    await noOverflow(page, raffle.title);
+  }
+}
+
+/** Sin JavaScript o sin movimiento está todo: premio, precio, botón y textos */
+async function plain(page: Page, raffles: Raffles) {
+  await page.goto(`${BASE}/sorteos`);
+  check(await card(page, raffles.open.title).isVisible(), 'Falta la tarjeta');
+  await page.goto(`${BASE}/sorteos/${raffles.open.id}`);
+  for (const heading of ['Qué incluye', 'Condiciones', 'Cómo se elige al ganador']) {
+    const title = page.getByRole('heading', { name: heading, exact: true });
+    await title.scrollIntoViewIfNeeded();
+    const opacity = await title.evaluate((element) => {
+      let value = 1;
+      for (let node: Element | null = element; node; node = node.parentElement) value *= Number(getComputedStyle(node).opacity);
+      return value;
+    });
+    check((await title.isVisible()) && opacity === 1, `«${heading}» no se ve`);
+  }
+  check(await buyLink(page, raffles.open.id).isVisible(), 'Falta el botón de compra');
+  check(await page.locator('.prize-picture img').isVisible(), 'Falta la foto del premio');
+  await noOverflow(page, 'el detalle');
+}
+
+async function withoutScript(page: Page, raffles: Raffles) {
+  await plain(page, raffles);
+  check(!(await page.locator('.gallery-controls').isVisible()), 'Sin JavaScript los controles de la galería no hacen nada');
+  if (page.viewportSize()!.width === PHONE.width) check(await bar(page).isVisible(), 'Sin JavaScript falta la barra');
+}
+
+async function reducedMotion(page: Page, raffles: Raffles) {
+  await plain(page, raffles);
+  // La foto se coloca de una vez, sin deslizarse
+  await scrollTo(page, '.gallery');
+  await page.getByRole('button', { name: 'Foto siguiente' }).click();
+  const moved = await page.locator('.gallery-strip').evaluate((strip) => Math.abs(strip.scrollLeft - strip.clientWidth));
+  check(moved < 2, 'Con movimiento reducido la galería se desliza');
 }
 
 async function detailStates(page: Page, raffles: Raffles) {
@@ -154,6 +254,10 @@ async function detailStates(page: Page, raffles: Raffles) {
     [raffles.canceled, 'No se alcanzó la meta.'],
     [raffles.plan, 'Ver planes'],
     [raffles.drawn, 'Ver resultados y verificar'],
+    [raffles.completed, 'Ver resultados y verificar'],
+    [raffles.saleClosed, /La participación está cerrada\. El sorteo será el \d/],
+    [raffles.verifying, 'Verificando los últimos pagos'],
+    [raffles.closed, /La participación está cerrada\. El sorteo será el \d/],
   ];
   for (const [raffle, text] of cases) {
     await page.goto(`${BASE}/sorteos/${raffle.id}`);
@@ -162,6 +266,8 @@ async function detailStates(page: Page, raffles: Raffles) {
     check((await buyLink(page, raffle.id).count()) === 0, `${raffle.title}: hay botón de compra`);
     for (const heading of ['Qué incluye', 'Sobre este sorteo', 'Condiciones', 'Cómo se elige al ganador']) await page.getByRole('heading', { name: heading, exact: true }).waitFor();
     await page.getByText('Paga solo con los datos que te mostramos dentro de tu cuenta. Nunca te pediremos pagos por mensajes privados.').waitFor();
+    const live = await page.locator(`#comprar a[href="/sorteos/${raffle.id}/en-vivo"]`).filter({ hasText: 'Seguir el sorteo en vivo' }).count();
+    check(live === (raffle === raffles.verifying || raffle === raffles.closed ? 1 : 0), `${raffle.title}: ${live ? 'sobra' : 'falta'} el enlace al sorteo en vivo`);
     await noOverflow(page, raffle.title);
   }
   await page.goto(`${BASE}/sorteos/${raffles.cash.id}`);
@@ -212,6 +318,55 @@ async function sidePanel(page: Page, raffles: Raffles) {
     check(await inScreen(page, button), `En «${heading}» no se ve el botón de compra`);
   }
   check(!(await bar(page).isVisible()), 'En escritorio sobra la barra');
+}
+
+/** El talón con más filas se alcanza entero sin llegar al final de la página */
+async function wholePanel(page: Page, raffles: Raffles) {
+  const { height } = page.viewportSize()!;
+  await page.goto(`${BASE}/sorteos/${raffles.cash.id}`);
+  await scrollTo(page, '.prize-details h2');
+  const before = await page.evaluate(() => window.scrollY);
+  const copy = page.getByRole('button', { name: 'Copiar enlace' });
+  // En una portátil cabe; con menos alto el panel se desplaza por dentro
+  if (height < DESKTOP.height) await copy.scrollIntoViewIfNeeded();
+  const box = await copy.boundingBox();
+  check(box && box.y >= 0 && box.y + box.height <= height, `Con ${height} px de alto no se alcanza «Copiar enlace»`);
+  check(Math.abs((await page.evaluate(() => window.scrollY)) - before) < 2, `Con ${height} px de alto hay que mover la página para alcanzar «Copiar enlace»`);
+}
+
+/** Pulsar rápido cuenta cada pulsación aunque la fila todavía se esté deslizando */
+async function quickPresses(page: Page, raffles: Raffles) {
+  await page.goto(`${BASE}/sorteos/${raffles.open.id}`);
+  const region = page.getByRole('region', { name: 'Fotos del premio' });
+  const at = (position: string, how: string) =>
+    region.getByText(`Foto ${position} de 8`, { exact: true }).waitFor({ timeout: 5000 }).catch(async () => { throw new Error(`${how}: se esperaba la foto ${position} y dice «${await region.locator('.gallery-count').innerText()}»`); });
+  await region.scrollIntoViewIfNeeded();
+  await at('1', 'Al abrir');
+  const press = (name: string, times: number) => region.getByRole('button', { name }).evaluate((button, count) => { for (let i = 0; i < count; i += 1) (button as HTMLElement).click(); }, times);
+  await press('Foto siguiente', 4);
+  await at('5', 'Cuatro pulsaciones seguidas');
+  await page.waitForTimeout(600);
+  await region.locator('.gallery-strip').focus();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowLeft');
+  await at('2', 'Tres flechas seguidas');
+  await page.waitForTimeout(600);
+  // Después de deslizar con el dedo se sigue desde la foto que se ve
+  await region.locator('.gallery-strip').evaluate((strip) => { strip.scrollLeft = strip.clientWidth * 5; });
+  await at('6', 'Deslizando');
+  await page.waitForTimeout(600);
+  await press('Foto siguiente', 1);
+  await at('7', 'Después de deslizar');
+}
+
+/** Si solo falla la miniatura, la foto grande sigue */
+async function lostThumbnail(page: Page, raffles: Raffles) {
+  await page.goto(`${BASE}/sorteos/${raffles.thumbless.id}`);
+  const region = page.getByRole('region', { name: 'Fotos del premio' });
+  await region.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1000);
+  await region.getByRole('button', { name: 'Ver foto 2' }).click({ timeout: 5000 });
+  await region.getByText('Foto 2 de 3', { exact: true }).waitFor({ timeout: 5000 }).catch(() => { throw new Error('Una miniatura que no carga se llevó la foto grande'); });
+  await page.waitForFunction(() => document.querySelectorAll<HTMLImageElement>('.gallery-strip img')[1]?.naturalWidth > 0, undefined, { timeout: 5000 });
 }
 
 async function gallery(page: Page, raffles: Raffles) {
@@ -287,14 +442,15 @@ async function main() {
   const errors: string[] = [];
   let raffles: Raffles | null = null;
 
-  const visit = async (viewport: { width: number; height: number }, name: string, steps: (page: Page) => Promise<void>) => {
-    const context = await browser.newContext({ viewport, locale: 'es-EC', hasTouch: viewport === PHONE });
+  const visit = async (viewport: { width: number; height: number }, name: string, steps: (page: Page) => Promise<void>, options: BrowserContextOptions = {}) => {
+    const context = await browser.newContext({ viewport, locale: 'es-EC', hasTouch: viewport === PHONE, ...options });
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(`${viewport.width} px ${page.url()} → ${error.message.slice(0, 120)}`));
     // Las fotos no están en el servidor: responde el navegador
     await page.route('**/api/files/raffle-prizes/**', (route) => {
       const kind = kinds.get(path.basename(new URL(route.request().url()).pathname));
-      return kind && kind !== 'broken' ? route.fulfill({ path: files[kind] }) : route.fulfill({ status: 404 });
+      if (!kind || kind === 'broken' || (kind === 'thumbless' && route.request().url().endsWith('w=480'))) return route.fulfill({ status: 404 });
+      return route.fulfill({ path: files[kind === 'thumbless' ? 'beach' : kind] });
     });
     await steps(page);
     await context.close();
@@ -308,8 +464,17 @@ async function main() {
       await visit(viewport, 'filtros en la dirección y al volver atrás', (page) => filters(page, created));
       await visit(viewport, 'estados en la lista', (page) => listStates(page, created));
       await visit(viewport, 'estados en el detalle', (page) => detailStates(page, created));
+      await visit(viewport, 'sorteo en pausa con la fecha pasada', (page) => pausedLate(page, created));
       await visit(viewport, 'galería', (page) => gallery(page, created));
+      await visit(viewport, 'pulsaciones rápidas en la galería', (page) => quickPresses(page, created));
+      await visit(viewport, 'sin JavaScript', (page) => withoutScript(page, created), { javaScriptEnabled: false });
+      await visit(viewport, 'movimiento reducido', (page) => reducedMotion(page, created), { reducedMotion: 'reduce' });
     }
+    await visit(DESKTOP, 'direcciones extrañas', (page) => oddAddresses(page, created, '/sorteos'));
+    await visit(DESKTOP, 'direcciones extrañas en el panel', (page) => oddPanelAddresses(page, created));
+    await visit(DESKTOP, 'miniatura que no carga', (page) => lostThumbnail(page, created));
+    await visit({ width: 844, height: 390 }, 'celular acostado', (page) => sideways(page, created));
+    for (const height of [DESKTOP.height, 600]) await visit({ width: DESKTOP.width, height }, `todo el panel al alcance con ${height} px de alto`, (page) => wholePanel(page, created));
     await visit(PHONE, 'barra de compra', (page) => buyBar(page, created));
     await visit(DESKTOP, 'panel de compra', (page) => sidePanel(page, created));
     await sharing(created);

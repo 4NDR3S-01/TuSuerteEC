@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createRaffle, resetDatabase } from './helpers';
-import { loadHomeRaffles } from '../../src/lib/queries/public';
+import { readParams } from '../../src/lib/queries/page';
+import { loadHomeRaffles, raffleFilters } from '../../src/lib/queries/public';
 
 beforeEach(resetDatabase);
 
@@ -76,5 +77,28 @@ describe('sorteos de la portada', () => {
     await createRaffle({ min_tickets: 10 });
     const { featured } = await loadHomeRaffles(now);
     expect(featured).not.toHaveProperty('min_tickets');
+  });
+});
+
+describe('filtros de la dirección', () => {
+  const read = async (query: Record<string, string | string[]>) => raffleFilters(await readParams(Promise.resolve(query)));
+  const none = { q: undefined, category: undefined, mode: undefined, sort: undefined };
+
+  it('lee los valores conocidos', async () => {
+    expect(await read({ q: ' auto ', category: 'cash', mode: 'tickets_only', sort: 'newest' })).toEqual({ q: 'auto', category: 'cash', mode: 'tickets_only', sort: 'newest' });
+  });
+
+  it('si un valor se repite vale el primero', async () => {
+    expect(await read({ q: ['a', 'b'], category: ['travel', 'cash'] })).toEqual({ ...none, q: 'a', category: 'travel' });
+  });
+
+  it('lo vacío, lo desconocido y los nombres heredados no filtran', async () => {
+    expect(await read({})).toEqual(none);
+    expect(await read({ q: '\0', category: '', mode: '', sort: '' })).toEqual(none);
+    for (const odd of ['nada', 'toString', 'constructor', '__proto__']) expect(await read({ category: odd, mode: odd, sort: odd })).toEqual(none);
+  });
+
+  it('acorta una búsqueda larguísima', async () => {
+    expect((await read({ q: 'x'.repeat(4000) })).q).toHaveLength(100);
   });
 });

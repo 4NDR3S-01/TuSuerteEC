@@ -24,6 +24,8 @@ export function BuyPanel({ raffle, now, id, isAuthenticated, favorite }: Props) 
   const state = publicState(raffle, now);
   const isOpen = state.key === 'open';
   const drawn = state.key === 'drawn' || state.key === 'completed';
+  // En pausa la fecha puede haber pasado sin sorteo
+  const late = state.key === 'paused' && raffle.draw_date !== null && new Date(raffle.draw_date) <= now;
   const byPlan = raffle.entry_mode === 'subscribers_only';
 
   return (
@@ -40,7 +42,7 @@ export function BuyPanel({ raffle, now, id, isAuthenticated, favorite }: Props) 
           {state.key !== 'pending_result' && state.key !== 'canceled' && (
             <dl className="buy-facts">
               {isOpen && !byPlan && raffle.end_date && <div><dt>Compra hasta el</dt><dd>{formatDateTime(raffle.end_date)}</dd></div>}
-              <div><dt>{drawn ? 'Se sorteó el' : 'Se sortea el'}</dt><dd>{formatDateTime(raffle.draw_date)}</dd></div>
+              <div><dt>{drawn ? 'Se sorteó el' : late ? 'Estaba previsto para el' : 'Se sortea el'}</dt><dd>{formatDateTime(raffle.draw_date)}</dd></div>
               {raffle.total_winners > 1 && <div><dt>Ganadores</dt><dd>{raffle.total_winners}</dd></div>}
             </dl>
           )}

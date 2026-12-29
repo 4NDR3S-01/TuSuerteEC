@@ -51,7 +51,10 @@ export function RaffleTicket({ raffle, now, detailed = false }: { raffle: Public
         {detailed ? (
           <div className="raffle-list-foot">
             <GoalProgress percent={raffle.goal_percent} className="raffle-list-goal" />
-            {price}
+            <div>
+              {!byPlan && <p className="raffle-list-each">Cada boleto</p>}
+              {price}
+            </div>
             <span className="raffle-list-action" data-buy={buyable ? '' : undefined} aria-hidden>{buyable ? 'Comprar boleto' : 'Ver sorteo'}</span>
           </div>
         ) : price}

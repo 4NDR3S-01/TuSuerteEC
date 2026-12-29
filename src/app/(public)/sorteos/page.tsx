@@ -4,8 +4,8 @@ import { PageBand } from "../../../components/layout/page-band";
 import { RaffleTicket } from "../../../components/raffles/raffle-ticket";
 import { RaffleFilters } from "../../../components/raffles/raffle-filters";
 import { BigTitle } from "../../../components/site/big-title";
-import { ENTRY_MODES, PRIZE_CATEGORIES } from "../../../lib/raffle/labels";
-import { listPublicRaffles, type PublicRaffleFilters } from "../../../lib/queries/public";
+import { readParams, type SearchParams } from "../../../lib/queries/page";
+import { listPublicRaffles, raffleFilters } from "../../../lib/queries/public";
 
 export const metadata: Metadata = {
   title: "Sorteos abiertos",
@@ -13,18 +13,11 @@ export const metadata: Metadata = {
   alternates: { canonical: "/sorteos" },
 };
 
-type PageProps = {
-  searchParams?: Promise<Record<string, string | undefined>>;
-};
+type PageProps = { searchParams?: SearchParams };
 
 export default async function PublicRafflesPage({ searchParams }: PageProps) {
-  const params = (await searchParams) ?? {};
-  const filters: PublicRaffleFilters = {
-    q: params.q?.trim() || undefined,
-    category: params.category && params.category in PRIZE_CATEGORIES ? params.category : undefined,
-    mode: params.mode && params.mode in ENTRY_MODES ? params.mode : undefined,
-    sort: (["closing", "newest", "price_asc", "price_desc"] as const).find((value) => value === params.sort),
-  };
+  const params = await readParams(searchParams);
+  const filters = raffleFilters(params);
   const now = new Date();
   const raffles = await listPublicRaffles(filters, 48);
   const hasFilters = Boolean(filters.q || filters.category || filters.mode);

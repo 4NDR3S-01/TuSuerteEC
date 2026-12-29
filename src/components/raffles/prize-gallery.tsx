@@ -15,6 +15,8 @@ const ratio = ({ width, height }: RafflePhoto) => (width && height ? width / hei
 export function PrizeGallery({ photos, title }: { photos: RafflePhoto[]; title: string }) {
   const [failed, setFailed] = useState<string[]>([]);
   const [current, setCurrent] = useState(0);
+  // A dónde va la fila mientras se desliza sola: lo siguiente que se pulse cuenta desde ahí
+  const target = useRef<number | null>(null);
   const strip = useRef<HTMLUListElement>(null);
   const shown = photos.filter((photo) => !failed.includes(photo.url));
   const last = shown.length - 1;
@@ -25,7 +27,10 @@ export function PrizeGallery({ photos, title }: { photos: RafflePhoto[]; title: 
     if (!row) return;
     const watch = new IntersectionObserver((entries) => {
       const visible = entries.find((entry) => entry.isIntersecting);
-      if (visible) setCurrent(Array.from(row.children).indexOf(visible.target));
+      if (!visible) return;
+      const index = Array.from(row.children).indexOf(visible.target);
+      setCurrent(index);
+      if (index === target.current) target.current = null;
     }, { root: row, threshold: 0.6 });
     Array.from(row.children).forEach((slide) => watch.observe(slide));
     return () => watch.disconnect();
@@ -35,6 +40,7 @@ export function PrizeGallery({ photos, title }: { photos: RafflePhoto[]; title: 
   const viewing = useRef<string | undefined>(undefined);
   useEffect(() => { viewing.current = shown[current]?.url; });
   useLayoutEffect(() => {
+    target.current = null;
     const index = shown.findIndex((photo) => photo.url === viewing.current);
     const slide = strip.current?.children[index] as HTMLElement | undefined;
     if (slide) strip.current?.scrollTo({ left: slide.offsetLeft, behavior: 'instant' });
@@ -47,20 +53,25 @@ export function PrizeGallery({ photos, title }: { photos: RafflePhoto[]; title: 
   const tallest = Math.min(...shown.map(ratio));
 
   const goTo = (index: number) => {
-    const slide = strip.current?.children[Math.max(0, Math.min(last, index))] as HTMLElement | undefined;
+    const next = Math.max(0, Math.min(last, index));
+    const slide = strip.current?.children[next] as HTMLElement | undefined;
+    target.current = next;
     if (slide) strip.current?.scrollTo({ left: slide.offsetLeft });
   };
+  const move = (step: number) => goTo((target.current ?? current) + step);
+  // La mano manda: al deslizar, la cuenta vuelve a la foto que se ve
+  const release = () => { target.current = null; };
   const onKeyDown = (event: KeyboardEvent) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    goTo(current + step);
+    move(step);
   };
   const fail = (url: string) => setFailed((urls) => (urls.includes(url) ? urls : [...urls, url]));
 
   return (
     <section className="gallery" aria-label="Fotos del premio" style={{ '--tallest': tallest } as CSSProperties} onKeyDown={last > 0 ? onKeyDown : undefined}>
-      <ul ref={strip} className="gallery-strip" tabIndex={last > 0 ? 0 : undefined} aria-label={last > 0 ? 'Desliza o usa las flechas para cambiar de foto' : undefined}>
+      <ul ref={strip} className="gallery-strip" onPointerDown={release} onWheel={release} tabIndex={last > 0 ? 0 : undefined} aria-label={last > 0 ? 'Desliza o usa las flechas para cambiar de foto' : undefined}>
         {shown.map((photo, index) => (
           <li key={photo.url}>
             <figure>
@@ -75,13 +86,13 @@ export function PrizeGallery({ photos, title }: { photos: RafflePhoto[]; title: 
       {last > 0 && (
         <div className="gallery-controls">
           <p className="gallery-count" aria-live="polite">Foto {current + 1} de {shown.length}</p>
-          <button type="button" className="gallery-arrow" aria-label="Foto anterior" aria-disabled={current === 0} onClick={() => goTo(current - 1)}><ArrowLeft aria-hidden /></button>
-          <button type="button" className="gallery-arrow" aria-label="Foto siguiente" aria-disabled={current === last} onClick={() => goTo(current + 1)}><ArrowRight aria-hidden /></button>
+          <button type="button" className="gallery-arrow" aria-label="Foto anterior" aria-disabled={current === 0} onClick={() => move(-1)}><ArrowLeft aria-hidden /></button>
+          <button type="button" className="gallery-arrow" aria-label="Foto siguiente" aria-disabled={current === last} onClick={() => move(1)}><ArrowRight aria-hidden /></button>
           <ul className="gallery-thumbs">
             {shown.map((photo, index) => (
               <li key={photo.url}>
                 <button type="button" aria-label={`Ver foto ${index + 1}${photo.caption ? `: ${photo.caption}` : ''}`} aria-current={index === current ? 'true' : undefined} onClick={() => goTo(index)}>
-                  <PrizeImage url={photo.url} alt="" sizes="6rem" onFail={() => fail(photo.url)} />
+                  <PrizeImage url={photo.url} alt="" sizes="6rem" />
                 </button>
               </li>
             ))}

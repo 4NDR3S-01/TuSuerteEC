@@ -11,7 +11,7 @@ import { BigTitle } from "../../../../components/site/big-title";
 import { Scene } from "../../../../components/site/scene";
 import { getCurrentUser } from "../../../../lib/auth/get-user";
 import { prisma } from "../../../../lib/db";
-import { imageSrc } from "../../../../lib/image-url";
+import { imageSrc, isOwnImage } from "../../../../lib/image-url";
 import { ENTRY_MODES, formatDateTime, formatPrice } from "../../../../lib/raffle/labels";
 import { publicState } from "../../../../lib/raffle/public-state";
 import { getPublicRaffle } from "../../../../lib/queries/public";
@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: {
       title: raffle.title,
       description: raffle.prize_description,
-      images: raffle.image_url ? [{ url: raffle.image_url.startsWith("/api/files/") ? imageSrc(raffle.image_url, 960) : raffle.image_url }] : undefined,
+      images: raffle.image_url ? [{ url: isOwnImage(raffle.image_url) ? imageSrc(raffle.image_url, 960) : raffle.image_url }] : undefined,
     },
   };
 }
