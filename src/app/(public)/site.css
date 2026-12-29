@@ -827,12 +827,13 @@ main > .scene:first-child.opening-scene {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: var(--image-w);
+  /* Su medida es la que tiene quieta: así el navegador no la da por estirada mientras muestra el archivo liviano */
+  width: calc(var(--image-w) * var(--rest));
   max-width: none;
-  height: var(--image-h);
+  height: calc(var(--image-h) * var(--rest));
   /* Una foto sin fondo no deja ver el título a través de ella */
   background: var(--card);
-  transform: translate(-50%, calc(-50% + var(--closed) * var(--shift))) scale(calc(var(--rest) + (1 - var(--rest)) * var(--expand)));
+  transform: translate(-50%, calc(-50% + var(--closed) * var(--shift))) scale(calc(1 + (1 / var(--rest) - 1) * var(--expand)));
 }
 /* Sin esa división, la foto ocupa la pantalla desde el principio y solo crece el marco */
 @supports not (transform: scale(tan(atan2(100vw - 1rem, 100svh)))) {
@@ -1170,6 +1171,12 @@ main > .scene:first-child.opening-scene {
   height: 100%;
   object-fit: cover;
 }
+/* Con JavaScript, una foto escondida no se descarga: close-ups.tsx las muestra al empezar a bajar */
+@media (scripting: enabled) {
+  .close-ups > :not([data-near]) img {
+    display: none;
+  }
+}
 .close-up-photo[data-transparent] img {
   object-fit: contain;
   padding: calc(var(--header) + 1rem) 1.5rem 1.5rem;
@@ -1381,11 +1388,14 @@ html:has(.film) {
   padding: 1.5rem;
 }
 .more-raffle-ticket {
+  --name: clamp(1.35rem, 2vw, 1.9rem);
+  container-type: inline-size;
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1.25rem;
+  gap: 0.75rem 1.25rem;
   margin: auto 0.75rem 0.75rem;
   padding: 1.1rem 1.25rem;
   border-radius: 1.1rem;
@@ -1395,8 +1405,13 @@ html:has(.film) {
 [data-theme="dark"] .more-raffle-ticket {
   --ticket-text: #ffffff;
 }
+/* Ninguna palabra se parte: si no cabe junto al precio, él baja; si no cabe sola, la letra se reduce */
+.more-raffle-name {
+  flex: 1 1 min(100%, var(--name) * var(--word) * 1.08);
+  min-width: 0;
+}
 .more-raffle-ticket h3 {
-  font-size: clamp(1.35rem, 2vw, 1.9rem);
+  font-size: min(var(--name), 100cqi / (var(--word) * 1.08));
   font-stretch: 118%;
   font-weight: 800;
   line-height: 1.05;

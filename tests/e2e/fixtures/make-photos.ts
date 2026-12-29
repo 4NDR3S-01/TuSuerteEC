@@ -1,6 +1,7 @@
 /**
  * Fotos de premios para las pruebas, dibujadas aquí mismo: no dependen de imágenes ajenas.
  * El auto y el teléfono tienen fondo transparente; la playa es una foto normal, de borde a borde.
+ * La playa con grano pesa como una foto real muy detallada: con ella se mide la velocidad.
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -59,8 +60,8 @@ const BEACH = `<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600
   <path d="M2010 680c-170-110-330-70-420 60 150-60 290-50 420-50-190 30-280 140-290 270 90-130 190-210 300-260 0 120 40 220 130 300 0-130-30-220-110-310 130 20 230 80 300 180 0-150-110-260-310-250 100-50 210-50 330-10-100-120-240-130-350 70z" fill="#1f7a55"/>
 </svg>`;
 
-/** Dibuja las tres fotos en `dir` y devuelve dónde quedó cada una */
-export async function makePhotos(dir: string): Promise<{ car: string; phone: string; beach: string }> {
+/** Dibuja las fotos en `dir` y devuelve dónde quedó cada una */
+export async function makePhotos(dir: string): Promise<{ car: string; phone: string; beach: string; grainy: string }> {
   await mkdir(dir, { recursive: true });
   const draw = async (name: string, svg: string) => {
     const file = path.join(dir, name);
@@ -68,5 +69,12 @@ export async function makePhotos(dir: string): Promise<{ car: string; phone: str
     return file;
   };
   const [car, phone, beach] = await Promise.all([draw('auto.png', CAR), draw('telefono.png', PHONE), draw('playa.jpg', BEACH)]);
-  return { car, phone, beach };
+  const grain = await sharp({ create: { width: 1000, height: 667, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 32 } } }).png().toBuffer();
+  const grainy = path.join(dir, 'playa-con-grano.jpg');
+  await sharp(Buffer.from(BEACH), { density: 90 })
+    .resize(3000, 2000)
+    .composite([{ input: await sharp(grain).resize(3000, 2000).png().toBuffer(), blend: 'overlay' }])
+    .jpeg({ quality: 95 })
+    .toFile(grainy);
+  return { car, phone, beach, grainy };
 }

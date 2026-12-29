@@ -18,6 +18,8 @@ const archivo = Archivo({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Solo la usan los códigos: el sitio público no la descarga al abrir
+  preload: false,
 });
 
 export const metadata: Metadata = {

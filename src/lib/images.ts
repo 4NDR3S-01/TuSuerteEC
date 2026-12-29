@@ -13,6 +13,9 @@ export const MAX_IMAGE_SIDE = 3000;
 /** Carpetas de fotos públicas: se limpian al subir y se sirven por ancho */
 export const PHOTO_FOLDERS: readonly UploadFolder[] = ['raffle-prizes', 'winners-photos'];
 
+/** Calidad de las versiones reducidas: a simple vista iguales a la original. Las chicas son las que más importa que lleguen rápido. */
+const variantQuality = (width: number) => (width <= 960 ? 72 : 78);
+
 const VARIANTS_DIR = path.join(UPLOADS_DIR, '.variants');
 
 export class ImageError extends Error {}
@@ -64,7 +67,7 @@ export async function readVariant(folder: UploadFolder, fileName: string, width:
   const data = await sharp(original)
     .rotate()
     .resize({ width, withoutEnlargement: true })
-    .webp({ quality: 88 })
+    .webp({ quality: variantQuality(width) })
     .toBuffer();
 
   // Se escribe en un archivo temporal y se renombra: nadie lee una versión a medias

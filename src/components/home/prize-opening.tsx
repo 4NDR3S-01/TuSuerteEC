@@ -22,6 +22,11 @@ export function PrizeOpening({ raffle, color, now, id }: { raffle: PublicRaffle;
   const figure = prizeFigure(raffle.cash_amount ?? 0);
   const size = { '--width': textWidth(raffle.title).toFixed(2), '--word': widestWord(raffle.title).toFixed(2), '--lines': raffle.title.trim().includes(' ') ? 2 : 1, '--tuck': titleTuck(raffle.title), '--figure': figure.length } as CSSProperties;
   const alt = `Premio: ${raffle.prize_description}`;
+  const ratio = photo?.width && photo.height ? photo.width / photo.height : 1.5;
+  const sizes = '(max-aspect-ratio: 1/1) 130vw, 100vw';
+  // En el celular la foto se ve primero en su marco, a algo más de la mitad de su tamaño: el archivo de 960 px alcanza y llega antes.
+  // El navegador multiplica estas medidas por la densidad de la pantalla. Una foto muy ancha pide el siguiente desde el principio.
+  const startSizes = `(max-aspect-ratio: 1/1) clamp(max(74vw, 260px), ${Math.round(ratio * 20)}vh, 130vw), ${sizes}`;
 
   return (
     <Scene id={id} color={color} pin={picture === 'expand' ? 1 : undefined} className="opening-scene">
@@ -30,8 +35,8 @@ export function PrizeOpening({ raffle, color, now, id }: { raffle: PublicRaffle;
           {opening === 'amount' ? <Amount title={raffle.title} figure={figure} winners={raffle.total_winners} /> : <BigTitle as="h1">{raffle.title}</BigTitle>}
         </div>
         {picture === 'expand' && (
-          <div data-expand className="opening-photo" style={{ '--ratio': photo.width && photo.height ? photo.width / photo.height : 1.5 } as CSSProperties}>
-            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes="(max-aspect-ratio: 1/1) 130vw, 100vw" priority />
+          <div data-expand className="opening-photo" style={{ '--ratio': ratio } as CSSProperties}>
+            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes={sizes} startSizes={startSizes} priority />
           </div>
         )}
         {(picture === 'side' || picture === 'float') && (
