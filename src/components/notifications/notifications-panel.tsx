@@ -3,6 +3,7 @@
 import { formatDate } from '../../lib/raffle/labels';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Bell, Check, Trash2, ExternalLink, Gift, Trophy, AlertTriangle, Info, CheckCircle2, Loader2 } from 'lucide-react';
 import {
   deleteNotification as deleteNotificationAction,
@@ -183,7 +184,8 @@ export function NotificationsPanel({ userId, isOpen, onClose, onCountChange }: N
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  return (
+  // Fuera de la cabecera: su desenfoque haría que `fixed` midiera 63 px y no la pantalla
+  return createPortal(
     <>
       {/* Overlay */}
       <div 
@@ -265,7 +267,7 @@ export function NotificationsPanel({ userId, isOpen, onClose, onCountChange }: N
                       
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2 mb-1">
-                          <h3 className="font-semibold text-xs sm:text-sm text-[color:var(--foreground)] truncate">
+                          <h3 className="font-semibold text-sm text-[color:var(--foreground)] [overflow-wrap:anywhere]">
                             {notification.title}
                           </h3>
                           {!notification.read && (
@@ -273,12 +275,12 @@ export function NotificationsPanel({ userId, isOpen, onClose, onCountChange }: N
                           )}
                         </div>
                         
-                        <p className="text-[10px] sm:text-xs text-[color:var(--muted-foreground)] mb-2 sm:mb-3 line-clamp-2 sm:line-clamp-3">
+                        <p className="text-sm text-[color:var(--muted-foreground)] mb-2 sm:mb-3 [overflow-wrap:anywhere]">
                           {notification.message}
                         </p>
                         
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[9px] sm:text-[10px] text-[color:var(--muted-foreground)]">
+                          <span className="text-xs text-[color:var(--muted-foreground)]">
                             {formatDate(notification.created_at)}
                           </span>
                           
@@ -328,6 +330,7 @@ export function NotificationsPanel({ userId, isOpen, onClose, onCountChange }: N
           )}
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
