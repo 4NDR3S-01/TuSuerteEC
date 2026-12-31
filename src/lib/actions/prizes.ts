@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { AuthorizationError, getCurrentUser, requirePermission } from '../auth/get-user';
 import { prisma } from '../db';
 import { DrawIntegrityError } from '../raffle/raffle-algorithm';
+import { OWN_PRIZE } from '../raffle/contact';
 import { PrizeError, acceptPrize, forfeitPrize } from '../raffle/winners';
 
 type ActionResult = { success: boolean; error?: string };
@@ -50,6 +51,7 @@ export async function registerAcceptance(winnerId: string, note: string): Promis
     const actor = await requirePermission('winners.manage');
     const text = String(note ?? '').trim();
     if (text.length < 5 || text.length > 1000) throw new PrizeError('Anota cómo y cuándo aceptó el premio.');
+    if ((await prisma.winners.count({ where: { id, user_id: actor.id } })) > 0) throw new PrizeError(OWN_PRIZE);
     await acceptPrize(id, { actor, note: text, now: new Date() });
   });
 }

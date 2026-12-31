@@ -219,8 +219,8 @@ async function main() {
       // El middleware ya bloquea la ruta (redirección) y, si no, la acción responde sin permiso
       check(denied(result) && !/no encontrada/i.test(result?.error ?? ''), `${role} ${name} debe ser rechazada por permiso (${JSON.stringify(result).slice(0, 120)})`);
     }
-    const result = await clients[role].action('markWinnerContacted', fakeId, null);
-    check(denied(result), `${role} markWinnerContacted debe ser rechazada`);
+    const result = await clients[role].action('registerContact', fakeId, 'spoke', null);
+    check(denied(result), `${role} registerContact debe ser rechazada`);
     check(denied(await clients[role].action('registerAcceptance', fakeId, 'Aceptó por teléfono')), `${role} registerAcceptance debe ser rechazada`);
   }
   {

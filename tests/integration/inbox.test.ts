@@ -95,10 +95,13 @@ describe('bandeja del equipo', () => {
     const contact = await winner(id, 'pending_contact');
     const unreached = await winner(id, 'pending_contact', { prize_position: 2 });
     const deliver = await winner(id, 'accepted', { prize_position: 3, accepted_at: ago(4) });
-    await winner(id, 'contacted', { prize_position: 4 });
+    const waiting = await winner(id, 'contacted', { prize_position: 4 });
     await winner(id, 'forfeited', { prize_position: 5 });
     await prisma.notifications.create({ data: { user_id: staff.id, title: 'x', message: 'y', dedupe_key: `prize-unreached:${unreached.id}` } });
-    expect(await levels(staff)).toEqual({ [`unreached:${unreached.id}`]: 'urgent', [`deliver:${deliver.id}`]: 'today', [`contact:${contact.id}`]: 'today' });
+    expect(await levels(staff)).toEqual({ [`unreached:${unreached.id}`]: 'urgent', [`deliver:${deliver.id}`]: 'today', [`contact:${contact.id}`]: 'today', [`waiting:${waiting.id}`]: 'later' });
+    // Nadie gestiona su propio premio
+    await prisma.profiles.update({ where: { id: contact.user_id }, data: { role: 'staff' } });
+    expect(await levels({ ...staff, id: contact.user_id })).not.toHaveProperty(`contact:${contact.id}`);
     expect((await loadInbox(staff, NOW)).items.find((item) => item.id.startsWith('deliver'))!.href).toBe(`/staff/ganadores?ganador=${deliver.id}`);
     expect((await loadInbox(admin, NOW)).items.find((item) => item.id.startsWith('deliver'))!.href).toBe(`/administrador/personas/ganadores?ganador=${deliver.id}`);
   });

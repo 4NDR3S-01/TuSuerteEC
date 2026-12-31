@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createRaffle, createUser, prisma, resetDatabase } from './helpers';
-import { markWinnerContacted, markWinnerDelivered } from '../../src/lib/actions/admin';
+import { markWinnerDelivered, registerContact, setWinnerTestimonial } from '../../src/lib/actions/admin';
 import { acceptMyPrize, declineMyPrize, disqualifyWinner, registerAcceptance } from '../../src/lib/actions/prizes';
 import { pauseRaffle, resumeRaffle } from '../../src/lib/actions/raffle-control';
 import { SYSTEM_ACTOR } from '../../src/lib/audit';
@@ -132,7 +132,7 @@ describe('aceptación', () => {
     const [winner] = await listWinners(raffle.id);
     const staff = await createUser('staff');
     actAs(staff);
-    expect((await markWinnerContacted(winner.id, null)).error).toBeNull();
+    expect((await registerContact(winner.id, 'spoke', null)).error).toBeNull();
     expect((await markWinnerDelivered(winner.id, null, null)).error).toMatch(/acept/);
     actAs({ id: winner.user_id, role: 'participant' });
     expect((await acceptMyPrize(winner.id)).success).toBe(true);
@@ -140,7 +140,7 @@ describe('aceptación', () => {
     await processPrizeDeadlines(at(30 * DAY));
     actAs(staff);
     // Registrar otra llamada no borra la aceptación
-    expect((await markWinnerContacted(winner.id, 'Segunda llamada')).error).toBeNull();
+    expect((await registerContact(winner.id, 'spoke', 'Segunda llamada')).error).toBeNull();
     expect((await listWinners(raffle.id))[0]).toMatchObject({ status: 'accepted', contact_attempts: 2 });
     expect((await markWinnerDelivered(winner.id, null, null)).error).toBeNull();
     expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['prize_delivered']);
@@ -186,6 +186,53 @@ describe('aceptación', () => {
   });
 });
 
+describe('contacto', () => {
+  it('llamar sin éxito cuenta el intento, pero no como contacto', async () => {
+    const { raffle } = await drawn();
+    const [winner] = await listWinners(raffle.id);
+    const staff = await createUser('staff');
+    actAs(staff);
+    expect((await registerContact(winner.id, 'no_answer', 'Volver a llamar mañana')).error).toBeNull();
+    expect((await registerContact(winner.id, 'wrong_number', null)).error).toBeNull();
+    expect((await listWinners(raffle.id))[0]).toMatchObject({ status: 'pending_contact', contacted_at: null, contact_attempts: 2 });
+    expect((await registerContact(winner.id, 'spoke', null)).error).toBeNull();
+    expect((await registerContact(winner.id, 'no_answer', null)).error).toBeNull();
+    expect((await listWinners(raffle.id))[0]).toMatchObject({ status: 'contacted', contact_attempts: 4 });
+    const log = await prisma.winner_contacts.findMany({ where: { winner_id: winner.id }, orderBy: { created_at: 'asc' } });
+    expect(log.map((row) => [row.result, row.note, row.actor_id])).toEqual([
+      ['no_answer', 'Volver a llamar mañana', staff.id], ['wrong_number', null, staff.id], ['spoke', null, staff.id], ['no_answer', null, staff.id],
+    ]);
+    expect((await registerContact(winner.id, 'otro' as never, null)).error).toMatch(/resultado/);
+  });
+
+  it('si no contestó, el plazo se sigue ampliando y nadie pierde el premio', async () => {
+    const { raffle } = await drawn();
+    const [winner] = await listWinners(raffle.id);
+    actAs(await createUser('staff'));
+    await registerContact(winner.id, 'no_answer', null);
+    for (const day of [6, 7, 8, 9]) await processPrizeDeadlines(at(day * DAY));
+    expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['pending_contact']);
+  });
+
+  it('nadie del equipo gestiona su propio premio', async () => {
+    const { raffle } = await drawn();
+    const [winner] = await listWinners(raffle.id);
+    await prisma.profiles.update({ where: { id: winner.user_id }, data: { role: 'staff' } });
+    const own = { id: winner.user_id, role: 'staff' };
+    const refused = /tu premio/;
+    actAs(own);
+    expect((await registerContact(winner.id, 'spoke', null)).error).toMatch(refused);
+    expect((await registerAcceptance(winner.id, 'Me lo acepto yo')).error).toMatch(refused);
+    // Como cualquier ganador, lo acepta desde su cuenta
+    expect((await acceptMyPrize(winner.id)).success).toBe(true);
+    expect((await markWinnerDelivered(winner.id, null, null)).error).toMatch(refused);
+    actAs(await createUser('staff'));
+    expect((await markWinnerDelivered(winner.id, null, null)).error).toBeNull();
+    actAs(own);
+    expect((await setWinnerTestimonial(winner.id, 'Muy bueno')).error).toMatch(refused);
+  });
+});
+
 describe('plazos', () => {
   it('recordatorios a mitad del plazo y 24 h antes, una vez cada uno', async () => {
     const { raffle } = await drawn();
@@ -224,7 +271,7 @@ describe('plazos', () => {
     expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['pending_contact']);
     expect(await prisma.notifications.count({ where: { user_id: staff.id, dedupe_key: `prize-unreached:${winner.id}` } })).toBe(1);
     actAs(staff);
-    await markWinnerContacted(winner.id, 'Hablamos por teléfono');
+    await registerContact(winner.id, 'spoke', 'Hablamos por teléfono');
     await processPrizeDeadlines(at(10 * DAY));
     expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['forfeited', 'pending_contact']);
   });

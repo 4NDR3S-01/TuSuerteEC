@@ -232,6 +232,22 @@ describe('pago de la devolución', () => {
     expect(await prisma.notifications.count({ where: { user_id: buyer.id, dedupe_key: `refund-dismissed:${refund.id}` } })).toBe(1);
   });
 
+  it('un administrador no gestiona su propia devolución, salvo que sea el único activo', async () => {
+    const { admin, buyer, refund } = await requestedRefund();
+    actAs(buyer);
+    await submitRefundAccount(refund.id, ACCOUNT);
+    await prisma.profiles.update({ where: { id: buyer.id }, data: { role: 'admin' } });
+    const own = { ...buyer, role: 'admin' as const };
+    const receiptUrl = await uploadReceipt(admin);
+    actAs(own);
+    const refused = /Es tu devolución/;
+    expect((await revealRefundAccount(refund.id)).error).toMatch(refused);
+    expect((await dismissRefund(refund.id, 'La cierro yo mismo')).error).toMatch(refused);
+    expect((await markRefundPaid(refund.id, await payCurrent(refund.id, { reference: 'TRX-1', receiptUrl }))).error).toMatch(refused);
+    await prisma.users.update({ where: { id: admin.id }, data: { suspended_at: new Date() } });
+    expect((await markRefundPaid(refund.id, await payCurrent(refund.id, { reference: 'TRX-1', receiptUrl }))).success).toBe(true);
+  });
+
   it('un usuario no abre el comprobante de devolución de otro', async () => {
     const { admin, staff, buyer, refund } = await requestedRefund();
     const receiptUrl = await uploadReceipt(admin);

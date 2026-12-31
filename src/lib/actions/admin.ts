@@ -16,6 +16,7 @@ import { recordAudit } from '../audit';
 import { enrollActiveSubscribersInRaffle } from '../raffle/entries';
 import { MIN_COMMITMENT_MS } from '../raffle/lifecycle';
 import { raffleAudience } from '../raffle/cancel';
+import { CONTACT_RESULTS, OWN_PRIZE, type ContactResult } from '../raffle/contact';
 import { formatDateTime } from '../format';
 import { notifyMany } from '../notify';
 import { getRaffleSettings, type RaffleSettings } from '../settings';
@@ -402,20 +403,34 @@ function revalidateWinners() {
   revalidatePath('/');
 }
 
-export async function markWinnerContacted(winnerId: string, notes: string | null): Promise<MutationResult> {
-  const result = await guarded('winners.manage', 'No se pudo actualizar el estado', async (actor) => {
-    const cleanNotes = optionalText(notes, 1000, 'Las notas');
-    const data = { contacted_at: new Date(), contact_attempts: { increment: 1 }, ...(cleanNotes ? { notes: cleanNotes } : {}) };
-    // Quien ya aceptó conserva ese estado: solo se cuenta la llamada
-    const first = await prisma.winners.updateMany({ where: { id: String(winnerId), status: 'pending_contact' }, data: { ...data, status: 'contacted' } });
-    if (first.count === 0) {
-      const again = await prisma.winners.updateMany({ where: { id: String(winnerId), status: { in: ['contacted', 'accepted'] } }, data });
-      if (again.count === 0) throw new ValidationError('Este premio ya fue entregado o pasó a un suplente.');
-    }
-    await audit(actor, 'winner.contacted', 'winner', winnerId);
+/** Nadie del equipo gestiona su propio premio */
+async function requireOthersPrize(winnerId: string, actor: User) {
+  if (!isUuid(winnerId)) throw new ValidationError('Premio no encontrado.');
+  const winner = await prisma.winners.findUnique({ where: { id: winnerId }, select: { user_id: true } });
+  if (!winner) throw new ValidationError('Premio no encontrado.');
+  if (winner.user_id === actor.id) throw new ValidationError(OWN_PRIZE);
+}
+
+/** Registra un intento de contacto. Solo haber hablado con la persona cuenta como contacto. */
+export async function registerContact(winnerId: string, result: ContactResult, note: string | null): Promise<MutationResult> {
+  const outcome = await guarded('winners.manage', 'No se pudo registrar el contacto', async (actor) => {
+    if (!Object.hasOwn(CONTACT_RESULTS, String(result))) throw new ValidationError('Elige el resultado del contacto.');
+    const cleanNote = optionalText(note, 1000, 'La nota');
+    await requireOthersPrize(winnerId, actor);
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.winners.updateMany({
+        where: { id: winnerId, status: { in: ['pending_contact', 'contacted', 'accepted'] } },
+        data: { contact_attempts: { increment: 1 }, ...(result === 'spoke' ? { contacted_at: new Date() } : {}) },
+      });
+      if (updated.count === 0) throw new ValidationError('Este premio ya fue entregado o pasó a un suplente.');
+      // Quien ya aceptó conserva ese estado
+      if (result === 'spoke') await tx.winners.updateMany({ where: { id: winnerId, status: 'pending_contact' }, data: { status: 'contacted' } });
+      await tx.winner_contacts.create({ data: { winner_id: winnerId, actor_id: actor.id, result, note: cleanNote } });
+      await audit(actor, 'winner.contact', 'winner', winnerId, { result }, tx);
+    });
   });
   revalidateWinners();
-  return result;
+  return outcome;
 }
 
 export async function markWinnerDelivered(winnerId: string, notes: string | null, deliveryPhotoUrl: string | null): Promise<MutationResult> {
@@ -423,6 +438,7 @@ export async function markWinnerDelivered(winnerId: string, notes: string | null
     const cleanNotes = optionalText(notes, 1000, 'Las notas');
     const photo = deliveryPhotoUrl ? safeStoredFileUrl(deliveryPhotoUrl, 'winners-photos') : null;
     if (deliveryPhotoUrl && !photo) throw new ValidationError('La foto de entrega no es válida.');
+    await requireOthersPrize(winnerId, actor);
     const delivered = await prisma.winners.updateMany({
       where: { id: String(winnerId), status: 'accepted' },
       data: {
@@ -442,6 +458,7 @@ export async function markWinnerDelivered(winnerId: string, notes: string | null
 export async function setWinnerTestimonial(winnerId: string, testimonial: string): Promise<MutationResult> {
   const result = await guarded('winners.manage', 'No se pudo agregar el testimonio', async (actor) => {
     const text = optionalText(testimonial, 600, 'El testimonio');
+    await requireOthersPrize(winnerId, actor);
     await prisma.winners.update({ where: { id: String(winnerId) }, data: { testimonial: text } });
     await audit(actor, 'winner.testimonial', 'winner', winnerId);
   });

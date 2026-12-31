@@ -87,11 +87,17 @@ export const FORFEIT_REASONS: Record<string, string> = {
 
 export const WINNER_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'info' }> = {
   pending_contact: { label: 'Por contactar', tone: 'warning' },
-  contacted: { label: 'Contactado', tone: 'info' },
+  contacted: { label: 'Esperando respuesta', tone: 'info' },
   accepted: { label: 'Aceptado', tone: 'info' },
   prize_delivered: { label: 'Premio entregado', tone: 'success' },
   forfeited: { label: 'Perdió el puesto', tone: 'neutral' },
 };
+
+/** Etapa para el equipo: distingue a quien todavía no se llamó de quien no respondió */
+export function winnerStage(winner: { status: string; contact_attempts: number | null }) {
+  if (winner.status === 'pending_contact' && (winner.contact_attempts ?? 0) > 0) return { label: 'Sin respuesta', tone: 'warning' as const };
+  return WINNER_STATUS[winner.status] ?? WINNER_STATUS.pending_contact;
+}
 
 /** "Juan Pérez Gómez" → "Juan P." (protege la identidad del ganador en páginas públicas) */
 export function abbreviateName(fullName: string | null | undefined) {

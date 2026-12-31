@@ -41,6 +41,13 @@ async function toResult<T extends object>(fn: () => Promise<T | void>): Promise<
   }
 }
 
+/** Nadie paga ni cierra su propia devolución, salvo que sea la única persona que puede hacerlo */
+async function requireOthersRefund(id: string, admin: User) {
+  if ((await prisma.refunds.count({ where: { id, user_id: admin.id } })) === 0) return;
+  const others = await prisma.profiles.count({ where: { id: { not: admin.id }, role: 'admin', user: { suspended_at: null } } });
+  if (others > 0) throw new RefundError('Es tu devolución: la gestiona otro administrador.');
+}
+
 const audit = (actor: User, action: string, id: string, data?: Record<string, unknown>) => ({
   actorId: actor.id, actorRole: actor.role, action, entityType: 'refund', entityId: id, data,
 });
@@ -90,6 +97,7 @@ export async function revealRefundAccount(refundId: string): Promise<ActionResul
   return toResult(async () => {
     const admin = await requirePermission('refunds.manage');
     const id = refundIdOf(refundId);
+    await requireOthersRefund(id, admin);
     const refund = await prisma.refunds.findUnique({ where: { id }, select: { account_number_enc: true, ready_at: true } });
     if (!refund?.account_number_enc || !refund.ready_at) throw new RefundError('El participante aún no indica su cuenta.');
     const accountNumber = decryptText(refund.account_number_enc);
@@ -107,6 +115,7 @@ export async function markRefundPaid(refundId: string, input: { reference: strin
   return toResult(async () => {
     const admin = await requirePermission('refunds.manage');
     const id = refundIdOf(refundId);
+    await requireOthersRefund(id, admin);
     const reference = textBetween(input?.reference, 3, 80, 'Indica la referencia de la transferencia (entre 3 y 80 caracteres).');
     const receiptUrl = safeStoredFileUrl(String(input?.receiptUrl ?? ''), 'refund-receipts');
     const upload = receiptUrl
@@ -150,6 +159,7 @@ export async function dismissRefund(refundId: string, reason: string): Promise<A
   return toResult(async () => {
     const admin = await requirePermission('refunds.manage');
     const id = refundIdOf(refundId);
+    await requireOthersRefund(id, admin);
     const cleanReason = textBetween(reason, 5, 300, 'Explica el motivo (entre 5 y 300 caracteres). El participante lo verá.');
 
     await prisma.$transaction(async (tx) => {

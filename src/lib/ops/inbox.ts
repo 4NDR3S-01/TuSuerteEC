@@ -2,7 +2,7 @@ import 'server-only';
 
 import { can, type Permission } from '../auth/roles';
 import { prisma } from '../db';
-import { formatPrice } from '../format';
+import { formatDateTime, formatPrice } from '../format';
 import { getOutboxStatus } from '../mail-outbox';
 import { goalPercent } from '../raffle/goal';
 import { soldTickets } from '../raffle/lifecycle';
@@ -39,7 +39,7 @@ export async function loadInbox(user: Viewer, now: Date): Promise<InboxData> {
   const [health, ...groups] = await Promise.all([
     loadHealth(user.role, now),
     allowed('payments.review') ? paymentItems(user, now, links) : [],
-    allowed('winners.manage') ? winnerItems(links) : [],
+    allowed('winners.manage') ? winnerItems(user, links) : [],
     allowed('raffles.manage') ? raffleItems(now, links) : [],
     allowed('refunds.manage') ? refundItems() : [],
     allowed('settings.manage') ? mailItems() : [],
@@ -114,10 +114,11 @@ async function paymentItems(user: Viewer, now: Date, links: Links): Promise<Inbo
   });
 }
 
-async function winnerItems(links: Links): Promise<InboxItem[]> {
+async function winnerItems(user: Viewer, links: Links): Promise<InboxItem[]> {
   const winners = await prisma.winners.findMany({
-    where: { status: { in: ['pending_contact', 'accepted'] } },
-    select: { id: true, status: true, created_at: true, accepted_at: true, profiles: { select: { full_name: true } }, raffles: { select: { title: true } } },
+    // Nadie gestiona su propio premio
+    where: { status: { in: [...AWAITING_STATUSES, 'accepted'] }, user_id: { not: user.id } },
+    select: { id: true, status: true, contact_attempts: true, claim_deadline: true, created_at: true, accepted_at: true, profiles: { select: { full_name: true } }, raffles: { select: { title: true } } },
   });
   if (winners.length === 0) return [];
   const alerts = await prisma.notifications.findMany({
@@ -132,10 +133,13 @@ async function winnerItems(links: Links): Promise<InboxItem[]> {
     const raffle = `"${winner.raffles.title}"`;
     const base = { href: links.winner(winner.id), since: (winner.accepted_at ?? winner.created_at).toISOString() };
     if (winner.status === 'accepted') return { ...base, id: `deliver:${winner.id}`, level: 'today', title: `Entregar el premio a ${name}`, detail: `${raffle}: ya aceptó. Coordina la entrega.`, action: 'Coordinar' };
+    if (winner.status === 'contacted') {
+      return { ...base, id: `waiting:${winner.id}`, level: 'later', title: `Falta que ${name} acepte el premio`, detail: `${raffle}: ya hablaron con la persona.${winner.claim_deadline ? ` Tiene hasta el ${formatDateTime(winner.claim_deadline)}.` : ''}`, action: 'Ver' };
+    }
     if (unreached.has(`prize-unreached:${winner.id}`)) {
       return { ...base, id: `unreached:${winner.id}`, level: 'urgent', title: `Ningún aviso le llegó a ${name}`, detail: `Ganó ${raffle}. Llámale y registra el contacto: su plazo se amplía cada día.`, action: 'Contactar' };
     }
-    return { ...base, id: `contact:${winner.id}`, level: 'today', title: `Contactar a ${name}`, detail: `Ganó ${raffle} y todavía no acepta el premio.`, action: 'Contactar' };
+    return { ...base, id: `contact:${winner.id}`, level: 'today', title: `Contactar a ${name}`, detail: winner.contact_attempts > 0 ? `Ganó ${raffle} y no ha respondido (${count(winner.contact_attempts, 'intento', 'intentos')}). Vuelve a intentarlo.` : `Ganó ${raffle} y todavía no acepta el premio.`, action: 'Contactar' };
   });
 }
 

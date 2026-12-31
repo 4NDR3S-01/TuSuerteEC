@@ -38,6 +38,7 @@ export async function WinnersView(props: ViewProps) {
   return (
     <WinnersTable
       data={data}
+      currentUserId={user.id}
       state={state}
       params={{ ver: query.ver, sorteo: raffleId ? undefined : scopeOf(props), q: query.q }}
       exportRaffleId={scopeOf(props)}

@@ -86,7 +86,8 @@ const WINNER_INCLUDE = {
   raffles: { select: { id: true, title: true, draw_date: true } },
   profiles: { select: { id: true, full_name: true, email: true, phone_number: true } },
   raffle_entries: { select: { ticket_number: true } },
-} as const;
+  contacts: { orderBy: { created_at: 'desc' }, take: 10, select: { id: true, result: true, note: true, created_at: true, actor: { select: { full_name: true } } } },
+} satisfies Prisma.winnersInclude;
 const WINNER_ORDER: Prisma.winnersOrderByWithRelationInput[] = [{ created_at: 'desc' }, { prize_position: 'asc' }, { id: 'asc' }];
 
 /** Dentro de un sorteo se listan por puesto; entre sorteos, primero lo más reciente */
