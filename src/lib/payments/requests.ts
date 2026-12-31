@@ -5,6 +5,8 @@ import { prisma } from '../db';
 import { recordAudit } from '../audit';
 import type { AccountHolder, User } from '../auth/get-user';
 import { can } from '../auth/roles';
+import { BalanceError, balanceOf, moveBalance } from '../balance/ledger';
+import { BALANCE_METHOD_ID, BALANCE_METHOD_TYPE, TOPUP } from '../balance/method';
 import { formatPrice, plural } from '../format';
 import { notify } from '../notify';
 import { isUuid } from '../queries/page';
@@ -12,8 +14,10 @@ import { ticketsHeldOrPending } from '../raffle/entries';
 import { isExcluded } from '../raffle/exclude';
 import { planTerms } from '../subscriptions/terms';
 import { DiscountError, discountStillFree, quoteDiscounts, releaseDiscounts, resolveDiscount, type DiscountQuote, type DiscountScope } from '../marketing/discounts';
+import { getBalanceSettings } from '../settings';
 import { fileNameFromUrl, safeStoredFileUrl } from '../uploads';
 import { referenceAlreadyUsed, referenceKey } from './duplicates';
+import { afterFulfil, fulfil } from './fulfil';
 import { fromCents, toCents } from './money';
 import { PURCHASE_SELECT, acceptsProof, accountOf, awaitingProof, expirePurchases, purchaseDeadline, requiresProof, toPurchase, type PaymentAccount, type Purchase } from './purchase';
 import { fetchPaymentMethodById } from './server';
@@ -38,7 +42,7 @@ type Buyer = User & { suspension?: AccountHolder['suspension'] };
 
 export type PaymentProof = { reference: string; receiptUrl?: string | null; notes?: string | null };
 /** `amount`: el total que la persona vio; si no coincide con el del servidor, no se registra */
-export type PlanPurchaseInput = { paymentMethodId: string; discountCode?: string | null; /** Usar los descuentos ganados; se guardan solo si dice que no */ useRewards?: boolean; amount?: number };
+export type PlanPurchaseInput = { paymentMethodId?: string; /** Pagar con saldo: se entrega en el acto. El identificador del intento impide cobrar dos veces */ balanceAttempt?: string; discountCode?: string | null; /** Usar los descuentos ganados; se guardan solo si dice que no */ useRewards?: boolean; amount?: number };
 export type RafflePurchaseInput = PlanPurchaseInput & { tickets: number };
 
 async function loadPaymentMethod(paymentMethodId: string, scope: DiscountScope): Promise<PaymentMethod> {
@@ -48,6 +52,59 @@ async function loadPaymentMethod(paymentMethodId: string, scope: DiscountScope):
     throw new PaymentRequestError(scope === 'plans' ? 'Método de pago no disponible para planes.' : 'Método de pago no disponible para sorteos.');
   }
   return method;
+}
+
+/** El saldo como método de pago. Fuera de la compra: su fila se comparte entre todas. */
+async function balanceMethod(): Promise<PaymentMethod> {
+  if (!(await getBalanceSettings()).enabled) throw new PaymentRequestError('Por ahora no se puede pagar con saldo. Elige otra forma de pago.');
+  // Las primeras compras a la vez no chocan al crearla
+  await prisma.payment_methods.createMany({ data: [{ id: BALANCE_METHOD_ID, name: 'Saldo', type: BALANCE_METHOD_TYPE, is_active: false, config: {} }], skipDuplicates: true });
+  const row = await prisma.payment_methods.findUniqueOrThrow({ where: { id: BALANCE_METHOD_ID } });
+  return row as unknown as PaymentMethod;
+}
+
+const methodFor = (input: PlanPurchaseInput, scope: DiscountScope) => (input.balanceAttempt ? balanceMethod() : loadPaymentMethod(input.paymentMethodId ?? '', scope));
+
+type Started = { purchase: Purchase; existing: boolean; /** Pagada con saldo: ya se entregó */ paid?: { numbers: string[]; balanceCents: number } };
+type Settled = { started: Started; outcome?: Awaited<ReturnType<typeof fulfil>> };
+
+/** Si este intento ya se cobró (doble toque o conexión perdida), devuelve esa compra */
+async function findAttempt(tx: Tx, userId: string, attempt: string | undefined): Promise<Settled | null> {
+  if (attempt === undefined) return null;
+  if (!isUuid(attempt)) throw new PaymentRequestError('No pudimos registrar tu compra. Actualiza la página.');
+  const done = await tx.payment_transactions.findUnique({ where: { id: attempt }, select: { ...PURCHASE_SELECT, user_id: true } });
+  if (!done) return null;
+  if (done.user_id !== userId) throw new PaymentRequestError('No pudimos registrar tu compra. Actualiza la página.');
+  return { started: await paidPurchase(tx, userId, attempt) };
+}
+
+async function paidPurchase(tx: Tx, userId: string, id: string): Promise<Started> {
+  const [row, entries, balanceCents] = await Promise.all([
+    tx.payment_transactions.findUniqueOrThrow({ where: { id }, select: PURCHASE_SELECT }),
+    tx.raffle_entries.findMany({ where: { payment_transaction_id: id }, orderBy: { ticket_number: 'asc' }, select: { ticket_number: true } }),
+    balanceOf(tx, userId),
+  ]);
+  return { purchase: toPurchase(row), existing: false, paid: { numbers: entries.map((entry) => entry.ticket_number), balanceCents } };
+}
+
+/** Cobra del saldo y entrega en la misma transacción: o pasan las dos cosas o ninguna */
+async function payFromBalance(tx: Tx, user: User, id: string): Promise<Settled> {
+  const payment = await tx.payment_transactions.findUniqueOrThrow({ where: { id } });
+  const cents = toCents(payment.amount);
+  try {
+    await moveBalance(tx, { userId: user.id, cents: -cents, kind: 'purchase', key: `purchase:${id}`, transactionId: id, actorId: user.id });
+  } catch (error) {
+    if (error instanceof BalanceError) throw new PaymentRequestError('Tu saldo no alcanza para esta compra. Recarga o paga con transferencia.');
+    throw error;
+  }
+  const outcome = await fulfil(tx, payment, { actor: user, received: cents, instant: true });
+  return { started: await paidPurchase(tx, user.id, id), outcome };
+}
+
+async function finish({ started, outcome }: Settled): Promise<Started> {
+  // Ya está cobrada y entregada: un fallo aquí no debe parecer un cobro fallido
+  if (outcome) await afterFulfil(outcome).catch((error) => console.error('[payments] después de cobrar con saldo', error));
+  return started;
 }
 
 /** Valida referencia, notas y comprobante (que debe haber sido subido por el mismo usuario) */
@@ -154,7 +211,7 @@ export async function loadPurchasableRaffle(raffleId: string, db: Tx | typeof pr
 }
 
 /** Registra la compra con su total fijo. Si ya hay una sin terminar para este sorteo, devuelve esa. */
-export async function startRafflePurchase(user: User, raffleId: string, input: RafflePurchaseInput): Promise<{ purchase: Purchase; existing: boolean }> {
+export async function startRafflePurchase(user: User, raffleId: string, input: RafflePurchaseInput): Promise<Started> {
   requireParticipant(user);
   const tickets = Number(input.tickets);
   if (!Number.isInteger(tickets) || tickets < 1 || tickets > MAX_TICKETS_PER_REQUEST) {
@@ -164,19 +221,21 @@ export async function startRafflePurchase(user: User, raffleId: string, input: R
   if (!isUuid(raffleId)) throw new PaymentRequestError('No se encontró el sorteo seleccionado.');
   await expirePurchases(new Date(), user.id);
   const { id } = await loadPurchasableRaffle(raffleId);
-  const method = await loadPaymentMethod(input.paymentMethodId, 'raffles');
+  const method = await methodFor(input, 'raffles');
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await finish(await prisma.$transaction(async (tx): Promise<Settled> => {
       // Bloquear el sorteo serializa las solicitudes del mismo sorteo (límites por usuario)
       await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${id}::uuid FOR UPDATE`;
+      const repeated = await findAttempt(tx, user.id, input.balanceAttempt);
+      if (repeated) return repeated;
       // El sorteo pudo cerrar o cambiar de precio mientras se esperaba el bloqueo
       const raffle = await loadPurchasableRaffle(id, tx);
       const subtotal = fromCents(toCents(raffle.ticket_price) * tickets);
       const now = new Date();
 
       const open = await tx.payment_transactions.findFirst({ where: { user_id: user.id, raffle_id: raffle.id, ...awaitingProof(now) }, select: PURCHASE_SELECT });
-      if (open) return { purchase: toPurchase(open), existing: true };
+      if (open) return { started: { purchase: toPurchase(open), existing: true } };
 
       if (await isExcluded(tx, raffle.id, user.id)) throw new PaymentRequestError('Tu participación en este sorteo fue excluida. Si crees que es un error, contáctanos.');
       const held = await ticketsHeldOrPending(tx, raffle.id, user.id);
@@ -206,8 +265,7 @@ export async function startRafflePurchase(user: User, raffleId: string, input: R
           subtotal,
           discount_amount: discount?.discount ?? 0,
           currency: method.config?.currency ?? 'USD',
-          status: 'awaiting',
-          expires_at: purchaseDeadline(now, raffle.end_date),
+          ...(input.balanceAttempt ? { id: input.balanceAttempt, status: 'pending', submitted_at: new Date() } : { status: 'awaiting', expires_at: purchaseDeadline(now, raffle.end_date) }),
           metadata: {
             payment_type: method.type,
             payment_method_name: method.name,
@@ -225,8 +283,9 @@ export async function startRafflePurchase(user: User, raffleId: string, input: R
 
       await reserveDiscounts(tx, user.id, transaction.id, discount);
 
-      return { purchase: toPurchase(transaction), existing: false };
-    });
+      if (input.balanceAttempt) return payFromBalance(tx, user, transaction.id);
+      return { started: { purchase: toPurchase(transaction), existing: false } };
+    }, { timeout: 30_000 }));
   } catch (error) {
     toUserError(error, 'No pudimos registrar tu compra. Intenta nuevamente.');
   }
@@ -236,17 +295,20 @@ export async function startRafflePurchase(user: User, raffleId: string, input: R
 // Planes
 // ---------------------------------------------------------------------------
 
-export async function startPlanPurchase(user: User, planId: string, input: PlanPurchaseInput): Promise<{ purchase: Purchase; existing: boolean }> {
+export async function startPlanPurchase(user: User, planId: string, input: PlanPurchaseInput): Promise<Started> {
   requireParticipant(user);
   const id = String(planId ?? '');
   if (!isUuid(id)) throw new PaymentRequestError('El plan seleccionado no está disponible.');
   await expirePurchases(new Date(), user.id);
-  const method = await loadPaymentMethod(input.paymentMethodId, 'plans');
+  const method = await methodFor(input, 'plans');
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await finish(await prisma.$transaction(async (tx): Promise<Settled> => {
       // Serializa las solicitudes del mismo usuario
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plan-request:${user.id}`}))`;
+
+      const repeated = await findAttempt(tx, user.id, input.balanceAttempt);
+      if (repeated) return repeated;
 
       // Con el plan bloqueado no se puede editar ni eliminar mientras se registra el pago
       await tx.$queryRaw`SELECT id FROM plans WHERE id = ${id}::uuid FOR SHARE`;
@@ -255,7 +317,7 @@ export async function startPlanPurchase(user: User, planId: string, input: PlanP
       const subtotal = fromCents(toCents(plan.price));
 
       const open = await tx.payment_transactions.findFirst({ where: { user_id: user.id, transaction_type: 'subscription', ...awaitingProof(new Date()) }, select: PURCHASE_SELECT });
-      if (open) return { purchase: toPurchase(open), existing: true };
+      if (open) return { started: { purchase: toPurchase(open), existing: true } };
       const pending = await tx.payment_transactions.count({
         where: { user_id: user.id, transaction_type: 'subscription', status: 'pending' },
       });
@@ -276,8 +338,7 @@ export async function startPlanPurchase(user: User, planId: string, input: PlanP
           subtotal,
           discount_amount: discount?.discount ?? 0,
           currency: (plan.currency || 'USD').toUpperCase(),
-          status: 'awaiting',
-          expires_at: purchaseDeadline(new Date(), null),
+          ...(input.balanceAttempt ? { id: input.balanceAttempt, status: 'pending', submitted_at: new Date() } : { status: 'awaiting', expires_at: purchaseDeadline(new Date(), null) }),
           metadata: {
             payment_type: method.type,
             payment_method_name: method.name,
@@ -297,11 +358,47 @@ export async function startPlanPurchase(user: User, planId: string, input: PlanP
 
       await reserveDiscounts(tx, user.id, transaction.id, discount);
 
-      return { purchase: toPurchase(transaction), existing: false };
-    });
+      if (input.balanceAttempt) return payFromBalance(tx, user, transaction.id);
+      return { started: { purchase: toPurchase(transaction), existing: false } };
+    }, { timeout: 30_000 }));
   } catch (error) {
     toUserError(error, 'No pudimos registrar tu solicitud. Intenta nuevamente.');
   }
+}
+
+// ---------------------------------------------------------------------------
+// Recarga de saldo
+// ---------------------------------------------------------------------------
+
+/** Registra una recarga: se paga y se revisa como cualquier transferencia, y al aprobarla se acredita lo que llegó */
+export async function startTopup(user: User, input: { paymentMethodId: string; cents: number }): Promise<Started> {
+  requireParticipant(user);
+  const settings = await getBalanceSettings();
+  if (!settings.enabled) throw new PaymentRequestError('Las recargas no están disponibles por ahora.');
+  await expirePurchases(new Date(), user.id);
+  const method = await loadPaymentMethod(input.paymentMethodId, 'raffles');
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`topup:${user.id}`}))`;
+    const mine = { user_id: user.id, transaction_type: TOPUP };
+    const open = await tx.payment_transactions.findFirst({ where: { ...mine, ...awaitingProof(new Date()) }, select: PURCHASE_SELECT });
+    if (open) return { purchase: toPurchase(open), existing: true };
+    if ((await tx.payment_transactions.count({ where: { ...mine, status: 'pending' } })) > 0) throw new PaymentRequestError('Ya tienes una recarga en revisión. Espera a que la verifiquemos.');
+
+    const cents = Number(input.cents);
+    const room = settings.maxCents - (await balanceOf(tx, user.id));
+    if (!Number.isInteger(cents) || cents < settings.minTopupCents) throw new PaymentRequestError(`La recarga mínima es de ${formatPrice(fromCents(settings.minTopupCents))}.`);
+    if (cents > room) throw new PaymentRequestError(room < settings.minTopupCents ? `Tu saldo ya está cerca del máximo de ${formatPrice(fromCents(settings.maxCents))}.` : `Puedes recargar hasta ${formatPrice(fromCents(room))}: el saldo máximo es de ${formatPrice(fromCents(settings.maxCents))}.`);
+
+    const transaction = await tx.payment_transactions.create({
+      data: {
+        ...mine, payment_method_id: method.id, amount: fromCents(cents), subtotal: fromCents(cents), currency: method.config?.currency ?? 'USD', status: 'awaiting', expires_at: purchaseDeadline(new Date(), null),
+        metadata: { payment_type: method.type, payment_method_name: method.name, payment_account: accountOf(method) as Prisma.InputJsonValue, requested_at: new Date().toISOString() },
+      },
+      select: PURCHASE_SELECT,
+    });
+    return { purchase: toPurchase(transaction), existing: false };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -376,7 +473,7 @@ export async function submitProof(user: Buyer, transactionId: string, input: Pay
         {
           actorId: user.id, actorRole: user.role, action: 'payment.request', entityType: 'payment', entityId: payment.id,
           data: {
-            ...(payment.raffle_id ? { raffle_id: payment.raffle_id, tickets: metadata.tickets_requested ?? 1 } : { plan_id: metadata.plan_id }),
+            ...(payment.transaction_type === TOPUP ? { topup: true } : payment.raffle_id ? { raffle_id: payment.raffle_id, tickets: metadata.tickets_requested ?? 1 } : { plan_id: metadata.plan_id }),
             amount: payment.amount, ...(late ? { late } : {}), ...(payment.status === 'rejected' ? { previous_rejection: payment.rejection_reason, previous_reference: payment.receipt_reference } : {}),
           },
         },

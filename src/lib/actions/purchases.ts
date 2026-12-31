@@ -3,11 +3,11 @@
 import { revalidatePath } from 'next/cache';
 import { getAccountHolder, getCurrentUser, type User } from '../auth/get-user';
 import type { Purchase } from '../payments/purchase';
-import { PaymentRequestError, cancelPurchase, startPlanPurchase, startRafflePurchase, submitProof, type PaymentProof, type PlanPurchaseInput, type RafflePurchaseInput } from '../payments/requests';
+import { PaymentRequestError, cancelPurchase, startPlanPurchase, startRafflePurchase, startTopup, submitProof, type PaymentProof, type PlanPurchaseInput, type RafflePurchaseInput } from '../payments/requests';
 import { checkRateLimit } from '../security/rate-limit';
 
 // Forma plana (sin unión discriminada) porque el proyecto compila con `strict: false`
-export type PurchaseResult = { success: boolean; error?: string; purchase?: Purchase; /** Ya había una compra sin terminar */ existing?: boolean; late?: boolean };
+export type PurchaseResult = { success: boolean; error?: string; purchase?: Purchase; /** Ya había una compra sin terminar */ existing?: boolean; late?: boolean; /** Pagada con saldo: ya se entregó */ paid?: { numbers: string[]; balanceCents: number } };
 
 const SIGNED_OUT = 'Tu sesión se cerró. Vuelve a entrar para continuar.';
 
@@ -34,6 +34,11 @@ export async function startRafflePurchaseAction(raffleId: string, input: RaffleP
 
 export async function startPlanPurchaseAction(planId: string, input: PlanPurchaseInput): Promise<PurchaseResult> {
   return run(getCurrentUser, { key: 'purchase-start', max: 30 }, 'No pudimos registrar tu compra. Intenta nuevamente.', (user) => startPlanPurchase(user, planId, input));
+}
+
+/** Empieza una recarga de saldo; se paga como cualquier compra */
+export async function startTopupAction(input: { paymentMethodId: string; cents: number }): Promise<PurchaseResult> {
+  return run(getCurrentUser, { key: 'purchase-start', max: 30 }, 'No pudimos registrar tu recarga. Intenta nuevamente.', (user) => startTopup(user, input));
 }
 
 /** Envía el comprobante de una compra, o corrige uno rechazado. También con la cuenta suspendida: el dinero ya salió. */

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { MoneyProblem } from './money-check';
+import { moneyProblemHref, type MoneyProblem } from './money-check';
 import { can, type Permission } from '../auth/roles';
 import { prisma } from '../db';
 import { formatDateTime, formatPrice } from '../format';
@@ -44,6 +44,7 @@ export async function loadInbox(user: Viewer, now: Date): Promise<InboxData> {
     allowed('raffles.manage') ? raffleItems(now, links) : [],
     allowed('refunds.manage') ? refundItems() : [],
     allowed('reports.view') ? moneyItems() : [],
+    allowed('refunds.manage') ? adjustmentItems(user) : [],
     allowed('settings.manage') ? mailItems() : [],
   ]);
   const items = groups.flat();
@@ -79,14 +80,14 @@ async function paymentItems(user: Viewer, now: Date, links: Links): Promise<Inbo
   const pending = await prisma.payment_transactions.findMany({
     where: { status: 'pending' },
     orderBy: { created_at: 'asc' },
-    select: { id: true, user_id: true, created_at: true, raffles: { select: { id: true, title: true, status: true, end_date: true, review_hours: true, automation_paused_at: true } } },
+    select: { id: true, user_id: true, created_at: true, transaction_type: true, raffles: { select: { id: true, title: true, status: true, end_date: true, review_hours: true, automation_paused_at: true } } },
   });
   if (pending.length === 0) return [];
   const settings = await getRaffleSettings();
 
   const groups = new Map<string, typeof pending>();
   for (const payment of pending) {
-    const key = payment.raffles?.id ?? 'plans';
+    const key = payment.raffles?.id ?? (payment.transaction_type === 'balance_topup' ? 'topups' : 'plans');
     groups.set(key, [...(groups.get(key) ?? []), payment]);
   }
 
@@ -109,7 +110,7 @@ async function paymentItems(user: Viewer, now: Date, links: Links): Promise<Inbo
     if (mine.length === 0) return [];
     return [{
       id: `payments:${key}`, level: 'today',
-      title: `${count(mine.length, 'pago', 'pagos')} de ${raffle ? `"${raffle.title}"` : 'planes'}`,
+      title: `${count(mine.length, 'pago', 'pagos')} de ${raffle ? `"${raffle.title}"` : key === 'topups' ? 'recargas de saldo' : 'planes'}`,
       detail: 'Compara el comprobante con el estado de cuenta.',
       since: mine[0].created_at.toISOString(), href, action: 'Revisar',
     }];
@@ -192,14 +193,14 @@ async function raffleItems(now: Date, links: Links): Promise<InboxItem[]> {
 async function refundItems(): Promise<InboxItem[]> {
   const refunds = await prisma.refunds.findMany({
     where: { status: { in: ['requested', 'ready'] } },
-    select: { id: true, status: true, amount: true, currency: true, created_at: true, ready_at: true, reminders_sent: true, profiles: { select: { full_name: true } }, raffles: { select: { title: true } } },
+    select: { id: true, transaction_id: true, status: true, amount: true, currency: true, created_at: true, ready_at: true, reminders_sent: true, profiles: { select: { full_name: true } }, raffles: { select: { title: true } } },
   });
   if (refunds.length === 0) return [];
   const items = refunds.flatMap((refund): InboxItem[] => {
     const amount = formatPrice(refund.amount, refund.currency);
     const detail = `${refund.profiles.full_name}${refund.raffles ? ` · "${refund.raffles.title}"` : ''}`;
     const href = `/administrador/dinero/devoluciones?devolucion=${refund.id}`;
-    if (refund.status === 'ready') return [{ id: `refund:${refund.id}`, level: 'today', title: `Devolver ${amount}`, detail, since: (refund.ready_at ?? refund.created_at).toISOString(), href, action: 'Pagar' }];
+    if (refund.status === 'ready') return [{ id: `refund:${refund.id}`, level: 'today', title: `${refund.transaction_id ? 'Devolver' : 'Pagar un retiro de saldo de'} ${amount}`, detail, since: (refund.ready_at ?? refund.created_at).toISOString(), href, action: 'Pagar' }];
     if (refund.reminders_sent < TEAM_STAGE) return [];
     return [{ id: `refund-stuck:${refund.id}`, level: 'later', title: `Falta la cuenta para devolver ${amount}`, detail: `${detail}. No responde a los recordatorios.`, since: refund.created_at.toISOString(), href, action: 'Contactar' }];
   });
@@ -212,14 +213,26 @@ async function refundItems(): Promise<InboxItem[]> {
   return items;
 }
 
+/** Ajustes de saldo que esta persona puede aprobar: ni los que pidió ni los suyos */
+async function adjustmentItems(user: Viewer): Promise<InboxItem[]> {
+  const pending = await prisma.balance_adjustments.findMany({
+    where: { status: 'pending', requested_by: { not: user.id }, user_id: { not: user.id } }, orderBy: { created_at: 'asc' },
+    select: { id: true, cents: true, created_at: true, profiles: { select: { full_name: true } }, requester: { select: { full_name: true } } },
+  });
+  return pending.map((row) => ({
+    id: `balance-adjustment:${row.id}`, level: 'today', title: `Decidir un ajuste de saldo de ${formatPrice(row.cents / 100)}`, detail: `Para ${row.profiles.full_name}. Lo pidió ${row.requester.full_name}.`,
+    since: row.created_at.toISOString(), href: '/administrador/dinero/saldos', action: 'Decidir',
+  }));
+}
+
 /** Lo que encontró la última comprobación diaria. Al corregirlo desaparece en la siguiente. */
 async function moneyItems(): Promise<InboxItem[]> {
   const status = await prisma.worker_status.findUnique({ where: { id: 'main' }, select: { money_checked_at: true, money_problems: true } });
   const problems = (status?.money_problems ?? []) as MoneyProblem[];
   if (problems.length === 0) return [];
   return [{
-    id: 'money-check', level: 'urgent', title: count(problems.length, 'pago no cuadra', 'pagos no cuadran'), detail: `${problems[0].text}.`,
-    since: status!.money_checked_at?.toISOString() ?? null, href: `/administrador/dinero/pagos?estado=all&pago=${problems[0].paymentId}`, action: 'Revisar',
+    id: 'money-check', level: 'urgent', title: problems[0].paymentId ? count(problems.length, 'pago no cuadra', 'pagos no cuadran') : 'Hay un saldo que no cuadra', detail: `${problems[0].text}.`,
+    since: status!.money_checked_at?.toISOString() ?? null, href: moneyProblemHref(problems[0]), action: 'Revisar',
   }];
 }
 

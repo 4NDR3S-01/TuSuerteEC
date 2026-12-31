@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { Ticket } from 'lucide-react';
 import { requirePageUser } from '@/lib/auth/get-user';
+import { formatPrice } from '@/lib/format';
+import { balanceForPurchase } from '@/lib/queries/balance';
 import { loadInReview, loadOpenPrizes, loadParticipations, loadTodos } from '@/lib/queries/participations';
 import { listPublicRaffles } from '@/lib/queries/public';
 import { ParticipationCard, PaymentRows } from '@/components/app/participation-card';
@@ -17,12 +19,13 @@ const SHOWN = 2;
 export default async function ParticipantHomePage() {
   const user = await requirePageUser('/app');
   const now = new Date();
-  const [todos, playing, prizes, openRaffles, reviewing] = await Promise.all([
+  const [todos, playing, prizes, openRaffles, reviewing, balanceCents] = await Promise.all([
     loadTodos(user.id, now),
     loadParticipations(user.id, 'en-juego', 1, now),
     loadOpenPrizes(user.id, now),
     listPublicRaffles({}, 3),
     loadInReview(user.id),
+    balanceForPurchase(user.id),
   ]);
   const claims = prizes.map((win) => (
     <PrizeClaim key={win.id} prize={win} contact={{ phone: user.phoneNumber ?? null, email: user.email }} />
@@ -38,6 +41,7 @@ export default async function ParticipantHomePage() {
       <div>
         <h1 className="text-2xl font-extrabold [overflow-wrap:anywhere] sm:text-3xl">Hola, {user.fullName.split(' ')[0]}</h1>
         <p className="mt-1 text-[color:var(--muted-foreground)]">{pending === 0 ? 'Tienes todo al día.' : pending === 1 ? 'Tienes una cosa por resolver.' : `Tienes ${pending} cosas por resolver.`}</p>
+        {balanceCents !== null && <p className="mt-1">Saldo: <strong className="tabular-nums">{formatPrice(balanceCents / 100)}</strong> · <Link href="/app/saldo" className="inline-flex min-h-11 items-center font-semibold underline">Recargar</Link></p>}
       </div>
       {claims.length > 0 && <div className="space-y-4">{claims}</div>}
       <TodoList todos={todos.filter((todo) => todo.kind !== 'prize')} />

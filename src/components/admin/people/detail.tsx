@@ -4,6 +4,8 @@ import { suspensionReason } from '../../../lib/auth/suspension';
 import type { PersonDetail } from '../../../lib/queries/people';
 import { PAYMENT_STATUS, RAFFLE_STATUS, REFUND_STATUS, ROLE_LABELS, WINNER_STATUS, formatDate, formatPrice } from '../../../lib/raffle/labels';
 import { Badge, Notice } from '../../ui/kit';
+import { MovementList } from '../../payments/movement-list';
+import { AdjustBalanceButton } from '../balance-management';
 import { PersonActions } from './actions';
 
 /** Números visibles por sorteo antes de «y N más» */
@@ -36,7 +38,7 @@ function List<T extends { id: string }>({ title, total, rows, empty, render }: {
   );
 }
 
-export function PersonView({ person, isSelf }: { person: PersonDetail; isSelf: boolean }) {
+export function PersonView({ person, isSelf, balanceOn }: { person: PersonDetail; isSelf: boolean; balanceOn: boolean }) {
   const facts: Array<[string, ReactNode]> = [
     ['Cédula', person.id_number],
     ['Correo', person.email],
@@ -96,7 +98,7 @@ export function PersonView({ person, isSelf }: { person: PersonDetail; isSelf: b
           {shows(person.paymentsTotal) && <List
             title="Pagos" total={person.paymentsTotal} rows={person.payments} empty="No ha enviado pagos."
             render={(payment) => ({
-              href: `/administrador/dinero/pagos?estado=all&pago=${payment.id}`, title: `${formatPrice(payment.amount)} · ${payment.raffles?.title ?? payment.subscriptions?.plans?.name ?? 'Plan'}`,
+              href: `/administrador/dinero/pagos?estado=all&pago=${payment.id}`, title: `${formatPrice(payment.amount)} · ${payment.raffles?.title ?? payment.subscriptions?.plans?.name ?? (payment.transaction_type === 'balance_topup' ? 'Recarga de saldo' : 'Plan')}`,
               detail: `${formatDate(payment.created_at)}${payment.receipt_reference ? ` · Ref. ${payment.receipt_reference}` : ''}`,
               badge: <Badge tone={PAYMENT_STATUS[payment.status]?.tone}>{PAYMENT_STATUS[payment.status]?.label ?? payment.status}</Badge>,
             })}
@@ -109,11 +111,21 @@ export function PersonView({ person, isSelf }: { person: PersonDetail; isSelf: b
               badge: <Badge tone={WINNER_STATUS[prize.status]?.tone}>{WINNER_STATUS[prize.status]?.label ?? prize.status}</Badge>,
             })}
           />}
+          {(person.balance.movements.total > 0 || (balanceOn && !person.work)) && (
+            <section className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-bold">Saldo <span className="tabular-nums">{formatPrice(person.balance.cents / 100)}</span></h2>
+                {!isSelf && <AdjustBalanceButton userId={person.id} name={person.full_name} balanceCents={person.balance.cents} />}
+              </div>
+              {person.balance.movements.total > 0 && <MovementList rows={person.balance.movements.rows} paymentHref={(id) => `/administrador/dinero/pagos?estado=all&pago=${id}`} />}
+              {person.balance.movements.pages > 1 && <p className="text-xs text-[color:var(--muted-foreground)]">Se muestran los {person.balance.movements.rows.length} más recientes de {person.balance.movements.total}.</p>}
+            </section>
+          )}
           {person.refunds.length > 0 && (
             <List
               title="Devoluciones" total={person.refunds.length} rows={person.refunds} empty=""
               render={(refund) => ({
-                href: `/administrador/dinero/devoluciones?devolucion=${refund.id}`, title: `${formatPrice(refund.amount)}${refund.raffles ? ` · ${refund.raffles.title}` : ''}`,
+                href: `/administrador/dinero/devoluciones?devolucion=${refund.id}`, title: `${formatPrice(refund.amount)}${refund.raffles ? ` · ${refund.raffles.title}` : refund.transaction_id ? '' : ' · Retiro de saldo'}`,
                 detail: refund.paid_at ? `Pagada el ${formatDate(refund.paid_at)}` : `Pedida el ${formatDate(refund.created_at)}`,
                 badge: <Badge tone={REFUND_STATUS[refund.status]?.tone}>{REFUND_STATUS[refund.status]?.label ?? refund.status}</Badge>,
               })}

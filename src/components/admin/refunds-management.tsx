@@ -96,7 +96,7 @@ function RefundItem({ refund }: { refund: RefundRow }) {
   const rows: Array<[string, React.ReactNode]> = [
     ['Titular', `${refund.profiles.full_name} · ${refund.profiles.id_number}`],
     ['Contacto', [refund.profiles.email, refund.profiles.phone_number].filter(Boolean).join(' · ')],
-    ['Origen', `${refund.raffles?.title ?? 'Pago de plan'} · ${formatDateTime(refund.created_at)}`],
+    ['Origen', `${refund.raffles?.title ?? (refund.transaction_id ? 'Plan o recarga' : 'Retiro de saldo')} · ${formatDateTime(refund.created_at)}`],
     ['Motivo', refund.reason],
   ];
   if (refund.bank_name) {
@@ -111,7 +111,7 @@ function RefundItem({ refund }: { refund: RefundRow }) {
       </span>
     )]);
   }
-  if (refund.paid_at) rows.push(['Pagada', `${formatDateTime(refund.paid_at)} · Ref. ${refund.transfer_reference}`]);
+  if (refund.paid_at) rows.push(['Pagada', `${formatDateTime(refund.paid_at)} · ${refund.destination === 'balance' ? 'a su saldo' : `Ref. ${refund.transfer_reference}`}`]);
   if (refund.dismiss_reason) rows.push(['Motivo del descarte', refund.dismiss_reason]);
 
   return (
@@ -150,7 +150,7 @@ function RefundItem({ refund }: { refund: RefundRow }) {
       )}
       {mode === 'dismiss' && (
         <div className="space-y-4 border-t border-[color:var(--border)] pt-4">
-          <Field label="Motivo (lo verá el participante)" htmlFor={`dis-${refund.id}`} hint="Úsalo solo si ya entregaste el dinero por otro medio o no correspondía devolverlo." required>
+          <Field label="Motivo (lo verá el participante)" htmlFor={`dis-${refund.id}`} hint={!refund.transaction_id ? 'El dinero vuelve a su saldo.' : 'Úsalo solo si ya entregaste el dinero por otro medio o no correspondía devolverlo.'} required>
             <textarea id={`dis-${refund.id}`} value={reason} maxLength={300} rows={2} onChange={(event) => setReason(event.target.value)} className={inputStyles} />
           </Field>
         </div>

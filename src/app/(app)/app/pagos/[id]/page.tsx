@@ -2,6 +2,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { prisma } from '../../../../../lib/db';
+import { can } from '../../../../../lib/auth/roles';
+import { TOPUP, paidWithBalance } from '../../../../../lib/balance/method';
+import { getBalanceSettings } from '../../../../../lib/settings';
 import { requirePageUser } from '../../../../../lib/auth/get-user';
 import { PAYMENT_STATUS, formatDateTime, formatPrice } from '../../../../../lib/raffle/labels';
 import { discountName } from '../../../../../lib/marketing/rewards';
@@ -38,11 +41,13 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   });
   if (!payment) notFound();
   const { legalName } = await loadOrganizer();
+  const balanceOn = can(user.role, 'raffles.participate') && (await getBalanceSettings()).enabled;
+  const topup = payment.transaction_type === TOPUP;
   const raffle = payment.raffles;
   const selling = raffle?.status === 'active' && !raffle.automation_paused_at && (!raffle.end_date || raffle.end_date > new Date());
   // Dónde repetir un pago rechazado; si el sorteo ya cerró o el dinero se devuelve, no se ofrece
   const refunding = payment.refunds.some((refund) => refund.status !== 'dismissed');
-  const again = refunding ? null : !raffle ? '/app/planes' : selling ? `/app/sorteos/${raffle.id}/comprar` : null;
+  const again = refunding ? null : topup ? '/app/saldo' : !raffle ? '/app/planes' : selling ? `/app/sorteos/${raffle.id}/comprar` : null;
 
   const fixable = !refunding && acceptsProof(payment);
   const received = receivedOf(payment);
@@ -57,7 +62,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
     ['Fecha de la compra', formatDateTime(payment.created_at)],
     ...(metadata.tickets_requested && !payment.subscription_id ? [['Boletos pedidos', String(metadata.tickets_requested)] as [string, string]] : []),
     ['Método', payment.payment_methods.name],
-    ['Referencia del comprobante', payment.receipt_reference ?? '—'],
+    ...(paidWithBalance(payment) ? [] : [['Referencia del comprobante', payment.receipt_reference ?? '—'] as [string, string]]),
   ];
   if (payment.subtotal && payment.discount_amount > 0) {
     rows.push(['Subtotal', formatPrice(payment.subtotal, payment.currency)]);
@@ -82,10 +87,10 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
           <div>
             <p className="text-sm font-semibold text-[color:var(--muted-foreground)]">{legalName ?? SITE.name}</p>
             <h1 className="mt-1 text-2xl font-extrabold">
-              {payment.status === 'approved' && live ? 'Comprobante de participación' : 'Detalle del pago'}
+              {payment.status === 'approved' && live && !topup ? 'Comprobante de participación' : 'Detalle del pago'}
             </h1>
             <p className="text-sm text-[color:var(--muted-foreground)]">
-              {payment.transaction_type === 'subscription' ? `Plan ${metadata.plan_name ?? payment.subscriptions?.plans?.name ?? ''}` : payment.raffles?.title}
+              {topup ? 'Recarga de saldo' : payment.transaction_type === 'subscription' ? `Plan ${metadata.plan_name ?? payment.subscriptions?.plans?.name ?? ''}` : payment.raffles?.title}
             </p>
           </div>
           <Badge tone={status.tone}>{status.label}</Badge>
@@ -115,7 +120,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
         )}
 
         {payment.refunds.map((refund) => (
-          <RefundCard key={`${refund.id}:${refund.updated_at.toISOString()}`} idPrefix={refund.id} holderName={user.fullName} refund={ownRefund(refund)} />
+          <RefundCard key={`${refund.id}:${refund.updated_at.toISOString()}`} idPrefix={refund.id} holderName={user.fullName} refund={ownRefund(refund)} toBalance={balanceOn} />
         ))}
 
         {payment.status === 'pending' && <Notice tone="warning">{payment.is_late ? 'Recibimos tu comprobante cuando esta compra ya no estaba disponible. Si confirmamos que recibimos el dinero, te lo devolvemos.' : 'Tu pago está en revisión. Te avisaremos cuando lo verifiquemos.'}</Notice>}
@@ -129,10 +134,10 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
         {fixable && <div className="border-t border-[color:var(--border)] pt-6"><PurchaseSteps key={payment.status} purchase={toPurchase(payment)} /></div>}
         {again && payment.status === 'rejected' && <p className="text-sm">¿No llegaste a pagar? <Link href={again} className="font-semibold underline">Haz una compra nueva</Link>.</p>}
 
-        {payment.status === 'approved' && live && (
+        {payment.status === 'approved' && live && !topup && (
           <p className="flex items-start gap-2 text-xs text-[color:var(--muted-foreground)]">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[color:var(--success)]" aria-hidden />
-            Pago verificado por nuestro equipo. Este comprobante resume tu participación; los números de boleto también figuran en la lista pública de boletos del sorteo.
+            {paidWithBalance(payment) ? 'Pagado con tu saldo.' : 'Pago verificado por nuestro equipo.'} Este comprobante resume tu participación; los números de boleto también figuran en la lista pública de boletos del sorteo.
           </p>
         )}
       </Card>

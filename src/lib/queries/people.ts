@@ -2,7 +2,9 @@ import { inForce } from '../subscriptions/terms';
 import 'server-only';
 
 import type { Prisma } from '@prisma/client';
+import { balanceOf } from '../balance/ledger';
 import { prisma, toPlain } from '../db';
+import { loadMovements } from './balance';
 import { isUuid, pageRange, searchTerm, type Page } from './page';
 
 /** Personas: solo para quien tiene `users.manage` */
@@ -56,7 +58,7 @@ export async function loadPerson(id: string) {
 
   const mine = { user_id: id };
   const recent = { take: RECENT, orderBy: { created_at: 'desc' as const } };
-  const [entryCounts, paymentsTotal, payments, prizesTotal, prizes, refunds, subscription] = await Promise.all([
+  const [entryCounts, paymentsTotal, payments, prizesTotal, prizes, refunds, subscription, movements, balance] = await Promise.all([
     prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: { ...mine, voided: false }, _count: true, _max: { created_at: true }, orderBy: { _max: { created_at: 'desc' } } }),
     prisma.payment_transactions.count({ where: mine }),
     prisma.payment_transactions.findMany({
@@ -65,8 +67,10 @@ export async function loadPerson(id: string) {
     }),
     prisma.winners.count({ where: mine }),
     prisma.winners.findMany({ ...recent, where: mine, select: { id: true, status: true, prize_position: true, claim_deadline: true, created_at: true, raffles: { select: { id: true, title: true } }, raffle_entries: { select: { ticket_number: true } } } }),
-    prisma.refunds.findMany({ ...recent, where: mine, select: { id: true, amount: true, status: true, reason: true, account_last4: true, created_at: true, paid_at: true, raffles: { select: { title: true } } } }),
+    prisma.refunds.findMany({ ...recent, where: mine, select: { id: true, transaction_id: true, amount: true, status: true, reason: true, account_last4: true, created_at: true, paid_at: true, raffles: { select: { title: true } } } }),
     prisma.subscriptions.findFirst({ where: { ...mine, ...inForce(new Date()) }, orderBy: { current_period_end: 'desc' }, select: { current_period_end: true, plans: { select: { name: true } } } }),
+    loadMovements(id, 1),
+    balanceOf(prisma, id),
   ]);
 
   // Del equipo interesa su trabajo; de quien participa, lo que compró
@@ -93,8 +97,9 @@ export async function loadPerson(id: string) {
     raffles, rafflesTotal: entryCounts.length, entries,
     paymentsTotal, ...toPlain({ payments, prizes, refunds }), prizesTotal,
     plan: subscription ? toPlain({ name: subscription.plans?.name ?? 'Plan', until: subscription.current_period_end }) : null,
+    balance: { cents: balance, movements },
     /** Con historial, la cuenta se suspende en lugar de eliminarse */
-    history: paymentsTotal + entries + prizesTotal,
+    history: paymentsTotal + entries + prizesTotal + movements.total,
   };
 }
 

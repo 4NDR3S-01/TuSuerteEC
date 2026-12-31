@@ -44,7 +44,8 @@ export async function cancelRaffle(tx: Tx, { raffleId, reason, actor, now }: { r
   const discounted = await tx.payment_transactions.findMany({ where: { raffle_id: raffleId, discount_redemptions: { some: { status: 'confirmed' } } }, select: { id: true } });
   await releaseDiscounts(tx, discounted.map((payment) => payment.id), { renew: true });
 
-  const paid = await tx.payment_transactions.findMany({ where: { raffle_id: raffleId, status: { in: ['approved', 'completed'] }, ...NOT_EXCLUDED }, select: { id: true } });
+  const paid = await tx.payment_transactions.findMany({ where: { raffle_id: raffleId, status: { in: ['approved', 'completed'] }, ...NOT_EXCLUDED }, orderBy: [{ user_id: 'asc' }, { id: 'asc' }], select: { id: true } });
+  // Por persona y en orden: dos sorteos cancelados a la vez no se bloquean entre sí al devolver saldo
   for (const { id } of paid) {
     await createRefund(tx, { transactionId: id, reason: `Se canceló el sorteo "${raffle.title}".`, actor });
   }

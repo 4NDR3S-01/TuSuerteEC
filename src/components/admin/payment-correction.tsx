@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { correctPaymentAction } from '../../lib/actions/payment-corrections';
+import { TOPUP, paidWithBalance } from '../../lib/balance/method';
 import { formatPrice } from '../../lib/format';
 import { parseCents } from '../../lib/payments/money';
 import { receivedOf } from '../../lib/payments/received';
@@ -26,20 +27,22 @@ export function PaymentCorrection({ payment }: { payment: PaymentRow }) {
 function CorrectionDialog({ payment, onClose }: { payment: PaymentRow; onClose: () => void }) {
   const { showToast } = useToast();
   const approved = payment.status !== 'rejected';
-  const kinds: Kind[] = approved ? ['void', 'amount'] : payment.money_received ? ['reopen', 'amount'] : ['reopen'];
+  const withBalance = paidWithBalance(payment);
+  const topup = payment.transaction_type === TOPUP;
+  const kinds: Kind[] = withBalance ? (approved ? ['void'] : ['reopen']) : approved ? ['void', 'amount'] : payment.money_received ? ['reopen', 'amount'] : ['reopen'];
   const [kind, setKind] = useState<Kind>(kinds[0]);
   const [reason, setReason] = useState('');
-  const [money, setMoney] = useState<boolean | null>(null);
+  const [money, setMoney] = useState<boolean | null>(paidWithBalance(payment) ? true : null);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const received = formatPrice(receivedOf(payment) / 100, payment.currency);
   const tickets = payment._count.raffle_entries;
-  const gives = payment.transaction_type === 'subscription' ? 'El plan que dio este pago termina hoy.' : tickets > 0 ? `Se quitan ${tickets === 1 ? 'su boleto' : `sus ${tickets} boletos`} del sorteo. Los números quedan usados.` : 'Este pago no tiene boletos en juego.';
+  const gives = topup ? 'Se quita de su saldo lo que se acreditó.' : payment.transaction_type === 'subscription' ? 'El plan que dio este pago termina hoy.' : tickets > 0 ? `Se quitan ${tickets === 1 ? 'su boleto' : `sus ${tickets} boletos`} del sorteo. Los números quedan usados.` : 'Este pago no tiene boletos en juego.';
   const TEXT: Record<Kind, { label: string; effect: string; cta: string }> = {
     void: { label: 'Anular la aprobación', effect: `${gives} Le avisaremos con el motivo que escribas.`, cta: 'Anular la aprobación' },
-    amount: { label: 'Cambiar el monto recibido', effect: `Está registrado ${received}. Si llegó más, se crea la devolución de la diferencia; si llegó menos, se descuenta de lo que falta devolver.`, cta: 'Guardar el monto' },
+    amount: { label: 'Cambiar el monto recibido', effect: `Está registrado ${received}. ${topup ? 'La diferencia se suma o se quita de su saldo.' : 'Si llegó más, se crea la devolución de la diferencia; si llegó menos, se descuenta de lo que falta devolver.'}`, cta: 'Guardar el monto' },
     reopen: { label: 'Volver a revisarlo', effect: `Regresa a la lista por revisar.${payment.money_received ? ' Se cierra la devolución que no se haya pagado.' : ''}`, cta: 'Volver a revisar' },
   };
 
@@ -72,7 +75,8 @@ function CorrectionDialog({ payment, onClose }: { payment: PaymentRow; onClose: 
         </fieldset>
       )}
       <p className="rounded-xl bg-[color:var(--muted)] p-3 text-sm">{TEXT[kind].effect}</p>
-      {kind === 'void' && (
+      {kind === 'void' && withBalance && <p className="text-sm">Se pagó con saldo: {received} vuelven a su saldo ahora.</p>}
+      {kind === 'void' && !withBalance && (
         <fieldset className="space-y-1">
           <legend className="text-sm font-semibold">¿El dinero llegó a la cuenta?</legend>
           <label className="flex min-h-11 items-center gap-3 text-sm"><input type="radio" name="correction-money" checked={money === true} onChange={() => setMoney(true)} className={radio} /> Sí llegó: devolver {received}</label>

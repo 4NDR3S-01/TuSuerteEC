@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { TOPUP } from '../balance/method';
 import { prisma } from '../db';
 import { forEachIsolated } from '../isolate';
 import { releaseDiscounts } from '../marketing/discounts';
@@ -44,7 +45,7 @@ export type Purchase = {
   status: string;
   amount: number;
   currency: string;
-  /** «3 boletos de "Moto"» o «el plan Oro» */
+  /** «3 boletos de "Moto"», «el plan Oro» o «una recarga de saldo» */
   concept: string;
   tickets: number | null;
   account: PaymentAccount;
@@ -52,19 +53,20 @@ export type Purchase = {
 };
 
 type PurchaseRow = {
-  id: string; status: string; amount: number; currency: string; expires_at: Date | null; metadata: Prisma.JsonValue;
+  id: string; status: string; amount: number; currency: string; transaction_type: string; expires_at: Date | null; metadata: Prisma.JsonValue;
   payment_methods: { name: string; type: string; instructions: string | null; config: Prisma.JsonValue };
 };
 export const PURCHASE_SELECT = {
-  id: true, status: true, amount: true, currency: true, expires_at: true, metadata: true, payment_methods: { select: { name: true, type: true, instructions: true, config: true } },
+  id: true, status: true, amount: true, currency: true, transaction_type: true, expires_at: true, metadata: true, payment_methods: { select: { name: true, type: true, instructions: true, config: true } },
 } satisfies Prisma.payment_transactionsSelect;
 
 export function toPurchase(row: PurchaseRow): Purchase {
   const metadata = (row.metadata ?? {}) as { tickets_requested?: number; plan_name?: string; raffle?: { title?: string }; payment_account?: PaymentAccount };
-  const tickets = metadata.plan_name ? null : Number(metadata.tickets_requested) || 1;
+  const topup = row.transaction_type === TOPUP;
+  const tickets = metadata.plan_name || topup ? null : Number(metadata.tickets_requested) || 1;
   return {
     id: row.id, status: row.status, amount: row.amount, currency: row.currency, tickets, expiresAt: row.expires_at?.toISOString() ?? null,
-    concept: tickets === null ? `el plan ${metadata.plan_name}` : `${tickets} ${tickets === 1 ? 'boleto' : 'boletos'} de "${metadata.raffle?.title ?? 'sorteo'}"`,
+    concept: topup ? 'una recarga de saldo' : tickets === null ? `el plan ${metadata.plan_name}` : `${tickets} ${tickets === 1 ? 'boleto' : 'boletos'} de "${metadata.raffle?.title ?? 'sorteo'}"`,
     // Los pagos anteriores no guardaban la cuenta
     account: metadata.payment_account ?? (row.payment_methods as unknown as PaymentAccount),
   };
@@ -74,7 +76,7 @@ export function toPurchase(row: PurchaseRow): Purchase {
 export async function expirePurchases(now: Date, userId?: string): Promise<void> {
   const due = await prisma.payment_transactions.findMany({
     where: { status: 'awaiting', expires_at: { lte: now }, ...(userId ? { user_id: userId } : {}) },
-    select: { id: true, user_id: true, metadata: true },
+    select: { id: true, user_id: true, transaction_type: true, metadata: true },
   });
   await forEachIsolated(due, (purchase) =>
     prisma.$transaction(async (tx) => {
@@ -85,7 +87,7 @@ export async function expirePurchases(now: Date, userId?: string): Promise<void>
       await notify(tx, {
         userId: purchase.user_id,
         title: 'Tu compra venció sin comprobante',
-        message: `No recibimos el comprobante de tu compra de ${raffle?.title ? `"${raffle.title}"` : `plan ${plan_name ?? ''}`.trim()}. Si ya transferiste, envíalo desde aquí y lo revisamos.`,
+        message: `No recibimos el comprobante de tu ${purchase.transaction_type === TOPUP ? 'recarga de saldo' : `compra de ${raffle?.title ? `"${raffle.title}"` : `plan ${plan_name ?? ''}`.trim()}`}. Si ya transferiste, envíalo desde aquí y lo revisamos.`,
         type: 'warning',
         actionUrl: `/app/pagos/${purchase.id}`,
         email: null,

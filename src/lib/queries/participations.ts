@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { Prisma } from '@prisma/client';
+import { TOPUP } from '../balance/method';
 import { prisma } from '../db';
 import { formatDateTime, formatPrice, timeLeft } from '../format';
 import { goalPercent } from '../raffle/goal';
@@ -59,10 +60,10 @@ export async function loadTodos(userId: string, now: Date): Promise<Todo[]> {
     })),
     ...refunds.map((row): Todo => ({
       id: row.id, kind: 'refund', title: `Dinos dónde devolverte ${formatPrice(row.amount, row.currency)}`,
-      detail: `Falta la cuenta bancaria a tu nombre${row.raffles ? ` por el sorteo "${row.raffles.title}"` : ''}.`, deadline: null, href: `/app/pagos/${row.transaction_id}`,
+      detail: `Falta la cuenta bancaria a tu nombre${row.raffles ? ` por el sorteo "${row.raffles.title}"` : ''}.`, deadline: null, href: row.transaction_id ? `/app/pagos/${row.transaction_id}` : '/app/saldo',
     })),
     ...open.map((row): Todo => ({
-      id: row.id, kind: 'payment', title: `No pudimos verificar tu pago${row.raffles ? ` de "${row.raffles.title}"` : ' del plan'}`,
+      id: row.id, kind: 'payment', title: `No pudimos verificar tu pago${row.raffles ? ` de "${row.raffles.title}"` : row.transaction_type === TOPUP ? ' de la recarga' : ' del plan'}`,
       detail: row.rejection_reason ? `Motivo: ${row.rejection_reason}` : 'Revisa el detalle y corrige el comprobante.', deadline: null, href: `/app/pagos/${row.id}`,
     })),
   ];
@@ -86,14 +87,14 @@ export type ParticipationView = (typeof PARTICIPATION_VIEWS)[number];
 const VIEW_STATUSES: Record<ParticipationView, string[]> = { 'en-juego': ['active', 'verifying', 'closed'], terminados: ['drawn', 'completed', 'canceled'] };
 
 const PAYMENT_SELECT = {
-  id: true, raffle_id: true, status: true, amount: true, currency: true, receipt_reference: true, rejection_reason: true, created_at: true, metadata: true, refunds: { orderBy: { created_at: 'desc' }, take: 1, select: { status: true } }, raffles: { select: { title: true } },
+  id: true, raffle_id: true, transaction_type: true, status: true, amount: true, currency: true, receipt_reference: true, rejection_reason: true, created_at: true, metadata: true, refunds: { orderBy: { created_at: 'desc' }, take: 1, select: { status: true } }, raffles: { select: { title: true } },
 } as const;
 
 function paymentOf(row: Prisma.payment_transactionsGetPayload<{ select: typeof PAYMENT_SELECT }>) {
   const metadata = (row.metadata ?? {}) as { tickets_requested?: number; tickets_issued?: number; plan_name?: string };
   return {
     id: row.id, status: row.status, amount: row.amount, currency: row.currency, reference: row.receipt_reference, rejection: row.rejection_reason, at: row.created_at.toISOString(),
-    tickets: Number(metadata.tickets_issued ?? metadata.tickets_requested) || 1, plan: metadata.plan_name ?? null, raffle: row.raffles?.title ?? null, refund: row.refunds[0]?.status ?? null,
+    tickets: Number(metadata.tickets_issued ?? metadata.tickets_requested) || 1, plan: metadata.plan_name ?? null, topup: row.transaction_type === TOPUP, raffle: row.raffles?.title ?? null, refund: row.refunds[0]?.status ?? null,
   };
 }
 export type ParticipationPayment = ReturnType<typeof paymentOf>;

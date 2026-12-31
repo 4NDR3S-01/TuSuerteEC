@@ -41,7 +41,7 @@ describe('comprobación diaria del dinero', () => {
     await checkMoneyDaily(new Date(now.getTime() + 3_600_000));
     const problems = await findMoneyProblems();
     expect(problems.map((problem) => problem.paymentId).sort()).toEqual([a, b, b].sort());
-    const notices = () => prisma.notifications.count({ where: { user_id: admin.id, title: 'Hay pagos que no cuadran' } });
+    const notices = () => prisma.notifications.count({ where: { user_id: admin.id, title: 'Hay dinero que no cuadra' } });
     expect(await notices()).toBe(1);
     const inbox = async () => JSON.stringify(await loadInbox({ id: admin.id, role: 'admin' } as Parameters<typeof loadInbox>[0], now));
     expect(await inbox()).toContain('no cuadran');

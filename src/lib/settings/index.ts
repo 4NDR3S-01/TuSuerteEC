@@ -58,6 +58,35 @@ export async function saveReferralSettings(settings: ReferralSettings, updatedBy
 }
 
 // ---------------------------------------------------------------------------
+// Saldo prepagado
+// ---------------------------------------------------------------------------
+
+export type BalanceSettings = {
+  /** Apagado hasta tener la consulta legal. Lo que ya haya se puede retirar siempre. */
+  enabled: boolean;
+  /** Máximo por persona */
+  maxCents: number;
+  minTopupCents: number;
+};
+export const DEFAULT_BALANCE_SETTINGS: BalanceSettings = { enabled: false, maxCents: 10_000, minTopupCents: 500 };
+
+export async function getBalanceSettings(db: Prisma.TransactionClient | typeof prisma = prisma): Promise<BalanceSettings> {
+  const row = await db.app_settings.findUnique({ where: { key: 'balance' } });
+  return { ...DEFAULT_BALANCE_SETTINGS, ...((row?.value ?? {}) as Partial<BalanceSettings>) };
+}
+
+export function parseBalanceSettings(input: unknown): BalanceSettings {
+  const value = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const maxCents = wholeNumber(value.maxCents, 100, 1_000_000, 'El saldo máximo (en centavos)');
+  return { enabled: value.enabled === true, maxCents, minTopupCents: wholeNumber(value.minTopupCents, 100, maxCents, 'La recarga mínima (en centavos)') };
+}
+
+export async function saveBalanceSettings(settings: BalanceSettings, updatedBy: string) {
+  const value = settings as unknown as Prisma.InputJsonValue;
+  await prisma.app_settings.upsert({ where: { key: 'balance' }, update: { value, updated_by: updatedBy }, create: { key: 'balance', value, updated_by: updatedBy } });
+}
+
+// ---------------------------------------------------------------------------
 // Datos del negocio y plazos (página Configuración)
 // ---------------------------------------------------------------------------
 

@@ -292,13 +292,17 @@ export async function deleteUser(userId: string): Promise<ActionResult> {
         (await tx.payment_transactions.count({ where: { user_id: userId } })) +
         (await tx.raffle_entries.count({ where: { user_id: userId } })) +
         (await tx.winners.count({ where: { user_id: userId } })) +
-        (await tx.subscriptions.count({ where: { user_id: userId } }));
+        (await tx.subscriptions.count({ where: { user_id: userId } })) +
+        (await tx.balance_movements.count({ where: { user_id: userId } })) +
+        (await tx.balance_adjustments.count({ where: { user_id: userId } }));
       if (records > 0) throw new ValidationError('Esta cuenta tiene pagos, boletos, premios o planes registrados. Suspéndela en lugar de eliminarla.');
-      if ((await tx.payment_transactions.count({ where: { reviewed_by: userId } })) + (await tx.payment_corrections.count({ where: { actor_id: userId } })) > 0) {
+      if ((await tx.payment_transactions.count({ where: { reviewed_by: userId } })) + (await tx.payment_corrections.count({ where: { actor_id: userId } })) + (await tx.balance_adjustments.count({ where: { OR: [{ requested_by: userId }, { decided_by: userId }] } })) > 0) {
         throw new ValidationError('Esta persona revisó pagos y debe constar quién lo hizo. Suspende su cuenta en lugar de eliminarla.');
       }
       if (target.role === 'admin') await ensureAnotherAdmin(tx, userId);
 
+      // Una cuenta de saldo sin movimientos no guarda nada
+      await tx.balance_accounts.deleteMany({ where: { user_id: userId } });
       await tx.users.delete({ where: { id: userId } });
       await audit(admin, 'user.delete', 'user', userId, { email: target.email }, tx);
     });

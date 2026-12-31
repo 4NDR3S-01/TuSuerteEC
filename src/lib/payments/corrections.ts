@@ -5,6 +5,8 @@ import { voidReferralRewards } from '../marketing/referrals';
 import { Prisma } from '@prisma/client';
 import { recordAudit } from '../audit';
 import type { User } from '../auth/get-user';
+import { BalanceError, creditedBy, moveBalance } from '../balance/ledger';
+import { TOPUP, paidWithBalance } from '../balance/method';
 import { prisma } from '../db';
 import { formatPrice } from '../format';
 import { notify } from '../notify';
@@ -102,12 +104,13 @@ export async function correctPayment(actor: User, input: Correction): Promise<{ 
 
 type Notice = { /** Para la persona; vacío si no cambia nada para ella */ message: string | null; /** Para quien corrige */ done: string };
 
-const nameOf = (payment: Payment) => (payment.raffles ? `"${payment.raffles.title}"` : 'tu plan');
+const nameOf = (payment: Payment) => (payment.transaction_type === TOPUP ? 'tu recarga' : payment.raffles ? `"${payment.raffles.title}"` : 'tu plan');
 
 /** El pago se aprobó por error: quita lo que dio y, si el dinero llegó, lo devuelve */
 async function voidApproval(tx: Tx, payment: Payment, actor: User, reason: string, moneyReceived: boolean): Promise<Notice> {
   if (!isApproved(payment)) throw new CorrectionError('Solo se anula un pago aprobado.');
   if (typeof moneyReceived !== 'boolean') throw new CorrectionError('Indica si el dinero llegó a la cuenta.');
+  if (!moneyReceived && paidWithBalance(payment)) throw new CorrectionError('Se pagó con saldo: ese dinero sí es de la persona y vuelve a su saldo.');
   if (!moneyReceived && payment.refunds.some((refund) => refund.status === 'paid')) {
     throw new CorrectionError('Ya devolvimos dinero de este pago, así que no puede quedar como no recibido.');
   }
@@ -118,6 +121,8 @@ async function voidApproval(tx: Tx, payment: Payment, actor: User, reason: strin
     await tx.raffle_entries.updateMany({ where: { id: { in: payment.raffle_entries.map((entry) => entry.id) } }, data: { excluded_at: new Date(), excluded_reason: reason, voided: true } });
   }
   if (payment.transaction_type === 'subscription') await endPlan(tx, payment, reason);
+  const credited = payment.transaction_type === TOPUP ? await creditedBy(tx, payment.id) : 0;
+  if (credited > 0) await correctCredit(tx, payment, actor, -credited);
 
   await releaseDiscounts(tx, [payment.id]);
   await voidReferralRewards(tx, [payment.id]);
@@ -130,11 +135,21 @@ async function voidApproval(tx: Tx, payment: Payment, actor: User, reason: strin
   } else {
     await dismissOpen(tx, payment, actor, 'Revisamos el banco y ese dinero no nos llegó.');
   }
-  const lost = payment.raffle_entries.length > 0 ? 'Sus boletos ya no participan. ' : payment.transaction_type === 'subscription' ? 'El plan que pagaba ya no está activo. ' : '';
+  const lost = credited > 0 ? `Quitamos ${formatPrice(fromCents(credited))} de tu saldo. ` : payment.raffle_entries.length > 0 ? 'Sus boletos ya no participan. ' : payment.transaction_type === 'subscription' ? 'El plan que pagaba ya no está activo. ' : '';
   return {
-    message: `Anulamos tu pago de ${nameOf(payment)}. Motivo: ${reason.replace(/\.?$/, '.')} ${lost}${moneyReceived ? 'Te devolveremos el dinero.' : 'Si ya transferiste, envía el comprobante correcto.'}`,
-    done: moneyReceived ? 'Aprobación anulada. Creamos la devolución.' : 'Aprobación anulada.',
+    message: `Anulamos tu pago de ${nameOf(payment)}. Motivo: ${reason.replace(/\.?$/, '.')} ${lost}${moneyReceived ? (paidWithBalance(payment) ? 'El dinero ya está en tu saldo.' : 'Te devolveremos el dinero.') : 'Si ya transferiste, envía el comprobante correcto.'}`,
+    done: moneyReceived ? (paidWithBalance(payment) ? 'Aprobación anulada. El dinero volvió a su saldo.' : 'Aprobación anulada. Creamos la devolución.') : 'Aprobación anulada.',
   };
+}
+
+/** Ajusta lo que acreditó una recarga. El saldo nunca queda negativo: si ya lo gastó, primero hay que deshacer esas compras. */
+async function correctCredit(tx: Tx, payment: Payment, actor: User, cents: number): Promise<void> {
+  try {
+    await moveBalance(tx, { userId: payment.user_id, cents, kind: 'correction', key: `correction:${payment.id}:${payment.updated_at.toISOString()}`, transactionId: payment.id, actorId: actor.id });
+  } catch (error) {
+    if (error instanceof BalanceError) throw new CorrectionError(`La persona ya usó parte de esta recarga. ${error.message} Anula primero lo que compró con ese saldo.`);
+    throw error;
+  }
 }
 
 /** Termina hoy el período que dio este pago. Solo el último: uno intermedio movería los que siguen. */
@@ -193,11 +208,21 @@ async function reopen(tx: Tx, payment: Payment, actor: User): Promise<Notice> {
 
 /** Se anotó mal lo que llegó. La diferencia va a una devolución, o la reduce. */
 async function correctAmount(tx: Tx, payment: Payment, actor: User, receivedCents: number): Promise<Notice> {
+  if (paidWithBalance(payment)) throw new CorrectionError('Se pagó con saldo: el monto no se corrige. Si hace falta, anula la compra.');
   if (!isApproved(payment) && !payment.money_received) throw new CorrectionError('Este pago figura como no recibido. Vuelve a revisarlo.');
   if (!Number.isInteger(receivedCents) || receivedCents <= 0 || receivedCents > MAX_RECEIVED_CENTS) throw new CorrectionError('Indica el monto que llegó al banco, con hasta dos decimales.');
   const difference = receivedCents - receivedOf(payment);
   if (difference === 0) throw new CorrectionError('Ese es el monto que ya está registrado.');
   await tx.payment_transactions.update({ where: { id: payment.id }, data: { received_cents: receivedCents } });
+
+  // En una recarga, la diferencia va al saldo, salvo que haya una devolución abierta que ajustar
+  if (payment.transaction_type === TOPUP && isApproved(payment) && openRefunds(payment).length === 0) {
+    await correctCredit(tx, payment, actor, difference);
+    return {
+      message: `Nos llegaron ${formatPrice(fromCents(receivedCents))} por tu recarga, no ${formatPrice(fromCents(receivedOf(payment)))}. Ajustamos tu saldo.`,
+      done: `Monto corregido. ${difference > 0 ? 'Sumamos' : 'Quitamos'} ${formatPrice(fromCents(Math.abs(difference)))} ${difference > 0 ? 'a' : 'de'} su saldo.`,
+    };
+  }
 
   if (difference > 0) {
     await createRefund(tx, { transactionId: payment.id, cents: difference, reason: 'Corregimos el monto que nos llegó: pagaste más de lo registrado.', actor });

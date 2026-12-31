@@ -25,7 +25,7 @@ export function PaymentRows({ payments }: { payments: ParticipationPayment[] }) 
         <li key={payment.id}>
           <Link href={`/app/pagos/${payment.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 min-h-11 py-3 hover:text-[color:var(--accent-text)]">
             <span className="min-w-0 [overflow-wrap:anywhere]">
-              <span className="font-semibold">{formatPrice(payment.amount, payment.currency)}</span> · {payment.plan ? `Plan ${payment.plan}` : plural(payment.tickets, 'boleto')}{payment.raffle && ` de ${payment.raffle}`}
+              <span className="font-semibold">{formatPrice(payment.amount, payment.currency)}</span> · {payment.topup ? 'Recarga de saldo' : payment.plan ? `Plan ${payment.plan}` : plural(payment.tickets, 'boleto')}{payment.raffle && ` de ${payment.raffle}`}
               <span className="block text-sm text-[color:var(--muted-foreground)]">{formatDate(payment.at)}{payment.reference && ` · Ref. ${payment.reference}`}</span>
               {payment.rejection && <span className="block text-sm text-[color:var(--danger)]">Motivo: {payment.rejection}</span>}
             </span>

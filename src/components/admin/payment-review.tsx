@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink, FileText, Loader2, Receipt, XCircle } from 'lucide-react';
 import { approveManualPayment, rejectManualPayment } from '../../lib/payments/approve-manual-payment';
 import type { PaymentAccount } from '../../lib/payments/purchase';
+import { TOPUP, paidWithBalance } from '../../lib/balance/method';
 import { useToast } from '../../hooks/use-toast';
 import { timeAgo } from '../../lib/format';
 import type { PaymentRow, PaymentsPage } from '../../lib/queries/operations';
@@ -45,6 +46,7 @@ const CORRECTION_LABELS: Record<string, string> = { void: 'Aprobación anulada',
 
 function concept(payment: PaymentRow) {
   const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+  if (payment.transaction_type === TOPUP) return 'Recarga de saldo';
   if (payment.transaction_type === 'subscription') return `Plan ${String(metadata.plan_name ?? payment.subscriptions?.plans?.name ?? '')}`;
   const tickets = Number(metadata.tickets_issued ?? metadata.tickets_requested ?? 1);
   return `${tickets} ${tickets === 1 ? 'boleto' : 'boletos'} · ${payment.raffles?.title ?? 'Sorteo'}`;
@@ -116,7 +118,7 @@ export function PaymentReview({ data, currentUserId, canCorrect, status, params,
                       <span className="block font-semibold [overflow-wrap:anywhere]">{payment.profiles?.full_name ?? 'Usuario'}</span>
                       <span className="block text-sm text-[color:var(--muted-foreground)] [overflow-wrap:anywhere]">{concept(payment)}</span>
                       {payment.due && <span className={cn('block text-xs font-semibold', payment.due < now && 'text-[color:var(--danger)]')}>{payment.due < now ? 'Se pasó el plazo: era el' : 'Revisar antes del'} {formatDateTime(payment.due)}</span>}
-                      <span className="block text-xs text-[color:var(--muted-foreground)] [overflow-wrap:anywhere]">Ref. {payment.receipt_reference ?? 'sin referencia'} · {timeAgo(payment.submitted_at ?? payment.created_at, new Date(now))}</span>
+                      <span className="block text-xs text-[color:var(--muted-foreground)] [overflow-wrap:anywhere]">{paidWithBalance(payment) ? 'Con saldo' : `Ref. ${payment.receipt_reference ?? 'sin referencia'}`} · {timeAgo(payment.submitted_at ?? payment.created_at, new Date(now))}</span>
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1.5">
                       <span className="font-bold tabular-nums">{formatPrice(payment.amount, payment.currency)}</span>
@@ -168,7 +170,10 @@ function PaymentDetail({ selected, currentUserId, canCorrect, onResolved }: { se
   // Sin lugar en el sorteo se devuelve todo, llegue lo que llegue
   const refundsAll = selected.is_late || selected.raffles?.status === 'canceled';
   const orderedTickets = selected.transaction_type === 'subscription' ? null : Number(metadata.tickets_requested ?? 1);
-  const covers = received ? settle(received, toCents(selected.amount), orderedTickets) : null;
+  // Una recarga acredita lo que llegó: nunca falta ni sobra
+  const topup = selected.transaction_type === TOPUP;
+  const balance = selected.profiles?.balance_account?.cents ?? 0;
+  const covers = topup ? null : received ? settle(received, toCents(selected.amount), orderedTickets) : null;
   const short = Boolean(covers && !covers.full && !refundsAll);
   const canSplit = short && Boolean(covers!.tickets);
   const returnAll = action === 'approve' && short && (!canSplit || shortage === 'refund');
@@ -253,7 +258,7 @@ function PaymentDetail({ selected, currentUserId, canCorrect, onResolved }: { se
           ['Concepto', concept(selected)],
           ['Método', selected.payment_methods?.name ?? '—'],
           ...(account ? [['Cuenta que vio al pagar', account]] : []),
-          ['Referencia', selected.receipt_reference ?? '—'],
+          ...(paidWithBalance(selected) ? [] : [['Referencia', selected.receipt_reference ?? '—']]),
           ...(selected.discount_amount > 0
             ? [
                 ['Subtotal', formatPrice(selected.subtotal ?? selected.amount + selected.discount_amount, selected.currency)],
@@ -262,7 +267,7 @@ function PaymentDetail({ selected, currentUserId, canCorrect, onResolved }: { se
             : []),
             ['Enviado', formatDateTime(selected.submitted_at ?? selected.created_at)],
           ...(selected.raffles ? [['Estado del sorteo', RAFFLE_STATUS[selected.raffles.status]?.label ?? selected.raffles.status]] : []),
-          ...(selected.reviewed_at ? [['Revisado', `${formatDateTime(selected.reviewed_at)} por ${selected.reviewer?.full_name ?? '—'}`]] : []),
+          ...(selected.reviewed_at ? [['Revisado', `${formatDateTime(selected.reviewed_at)} por ${selected.reviewer?.full_name ?? (paidWithBalance(selected) ? 'el sistema' : '—')}`]] : []),
           ...(selected.received_cents !== null && selected.received_cents !== toCents(selected.amount) ? [['Llegó al banco', money(selected.received_cents)]] : []),
           ...selected.refunds.map((refund) => ['Devolución', `${formatPrice(refund.amount, selected.currency)} · ${(REFUND_STATUS[refund.status]?.label ?? refund.status).toLowerCase()}`]),
           ...(selected.rejection_reason ? [['Motivo del rechazo', selected.rejection_reason]] : []),
@@ -276,7 +281,7 @@ function PaymentDetail({ selected, currentUserId, canCorrect, onResolved }: { se
         ))}
       </dl>
 
-      <div className="mt-5">
+      <div className="mt-5" hidden={paidWithBalance(selected)}>
         <p className="text-sm font-semibold">Comprobante</p>
         {selected.receipt_url ? (
           selected.receipt_url.endsWith('.pdf') ? (
@@ -321,11 +326,12 @@ function PaymentDetail({ selected, currentUserId, canCorrect, onResolved }: { se
               {action === 'approve' ? (
                 <>
                 <p className="text-sm">
-                  La compra cuesta <strong>{formatPrice(selected.amount, selected.currency)}</strong>. Busca en el banco la referencia <strong>{selected.receipt_reference}</strong>.
+                  {topup ? 'Dijo que transfirió' : 'La compra cuesta'} <strong>{formatPrice(selected.amount, selected.currency)}</strong>. Busca en el banco la referencia <strong>{selected.receipt_reference}</strong>.
                   {selected.raffles?.status === 'canceled' && ' El sorteo se canceló: no se emitirán boletos y se creará la devolución.'}
                   {selected.is_late && selected.raffles?.status !== 'canceled' && ' El comprobante llegó cuando esta compra ya no estaba disponible: al aprobar se confirma el dinero y se crea la devolución.'}
                 </p>
                 {amountField}
+                {topup && received !== null && !refundsAll && <p className="text-sm">Se suma lo que llegó. Saldo: {money(balance)} → <strong>{money(balance + received)}</strong>. Lo que pase del máximo por persona se devuelve.</p>}
                 {received !== null && covers && !refundsAll && covers.full && covers.excess > 0 && <Notice tone="warning">Llegaron {money(covers.excess)} de más. Al aprobar se crea la devolución.</Notice>}
                 {short && !canSplit && <Notice tone="warning">{orderedTickets === null ? 'No alcanza para el plan, y un plan no se da en partes.' : 'No alcanza ni para un boleto.'} Se rechaza el pago y se devuelven {money(received!)}.</Notice>}
                 {canSplit && (

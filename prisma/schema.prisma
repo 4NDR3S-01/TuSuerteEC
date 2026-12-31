@@ -93,6 +93,10 @@ model profiles {
   payment_transactions  payment_transactions[] @relation("transaction_user")
   reviewed_transactions payment_transactions[] @relation("transaction_reviewer")
   refunds               refunds[]
+  balance_account       balance_accounts?
+  balance_adjustments   balance_adjustments[] @relation("adjustment_user")
+  adjustments_requested balance_adjustments[] @relation("adjustment_requester")
+  adjustments_decided   balance_adjustments[] @relation("adjustment_decider")
 
   @@index([role])
   payment_corrections payment_corrections[]
@@ -462,6 +466,7 @@ model payment_transactions {
   refunds             refunds[]
   corrections         payment_corrections[]
   subscription_period subscription_periods?
+  balance_movements   balance_movements[]
 
   @@index([status])
   @@index([raffle_id, status])
@@ -655,7 +660,10 @@ model payment_corrections {
 
 model refunds {
   id                 String    @id @default(uuid()) @db.Uuid
-  transaction_id     String    @db.Uuid
+  /// Vacío: es un retiro de saldo
+  transaction_id     String?   @db.Uuid
+  /// bank | balance
+  destination        String    @default("bank")
   user_id            String    @db.Uuid
   raffle_id          String?   @db.Uuid
   amount             Float
@@ -679,13 +687,78 @@ model refunds {
   created_at         DateTime  @default(now()) @db.Timestamptz(6)
   updated_at         DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  payment_transactions payment_transactions @relation(fields: [transaction_id], references: [id], onDelete: Restrict)
+  payment_transactions payment_transactions? @relation(fields: [transaction_id], references: [id], onDelete: Restrict)
   profiles             profiles             @relation(fields: [user_id], references: [id], onDelete: Restrict)
   raffles              raffles?             @relation(fields: [raffle_id], references: [id], onDelete: Restrict)
+
+  balance_movements balance_movements[]
 
   @@index([transaction_id])
   @@index([status])
   @@index([raffle_id])
+  @@index([user_id])
+}
+
+// ---------------------------------------------------------------------------
+// Saldo prepagado
+// ---------------------------------------------------------------------------
+
+/// Total actual. Solo cambia junto con un movimiento (`src/lib/balance/ledger.ts`); la base impide negativos
+model balance_accounts {
+  user_id    String   @id @db.Uuid
+  cents      Int      @default(0)
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  profiles  profiles            @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  movements balance_movements[]
+}
+
+/// Libro de solo agregar: un disparador impide editar o borrar
+model balance_movements {
+  id             String   @id @default(uuid()) @db.Uuid
+  user_id        String   @db.Uuid
+  /// Con signo
+  cents          Int
+  balance_after  Int
+  /// topup | purchase | refund | correction | adjustment | withdrawal | withdrawal_return
+  kind           String
+  /// Clave única de la operación: repetirla no mueve dinero dos veces
+  key            String   @unique
+  transaction_id String?  @db.Uuid
+  refund_id      String?  @db.Uuid
+  adjustment_id  String?  @db.Uuid
+  actor_id       String?  @db.Uuid
+  seq            BigInt   @default(autoincrement())
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  balance_accounts     balance_accounts      @relation(fields: [user_id], references: [user_id], onDelete: Restrict)
+  payment_transactions payment_transactions? @relation(fields: [transaction_id], references: [id], onDelete: Restrict)
+  refunds              refunds?              @relation(fields: [refund_id], references: [id], onDelete: Restrict)
+  balance_adjustments  balance_adjustments?  @relation(fields: [adjustment_id], references: [id], onDelete: Restrict)
+
+  @@index([user_id, seq])
+  @@index([transaction_id])
+}
+
+/// Ajuste manual: lo pide una persona y lo aprueba otra
+model balance_adjustments {
+  id           String    @id @default(uuid()) @db.Uuid
+  user_id      String    @db.Uuid
+  cents        Int
+  reason       String
+  /// pending | approved | rejected
+  status       String    @default("pending")
+  requested_by String    @db.Uuid
+  decided_by   String?   @db.Uuid
+  decided_at   DateTime? @db.Timestamptz(6)
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+
+  profiles  profiles            @relation("adjustment_user", fields: [user_id], references: [id], onDelete: Restrict)
+  requester profiles            @relation("adjustment_requester", fields: [requested_by], references: [id], onDelete: Restrict)
+  decider   profiles?           @relation("adjustment_decider", fields: [decided_by], references: [id], onDelete: Restrict)
+  movements balance_movements[]
+
+  @@index([status])
   @@index([user_id])
 }
 

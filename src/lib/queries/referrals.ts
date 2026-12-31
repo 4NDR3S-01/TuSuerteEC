@@ -15,7 +15,7 @@ export async function loadMyReferrals(userId: string) {
   const [profile, invited, bought, month, codes, usable, settings] = await Promise.all([
     prisma.profiles.findUniqueOrThrow({ where: { id: userId }, select: { referral_code: true } }),
     prisma.profiles.count({ where: { referred_by: userId } }),
-    prisma.profiles.count({ where: { referred_by: userId, payment_transactions: { some: { status: { in: ['approved', 'completed'] } } } } }),
+    prisma.profiles.count({ where: { referred_by: userId, payment_transactions: { some: { status: { in: ['approved', 'completed'] }, transaction_type: { not: 'balance_topup' } } } } }),
     rewardsThisMonth(prisma, userId, now),
     prisma.discount_codes.findMany({
       where: { owner_user_id: userId },

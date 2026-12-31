@@ -1,3 +1,4 @@
+import { getBalanceSettings } from '@/lib/settings';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
@@ -15,7 +16,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   return (
     <div className="space-y-6">
       <Link href="/administrador/personas" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"><ArrowLeft className="size-4" aria-hidden /> Personas</Link>
-      <PersonView person={person} isSelf={person.id === admin.id} />
+      <PersonView person={person} isSelf={person.id === admin.id} balanceOn={(await getBalanceSettings()).enabled} />
     </div>
   );
 }

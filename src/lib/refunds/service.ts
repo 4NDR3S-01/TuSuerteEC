@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { recordAudit, type Actor } from '../audit';
+import { moveBalance } from '../balance/ledger';
+import { paidWithBalance } from '../balance/method';
 import { prisma } from '../db';
 import { formatPrice } from '../format';
 import { forEachIsolated } from '../isolate';
@@ -17,7 +19,7 @@ export const TEAM_STAGE = REMINDER_DAYS.length;
 
 /**
  * Registra que hay que devolver dinero de un pago: `cents`, o todo lo que falte devolver. Nunca más de lo recibido.
- * Devuelve `null` si ya no queda nada por devolver. Una devolución descartada cuenta: esa decisión ya se tomó.
+ * Lo pagado con saldo vuelve al saldo en el acto. Devuelve `null` si ya no queda nada por devolver. Una devolución descartada cuenta: esa decisión ya se tomó.
  */
 export async function createRefund(
   tx: Tx,
@@ -25,13 +27,28 @@ export async function createRefund(
 ): Promise<{ id: string } | null> {
   // Dos devoluciones del mismo pago se calculan una después de la otra
   await tx.$queryRaw`SELECT id FROM payment_transactions WHERE id = ${transactionId}::uuid FOR UPDATE`;
-  const { received_cents, amount: due, refunds, ...payment } = await tx.payment_transactions.findUniqueOrThrow({
+  const { received_cents, amount: due, refunds, payment_method_id, ...payment } = await tx.payment_transactions.findUniqueOrThrow({
     where: { id: transactionId },
-    select: { user_id: true, raffle_id: true, amount: true, currency: true, received_cents: true, refunds: { select: { id: true, amount: true, status: true, reason: true } } },
+    select: { user_id: true, raffle_id: true, amount: true, currency: true, received_cents: true, payment_method_id: true, refunds: { select: { id: true, amount: true, status: true, reason: true } } },
   });
   const left = receivedOf({ received_cents, amount: due }) - refunds.reduce((sum, refund) => sum + toCents(refund.amount), 0);
   const amount = fromCents(Math.min(left, cents ?? left));
   if (amount <= 0) return null;
+
+  if (paidWithBalance({ payment_method_id })) {
+    const refund = await tx.refunds.create({ data: { transaction_id: transactionId, reason, amount, ...payment, status: 'paid', destination: 'balance', paid_at: new Date() }, select: { id: true } });
+    const balance = await moveBalance(tx, { userId: payment.user_id, cents: toCents(amount), kind: 'refund', key: `refund:${refund.id}`, transactionId, refundId: refund.id, actorId: actor.id });
+    await notify(tx, {
+      userId: payment.user_id,
+      title: 'Te devolvimos dinero a tu saldo',
+      message: `Sumamos ${formatPrice(amount, payment.currency)} a tu saldo. Motivo: ${reason} Ahora tienes ${formatPrice(fromCents(balance))}.`,
+      actionUrl: '/app/saldo',
+      email: 'essential',
+      dedupeKey: `refund-created:${refund.id}`,
+    });
+    await recordAudit({ actorId: actor.id, actorRole: actor.role, action: 'refund.create', entityType: 'refund', entityId: refund.id, data: { transaction_id: transactionId, amount, reason, to_balance: true } }, tx);
+    return refund;
+  }
 
   // Si hay otra del mismo pago sin transferir, se amplía: una sola cuenta y una sola transferencia
   const open = refunds.find((refund) => ['requested', 'ready'].includes(refund.status));

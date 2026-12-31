@@ -28,6 +28,7 @@ const PARTICIPANT_NAV: OpsNavItem[] = [
   { href: '/app/sorteos', label: 'Sorteos', icon: Gift },
   { href: '/app/boletos', label: 'Mis boletos', short: 'Boletos', icon: Ticket },
   { href: '/app/pagos', label: 'Pagos', icon: Receipt },
+  { href: '/app/saldo', label: 'Saldo', icon: Wallet },
   { href: '/app/referidos', label: 'Invita y gana', icon: UserPlus },
   { href: '/app/planes', label: 'Plan', icon: CreditCard },
   { href: '/app/avisos', label: 'Avisos', icon: Bell },
@@ -36,13 +37,13 @@ const PARTICIPANT_NAV: OpsNavItem[] = [
 
 type PanelProps = { children: ReactNode; mustChangePassword?: boolean };
 
-export function ParticipantPanel({ children, subscription }: { children: ReactNode; subscription: { planName: string; renewalDate: string } | null }) {
+export function ParticipantPanel({ children, subscription, balance }: { children: ReactNode; /** Muestra «Saldo» */ balance: boolean; subscription: { planName: string; renewalDate: string } | null }) {
   const unread = useUnreadNotices();
   return (
     <OpsShell
       basePath="/app"
       title="Mi cuenta"
-      nav={PARTICIPANT_NAV}
+      nav={balance ? PARTICIPANT_NAV : PARTICIPANT_NAV.filter((item) => item.href !== '/app/saldo')}
       mainHrefs={['/app', '/app/sorteos', '/app/boletos', '/app/pagos']}
       counters={{ '/app/avisos': unread }}
       headerActions={<NotificationsBell count={unread} />}

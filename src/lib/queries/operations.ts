@@ -16,7 +16,7 @@ const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const });
 // ---------------------------------------------------------------------------
 
 const PAYMENT_INCLUDE = {
-  profiles: { select: { id: true, full_name: true, email: true, id_number: true } },
+  profiles: { select: { id: true, full_name: true, email: true, id_number: true, balance_account: { select: { cents: true } } } },
   payment_methods: { select: { id: true, name: true, type: true, icon: true } },
   raffles: { select: { id: true, title: true, status: true } },
   subscriptions: { select: { id: true, plan_id: true, plans: { select: { name: true } } } },
@@ -165,7 +165,7 @@ export type RefundState = (typeof REFUND_STATES)[number];
 
 // Sin el número cifrado: el número completo solo sale por la acción auditada
 const REFUND_SELECT = {
-  id: true, transaction_id: true, amount: true, currency: true, reason: true, status: true, bank_name: true, account_type: true, account_last4: true,
+  id: true, transaction_id: true, destination: true, amount: true, currency: true, reason: true, status: true, bank_name: true, account_type: true, account_last4: true,
   transfer_reference: true, receipt_url: true, dismiss_reason: true, created_at: true, ready_at: true, paid_at: true,
   profiles: { select: { full_name: true, id_number: true, email: true, phone_number: true } },
   raffles: { select: { title: true } },

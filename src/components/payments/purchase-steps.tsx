@@ -162,7 +162,7 @@ export function PurchaseSteps({ purchase, existing = false, proofOnly = false, o
             </Button>
           </div>
           <p className="text-xs text-[color:var(--muted-foreground)]">
-            Al enviar aceptas las <Link href="/bases" target="_blank" className="underline">bases</Link>. Si el sorteo cierra antes de verificar tu pago, te devolvemos el dinero.
+            Al enviar aceptas las <Link href="/bases" target="_blank" className="underline">bases</Link>.{purchase.tickets !== null && ' Si el sorteo cierra antes de verificar tu pago, te devolvemos el dinero.'}
           </p>
         </>
       )}

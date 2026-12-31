@@ -13,6 +13,8 @@ import { prisma } from "../../../lib/db";
 import { formatDateTime, formatPrice, plural } from "../../../lib/format";
 import { PURCHASE_SELECT, toPurchase } from "../../../lib/payments/purchase";
 import { loadOpenPrizes } from "../../../lib/queries/participations";
+import { balanceOf } from "../../../lib/balance/ledger";
+import { WithdrawForm } from "../../../components/payments/balance-forms";
 import { ownRefund } from "../../../lib/refunds/own";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +27,7 @@ export default async function SuspendedAccountPage() {
   if (!user.suspension) redirect(getRedirectPath(user.role));
 
   const mine = { user_id: user.id };
-  const [prizes, refunds, entries, pending, unfinished] = await Promise.all([
+  const [prizes, refunds, entries, pending, unfinished, balanceCents] = await Promise.all([
     loadOpenPrizes(user.id, new Date()),
     prisma.refunds.findMany({ where: { ...mine, status: { in: ["requested", "ready"] } }, orderBy: { created_at: "asc" } }),
     prisma.raffle_entries.findMany({
@@ -44,6 +46,7 @@ export default async function SuspendedAccountPage() {
       orderBy: { created_at: "asc" },
       select: PURCHASE_SELECT,
     }),
+    balanceOf(prisma, user.id),
   ]);
   const raffles = Array.from(new Map(entries.map((entry) => [entry.raffles.id, entry.raffles])).values()).map((raffle) => ({
     ...raffle,
@@ -66,6 +69,13 @@ export default async function SuspendedAccountPage() {
       {refunds.map((refund) => (
         <RefundCard key={`${refund.id}:${refund.updated_at.toISOString()}`} refund={ownRefund(refund)} holderName={user.fullName} idPrefix={refund.id} />
       ))}
+
+      {balanceCents > 0 && (
+        <Card className="space-y-4 p-5 sm:p-6">
+          <h2 className="text-lg font-bold">Tienes {formatPrice(balanceCents / 100)} de saldo</h2>
+          {refunds.some((refund) => refund.transaction_id === null) ? <p className="text-sm">Podrás pedir otro retiro cuando transfiramos el anterior.</p> : <WithdrawForm balanceCents={balanceCents} holderName={user.fullName} />}
+        </Card>
+      )}
 
       <Card className="space-y-4 p-5 sm:p-6">
         <h2 className="text-lg font-bold">Tus boletos en juego</h2>

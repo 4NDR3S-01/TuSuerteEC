@@ -4,6 +4,7 @@ import { SectionTabs } from '@/components/ops/section-tabs';
 const TABS = [
   { href: '/administrador/dinero/pagos', label: 'Pagos' },
   { href: '/administrador/dinero/devoluciones', label: 'Devoluciones' },
+  { href: '/administrador/dinero/saldos', label: 'Saldos' },
   { href: '/administrador/dinero/ingresos', label: 'Ingresos' },
 ];
 

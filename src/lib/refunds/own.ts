@@ -18,6 +18,9 @@ function ownAccountNumber(refund: { account_number_enc: string | null; account_l
 export function ownRefund(refund: refunds) {
   return {
     id: refund.id,
+    /** Retiro de saldo, no la devolución de un pago */
+    withdrawal: refund.transaction_id === null,
+    destination: refund.destination,
     amount: refund.amount,
     currency: refund.currency,
     reason: refund.reason,

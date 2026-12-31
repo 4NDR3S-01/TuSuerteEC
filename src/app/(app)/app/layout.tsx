@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "../../../components/app/app-shell";
 import { getCurrentUser } from "../../../lib/auth/get-user";
 import { loadTodos } from "../../../lib/queries/participations";
+import { showsBalance } from "../../../lib/queries/balance";
 import { prisma } from "../../../lib/db";
 
 type DashboardLayoutProps = {
@@ -14,11 +15,11 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
   const user = await getCurrentUser();
   
   // Son datos de apoyo: si fallan, la página pedida se muestra igual
-  const [subscriptionInfo, todos] = user
-    ? await Promise.all([loadPlan(user.id).catch(logged(null)), loadTodos(user.id, new Date()).catch(logged([]))])
-    : [null, []];
+  const [subscriptionInfo, todos, balance] = user
+    ? await Promise.all([loadPlan(user.id).catch(logged(null)), loadTodos(user.id, new Date()).catch(logged([])), showsBalance(user.id).catch(logged(false))])
+    : [null, [], false];
 
-  return <AppShell subscription={subscriptionInfo} todos={todos}>{children}</AppShell>;
+  return <AppShell subscription={subscriptionInfo} todos={todos} balance={balance}>{children}</AppShell>;
 }
 
 const logged = <T,>(fallback: T) => (error: unknown): T => {

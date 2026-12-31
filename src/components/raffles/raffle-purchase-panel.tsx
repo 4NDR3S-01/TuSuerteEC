@@ -1,13 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Loader2, Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { previewRaffleDiscount } from '../../app/(app)/app/sorteos/[id]/actions';
-import { startRafflePurchaseAction, type PurchaseResult } from '../../lib/actions/purchases';
+import { startRafflePurchaseAction } from '../../lib/actions/purchases';
 import type { Purchase } from '../../lib/payments/purchase';
 import type { PaymentMethod } from '../../lib/payments/types';
 import { formatPrice } from '../../lib/raffle/labels';
 import { DiscountField, DiscountRows, useDiscounts, type MyDiscounts } from '../payments/discount-field';
+import { PaidResult, PaymentButton, PaymentOptions, usePayment } from '../payments/payment-choice';
 import { PurchaseSteps } from '../payments/purchase-steps';
 import { Button, Notice } from '../ui/kit';
 import { cn } from '../../lib/utils';
@@ -20,6 +21,8 @@ type Props = {
   remainingAllowance: number | null;
   paymentMethods: PaymentMethod[];
   myDiscounts: MyDiscounts;
+  /** Saldo disponible; `null` si no se puede pagar con saldo */
+  balanceCents?: number | null;
   /** Compra sin terminar en este sorteo */
   current?: Purchase | null;
 };
@@ -35,19 +38,22 @@ function cents(value: number) {
  * Compra de boletos: cantidad, descuento y método. Al continuar, la compra queda registrada y siguen sus pasos.
  * El total que ve la persona lo recalcula el servidor; si no coincide, no se registra.
  */
-export function RafflePurchasePanel({ raffleId, ticketPrice, remainingAllowance, paymentMethods, myDiscounts, current = null }: Props) {
+export function RafflePurchasePanel({ raffleId, ticketPrice, remainingAllowance, paymentMethods, myDiscounts, balanceCents = null, current = null }: Props) {
   const maxTickets = Math.max(0, Math.min(MAX_PER_REQUEST, remainingAllowance ?? MAX_PER_REQUEST));
   const [tickets, setTickets] = useState(Math.min(1, maxTickets));
-  const [methodId, setMethodId] = useState(paymentMethods[0]?.id ?? '');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ purchase: Purchase; existing: boolean } | null>(current ? { purchase: current, existing: true } : null);
 
   const subtotalCents = cents(ticketPrice) * tickets;
   const discounts = useDiscounts({ subtotalCents, mine: myDiscounts });
+  const payment = usePayment({
+    methods: paymentMethods, balanceCents, totalCents: discounts.totalCents,
+    start: (how) => startRafflePurchaseAction(raffleId, { ...how, tickets, amount: discounts.totalCents / 100, ...discounts.input }),
+  });
   const quickPicks = useMemo(() => QUICK_PICKS.filter((value) => value <= maxTickets), [maxTickets]);
 
   if (open) return <PurchaseSteps key={open.purchase.id} purchase={open.purchase} existing={open.existing} onChange={() => setOpen(null)} />;
+
+  if (payment.paid) return <PaidResult paid={payment.paid} />;
 
   if (maxTickets === 0) {
     return (
@@ -57,20 +63,9 @@ export function RafflePurchasePanel({ raffleId, ticketPrice, remainingAllowance,
     );
   }
 
-  if (paymentMethods.length === 0) {
+  if (paymentMethods.length === 0 && !balanceCents) {
     return <Notice tone="warning">Por ahora no hay métodos de pago disponibles para sorteos. Vuelve a intentarlo más tarde.</Notice>;
   }
-
-  /** Registra la compra: solo después se muestran los datos de la cuenta */
-  const start = async () => {
-    setError(null);
-    setSubmitting(true);
-    const result = await startRafflePurchaseAction(raffleId, { paymentMethodId: methodId, tickets, amount: discounts.totalCents / 100, ...discounts.input })
-      .catch(() => ({ success: false, error: 'No hay conexión. Vuelve a intentarlo.' }) as PurchaseResult);
-    setSubmitting(false);
-    if (!result.success || !result.purchase) return setError(result.error ?? 'No pudimos registrar tu compra.');
-    setOpen({ purchase: result.purchase, existing: Boolean(result.existing) });
-  };
 
   return (
     <div>
@@ -125,31 +120,8 @@ export function RafflePurchasePanel({ raffleId, ticketPrice, remainingAllowance,
             <div className="flex justify-between border-t border-[color:var(--border)] pt-2 text-base font-bold"><dt>Total a pagar</dt><dd className="tabular-nums">{formatPrice(discounts.totalCents / 100)}</dd></div>
           </dl>
 
-          {paymentMethods.length > 1 && (
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-semibold">Método de pago</legend>
-              <div className="grid gap-2">
-                {paymentMethods.map((item) => (
-                  <label
-                    key={item.id}
-                    className={cn(
-                      'flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm',
-                      item.id === methodId ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)]' : 'border-[color:var(--border)]',
-                    )}
-                  >
-                    <input type="radio" name="method" value={item.id} checked={item.id === methodId} onChange={() => setMethodId(item.id)} className="accent-[color:var(--accent)]" />
-                    <span>
-                      <span className="block font-semibold">{item.name}</span>
-                      {item.description && <span className="text-xs text-[color:var(--muted-foreground)]">{item.description}</span>}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          {error && <p role="alert" className="text-sm font-medium text-[color:var(--danger)]">{error}</p>}
-          <Button size="lg" block onClick={start} disabled={submitting}>{submitting && <Loader2 className="animate-spin" aria-hidden />} Continuar al pago</Button>
-          <p className="text-xs text-[color:var(--muted-foreground)]">Guardamos tu compra y te mostramos la cuenta para transferir.</p>
+          <PaymentOptions payment={payment} name="method" />
+          <PaymentButton payment={payment} onStarted={(purchase, existing) => setOpen({ purchase, existing })} />
         </div>
     </div>
   );

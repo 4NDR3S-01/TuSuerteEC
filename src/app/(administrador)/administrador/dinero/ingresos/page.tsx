@@ -14,7 +14,7 @@ export default async function AdminReportsPage() {
   await requirePagePermission('reports.view', '/administrador/dinero/ingresos');
 
   // Agregaciones en la base de datos (no se cargan filas individuales)
-  const [months, funnel, topRaffles, discounts, referrals, owed] = await Promise.all([
+  const [months, funnel, topRaffles, discounts, referrals, owed, balances, discounted] = await Promise.all([
     loadMonthlyReport(),
     prisma.payment_transactions.groupBy({ by: ['status'], _count: true, _sum: { amount: true } }),
     prisma.raffles.findMany({
@@ -28,9 +28,11 @@ export default async function AdminReportsPage() {
         _count: { select: { raffle_entries: true } },
       },
     }),
-    prisma.discount_redemptions.aggregate({ where: { status: 'confirmed' }, _count: true, _sum: { amount: true } }),
+    prisma.discount_redemptions.aggregate({ where: { status: 'confirmed' }, _sum: { amount: true } }),
     Promise.all([prisma.profiles.count({ where: { referred_by: { not: null } } }), prisma.referral_rewards.count()]),
     prisma.refunds.aggregate({ where: { status: { in: ['requested', 'ready'] } }, _count: true, _sum: { amount: true } }),
+    prisma.balance_accounts.aggregate({ _sum: { cents: true } }),
+    prisma.discount_redemptions.findMany({ where: { status: 'confirmed' }, distinct: ['transaction_id'], select: { transaction_id: true } }),
   ]);
 
   const sales = await raffleSales(prisma, topRaffles.map((raffle) => raffle.id));
@@ -52,7 +54,7 @@ export default async function AdminReportsPage() {
             ['Vendiste', current.sold, 'Boletos y planes aprobados, con sus descuentos.'],
             ['Entró al banco', current.received, 'Todo lo que llegó, también lo que hay que devolver.'],
             ['Devolviste', current.refunded, owed._count > 0 ? `Faltan ${formatPrice(owed._sum.amount ?? 0)} por devolver.` : 'No debes devoluciones.'],
-            ['Te queda', current.net, 'Lo que entró menos lo devuelto. No descuenta premios ni gastos.'],
+            ['Te queda', current.net, `Lo que entró menos lo devuelto. No descuenta premios ni gastos${(balances._sum.cents ?? 0) > 0 ? `, ni ${formatPrice(balances._sum.cents! / 100)} de saldo que es de las personas` : ''}.`],
           ].map(([label, value, note]) => (
             <Card key={String(label)} className="p-5">
               <dt className="text-sm text-[color:var(--muted-foreground)]">{label}</dt>
@@ -133,7 +135,7 @@ export default async function AdminReportsPage() {
           {[
             ['Pagos en revisión', String(byStatus.pending?._count ?? 0)],
             ['Pagos aprobados de los revisados', approvalRate === null ? '—' : `${approvalRate} %`],
-            ['Descuentos dados', `${formatPrice(discounts._sum.amount ?? 0)} en ${discounts._count} ${discounts._count === 1 ? 'compra' : 'compras'}`],
+            ['Descuentos dados', `${formatPrice(discounts._sum.amount ?? 0)} en ${discounted.length} ${discounted.length === 1 ? 'compra' : 'compras'}`],
             ['Personas invitadas que ya dieron recompensa', `${referrals[1]} de ${referrals[0]}`],
           ].map(([label, value]) => (
             <div key={label} className="flex justify-between gap-4 py-2.5"><dt className="text-[color:var(--muted-foreground)]">{label}</dt><dd className="text-right font-semibold tabular-nums">{value}</dd></div>

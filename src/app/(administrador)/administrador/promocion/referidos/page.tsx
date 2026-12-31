@@ -13,7 +13,7 @@ export default async function ReferralsPage() {
   const [settings, invited, bought, used, waiting] = await Promise.all([
     getReferralSettings(),
     prisma.profiles.count({ where: { referred_by: { not: null } } }),
-    prisma.profiles.count({ where: { referred_by: { not: null }, payment_transactions: { some: { status: { in: ['approved', 'completed'] } } } } }),
+    prisma.profiles.count({ where: { referred_by: { not: null }, payment_transactions: { some: { status: { in: ['approved', 'completed'] }, transaction_type: { not: 'balance_topup' } } } } }),
     prisma.discount_redemptions.aggregate({ where: { status: 'confirmed', discount_codes: { source: { in: REWARD_SOURCES } } }, _sum: { amount: true } }),
     prisma.discount_codes.count({ where: { source: { in: REWARD_SOURCES }, is_active: true, valid_until: { gt: new Date() }, redemptions: { none: { status: { in: ['pending', 'confirmed'] } } } } }),
   ]);

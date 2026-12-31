@@ -34,9 +34,10 @@ type Props = {
   hasPendingRequest: boolean;
   paymentMethods: PaymentMethod[];
   myDiscounts: MyDiscounts;
+  balanceCents: number | null;
 };
 
-export function PlansPage({ plans, activeSubscription, startsAt, upcoming, unfinished, hasPendingRequest, paymentMethods, myDiscounts }: Props) {
+export function PlansPage({ plans, activeSubscription, startsAt, upcoming, unfinished, hasPendingRequest, paymentMethods, myDiscounts, balanceCents }: Props) {
   const router = useRouter();
   const [selected, setSelected] = useState<Plan | null>(null);
 
@@ -112,6 +113,7 @@ export function PlansPage({ plans, activeSubscription, startsAt, upcoming, unfin
           current={unfinished?.planId === selected.id ? unfinished.purchase : null}
           paymentMethods={paymentMethods}
           myDiscounts={myDiscounts}
+          balanceCents={balanceCents}
           onClose={() => setSelected(null)}
           onSuccess={() => {
             setSelected(null);

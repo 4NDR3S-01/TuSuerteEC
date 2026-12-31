@@ -6,7 +6,10 @@ import { AuthorizationError, getAccountHolder, requirePermission, type User } fr
 import { prisma } from '../db';
 import { formatPrice } from '../format';
 import { notify, notifyTeam } from '../notify';
-import { decryptText, encryptText } from '../refunds/crypto';
+import { moveBalance } from '../balance/ledger';
+import { toCents } from '../payments/money';
+import { BankAccountError, parseBankAccount, type BankAccountInput } from '../refunds/bank-account';
+import { decryptText } from '../refunds/crypto';
 import { fileNameFromUrl, safeStoredFileUrl } from '../uploads';
 
 // Forma plana (sin unión discriminada) porque el proyecto compila con `strict: false`
@@ -33,9 +36,10 @@ async function toResult<T extends object>(fn: () => Promise<T | void>): Promise<
     const data = await fn();
     revalidatePath('/administrador', 'layout');
     revalidatePath('/app/pagos/[id]', 'page');
+    revalidatePath('/app/saldo');
     return { success: true, ...(data ?? {}) } as ActionResult & Partial<T>;
   } catch (error) {
-    const known = error instanceof RefundError || error instanceof AuthorizationError;
+    const known = error instanceof RefundError || error instanceof BankAccountError || error instanceof AuthorizationError;
     if (!known) console.error('[refunds]', error);
     return { success: false, error: known ? (error as Error).message : 'No se pudo completar la operación. Intenta nuevamente.' } as ActionResult & Partial<T>;
   }
@@ -55,7 +59,7 @@ const audit = (actor: User, action: string, id: string, data?: Record<string, un
 /** El participante indica (o corrige, mientras no se pague) la cuenta donde recibe su devolución */
 export async function submitRefundAccount(
   refundId: string,
-  input: { bankName: string; accountType: string; accountNumber: string },
+  input: BankAccountInput,
 ): Promise<ActionResult> {
   return toResult(async () => {
     const id = refundIdOf(refundId);
@@ -63,19 +67,14 @@ export async function submitRefundAccount(
     const user = await getAccountHolder();
     if (!user) throw new RefundError('Inicia sesión para continuar.');
 
-    const bankName = textBetween(input?.bankName, 3, 80, 'Indica el nombre del banco o cooperativa.');
-    if (!['savings', 'checking'].includes(input?.accountType)) throw new RefundError('Elige el tipo de cuenta.');
-    const accountNumber = String(input?.accountNumber ?? '').replace(/[\s-]/g, '');
-    if (!/^\d{6,20}$/.test(accountNumber)) throw new RefundError('El número de cuenta debe tener entre 6 y 20 dígitos.');
-    const encrypted = encryptText(accountNumber);
-    const last4 = accountNumber.slice(-4);
+    const account = parseBankAccount(input);
 
     await prisma.$transaction(async (tx) => {
       const correction = (await tx.refunds.count({ where: { id, status: 'ready' } })) > 0;
       const readyAt = new Date();
       const updated = await tx.refunds.updateMany({
         where: { id, user_id: user.id, status: { in: ['requested', 'ready'] } },
-        data: { status: 'ready', ready_at: readyAt, bank_name: bankName, account_type: input.accountType, account_number_enc: encrypted, account_last4: last4 },
+        data: { status: 'ready', ready_at: readyAt, ...account },
       });
       if (updated.count === 0) throw new RefundError('Esta devolución no existe o ya no admite cambios.');
       await notifyTeam(tx, 'refunds.manage', {
@@ -88,7 +87,7 @@ export async function submitRefundAccount(
         email: correction ? 'none' : 'essential',
         dedupeKey: correction ? `refund-ready:${id}:${readyAt.toISOString()}` : `refund-ready:${id}`,
       });
-      await recordAudit(audit(user, 'refund.account', id, { bank: bankName, last4 }), tx);
+      await recordAudit(audit(user, 'refund.account', id, { bank: account.bank_name, last4: account.account_last4 }), tx);
     });
   });
 }
@@ -143,10 +142,10 @@ export async function markRefundPaid(refundId: string, input: { reference: strin
       }
       await notify(tx, {
         userId: refund.user_id,
-        title: 'Devolución realizada',
+        title: refund.transaction_id ? 'Devolución realizada' : 'Retiro realizado',
         message: `Transferimos ${formatPrice(refund.amount, refund.currency)} a tu cuenta de ${refund.bank_name} terminada en ${refund.account_last4}. Referencia: ${reference}.`,
         type: 'success',
-        actionUrl: `/app/pagos/${refund.transaction_id}`,
+        actionUrl: refund.transaction_id ? `/app/pagos/${refund.transaction_id}` : '/app/saldo',
         email: 'essential',
         dedupeKey: `refund-paid:${id}`,
       });
@@ -170,12 +169,17 @@ export async function dismissRefund(refundId: string, reason: string): Promise<A
       });
       if (updated.count === 0) throw new RefundError('Esta devolución no existe o ya fue procesada.');
       const refund = await tx.refunds.findUniqueOrThrow({ where: { id } });
+      // El retiro ya había salido del saldo: vuelve entero
+      const withdrawal = !refund.transaction_id;
+      if (withdrawal) await moveBalance(tx, { userId: refund.user_id, cents: toCents(refund.amount), kind: 'withdrawal_return', key: `withdrawal-return:${id}`, refundId: id, actorId: admin.id });
       await notify(tx, {
         userId: refund.user_id,
-        title: 'Devolución cerrada sin transferencia',
-        message: `Cerramos la devolución de ${formatPrice(refund.amount, refund.currency)}. Motivo: ${cleanReason} Si no estás de acuerdo, contáctanos.`,
+        title: withdrawal ? 'Tu retiro volvió a tu saldo' : 'Devolución cerrada sin transferencia',
+        message: withdrawal
+          ? `No transferimos los ${formatPrice(refund.amount, refund.currency)}: están otra vez en tu saldo. Motivo: ${cleanReason}`
+          : `Cerramos la devolución de ${formatPrice(refund.amount, refund.currency)}. Motivo: ${cleanReason} Si no estás de acuerdo, contáctanos.`,
         type: 'warning',
-        actionUrl: `/app/pagos/${refund.transaction_id}`,
+        actionUrl: refund.transaction_id ? `/app/pagos/${refund.transaction_id}` : '/app/saldo',
         email: 'essential',
         dedupeKey: `refund-dismissed:${id}`,
       });
