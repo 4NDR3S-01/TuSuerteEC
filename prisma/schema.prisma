@@ -716,4 +716,7 @@ model worker_status {
   id           String   @id @default("main")
   heartbeat_at DateTime @db.Timestamptz(6)
   last_errors  Json?
+  /// Comprobación diaria del dinero: cuándo corrió y qué no cuadra
+  money_checked_at DateTime? @db.Timestamptz(6)
+  money_problems   Json?
 }

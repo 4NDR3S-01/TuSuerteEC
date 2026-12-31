@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { MoneyProblem } from './money-check';
 import { can, type Permission } from '../auth/roles';
 import { prisma } from '../db';
 import { formatDateTime, formatPrice } from '../format';
@@ -42,6 +43,7 @@ export async function loadInbox(user: Viewer, now: Date): Promise<InboxData> {
     allowed('winners.manage') ? winnerItems(user, links) : [],
     allowed('raffles.manage') ? raffleItems(now, links) : [],
     allowed('refunds.manage') ? refundItems() : [],
+    allowed('reports.view') ? moneyItems() : [],
     allowed('settings.manage') ? mailItems() : [],
   ]);
   const items = groups.flat();
@@ -208,6 +210,17 @@ async function refundItems(): Promise<InboxItem[]> {
     });
   }
   return items;
+}
+
+/** Lo que encontró la última comprobación diaria. Al corregirlo desaparece en la siguiente. */
+async function moneyItems(): Promise<InboxItem[]> {
+  const status = await prisma.worker_status.findUnique({ where: { id: 'main' }, select: { money_checked_at: true, money_problems: true } });
+  const problems = (status?.money_problems ?? []) as MoneyProblem[];
+  if (problems.length === 0) return [];
+  return [{
+    id: 'money-check', level: 'urgent', title: count(problems.length, 'pago no cuadra', 'pagos no cuadran'), detail: `${problems[0].text}.`,
+    since: status!.money_checked_at?.toISOString() ?? null, href: `/administrador/dinero/pagos?estado=all&pago=${problems[0].paymentId}`, action: 'Revisar',
+  }];
 }
 
 async function mailItems(): Promise<InboxItem[]> {

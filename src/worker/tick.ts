@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/db';
+import { checkMoneyDaily } from '../lib/ops/money-check';
 import { expirePurchases } from '../lib/payments/purchase';
 import { advanceAllRaffles } from '../lib/raffle/lifecycle';
 import { processPrizeDeadlines } from '../lib/raffle/winners';
@@ -19,6 +20,7 @@ export const lifecycleTasks: WorkerTask[] = [
   { name: 'planes', run: processSubscriptions },
   { name: 'referidos', run: deliverPendingReferralRewards },
   { name: 'favoritos', run: processFavoriteReminders },
+  { name: 'dinero', run: checkMoneyDaily },
 ];
 
 const TICK_MS = 60_000;

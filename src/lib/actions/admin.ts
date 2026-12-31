@@ -20,7 +20,7 @@ import { raffleAudience } from '../raffle/cancel';
 import { ExclusionError, excludeEntries } from '../raffle/exclude';
 import { CONTACT_RESULTS, OWN_PRIZE, type ContactResult } from '../raffle/contact';
 import { formatDateTime } from '../format';
-import { toCents } from '../payments/money';
+import { isExact, toCents } from '../payments/money';
 import { inProgress } from '../payments/purchase';
 import { notify, notifyMany } from '../notify';
 import { getRaffleSettings, type RaffleSettings } from '../settings';
@@ -333,7 +333,7 @@ function planData(input: PlanInput) {
   const name = optionalText(input.name, 80, 'El nombre');
   if (!name) throw new ValidationError('El nombre del plan es requerido');
   const price = Number(input.price);
-  if (!Number.isFinite(price) || price <= 0 || price > 100_000) throw new ValidationError('El precio no es válido');
+  if (!Number.isFinite(price) || price <= 0 || price > 100_000 || !isExact(price)) throw new ValidationError('El precio no es válido');
   const maxConcurrent = input.max_concurrent_raffles === null || input.max_concurrent_raffles === undefined ? null : Number(input.max_concurrent_raffles);
   if (maxConcurrent !== null && (!Number.isInteger(maxConcurrent) || maxConcurrent < 1)) {
     throw new ValidationError('El límite de sorteos simultáneos debe ser un número entero mayor que cero');
