@@ -102,6 +102,8 @@ export type Participation = {
   stage: StageInfo;
   tickets: Array<{ number: string; winner: boolean; byPlan: boolean }>;
   payments: ParticipationPayment[];
+  /** Motivo por el que sus boletos ya no participan */
+  excluded: string | null;
   prize: { status: string; position: number | null } | null;
 };
 
@@ -122,10 +124,10 @@ export async function loadParticipations(userId: string, view: ParticipationView
   if (ids.length === 0) return { rows: [], total, page, pages };
 
   const [entries, payments, winners, sold] = await Promise.all([
-    prisma.raffle_entries.findMany({ where: { ...mine, raffle_id: { in: ids } }, orderBy: { ticket_number: 'asc' }, select: { raffle_id: true, ticket_number: true, is_winner: true, entry_source: true } }),
+    prisma.raffle_entries.findMany({ where: { ...mine, raffle_id: { in: ids } }, orderBy: { ticket_number: 'asc' }, select: { raffle_id: true, ticket_number: true, is_winner: true, entry_source: true, excluded_reason: true } }),
     prisma.payment_transactions.findMany({ where: { ...mine, transaction_type: 'raffle_ticket', raffle_id: { in: ids } }, orderBy: { created_at: 'desc' }, select: PAYMENT_SELECT }),
     prisma.winners.findMany({ where: { raffle_id: { in: ids } }, select: { raffle_id: true, user_id: true, status: true, prize_position: true, claim_deadline: true } }),
-    prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: { raffle_id: { in: ids }, entry_source: 'manual_purchase' }, _count: true }),
+    prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: { raffle_id: { in: ids }, entry_source: 'manual_purchase', excluded_at: null }, _count: true }),
   ]);
 
   const rows = raffles.map((raffle): Participation => {
@@ -140,6 +142,7 @@ export async function loadParticipations(userId: string, view: ParticipationView
       }, now, 'public'),
       tickets: here(entries).map((entry) => ({ number: entry.ticket_number, winner: entry.is_winner, byPlan: entry.entry_source === 'subscription' })),
       payments: here(payments).map(paymentOf),
+      excluded: here(entries).find((entry) => entry.excluded_reason)?.excluded_reason ?? null,
       prize: prize ? { status: prize.status, position: prize.prize_position } : null,
     };
   });

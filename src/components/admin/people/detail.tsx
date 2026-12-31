@@ -56,7 +56,7 @@ export function PersonView({ person, isSelf }: { person: PersonDetail; isSelf: b
             <Badge tone={person.suspended_at ? 'danger' : 'success'}>{person.suspended_at ? 'Suspendida' : 'Activa'}</Badge>
           </p>
         </div>
-        {isSelf ? <p className="text-sm text-[color:var(--muted-foreground)]">Es tu cuenta.</p> : <PersonActions person={{ id: person.id, full_name: person.full_name, role: person.role, suspended: Boolean(person.suspended_at), history: person.history }} />}
+        {isSelf ? <p className="text-sm text-[color:var(--muted-foreground)]">Es tu cuenta.</p> : <PersonActions person={{ id: person.id, full_name: person.full_name, role: person.role, suspended: Boolean(person.suspended_at), history: person.history }} raffles={person.raffles.filter((raffle) => !raffle.excluded && ['active', 'verifying'].includes(raffle.status)).map(({ id, title }) => ({ id, title }))} />}
       </header>
       {person.suspended_at && <Notice tone="warning" title={`Suspendida el ${formatDate(person.suspended_at)}: ${suspensionReason(person.suspension_code).label}`}>La persona ve: «{suspensionReason(person.suspension_code).message}»{person.suspension_reason && <span className="block">Nota interna: {person.suspension_reason}</span>}</Notice>}
 
@@ -78,7 +78,7 @@ export function PersonView({ person, isSelf }: { person: PersonDetail; isSelf: b
             render={(raffle) => ({
               href: `/administrador/sorteos/${raffle.id}`, title: raffle.title,
               detail: `${raffle.count} ${raffle.count === 1 ? 'boleto' : 'boletos'}: ${raffle.tickets.slice(0, TICKETS_SHOWN).map((number) => `#${number}`).join(' ')}${raffle.count > TICKETS_SHOWN ? ` y ${raffle.count - TICKETS_SHOWN} más` : ''}`,
-              badge: <Badge tone={RAFFLE_STATUS[raffle.status]?.tone}>{RAFFLE_STATUS[raffle.status]?.label ?? raffle.status}</Badge>,
+              badge: raffle.excluded ? <Badge tone="danger">Fuera del sorteo</Badge> : <Badge tone={RAFFLE_STATUS[raffle.status]?.tone}>{RAFFLE_STATUS[raffle.status]?.label ?? raffle.status}</Badge>,
             })}
           />
           <List

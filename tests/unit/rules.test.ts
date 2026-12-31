@@ -12,6 +12,7 @@ describe('matriz de permisos', () => {
   });
 
   it('el staff revisa pagos, ganadores y eventos, pero no administra ni ejecuta sorteos', () => {
+    expect(can('staff', 'raffles.participate')).toBe(false);
     expect(can('staff', 'payments.review')).toBe(true);
     expect(can('staff', 'winners.manage')).toBe(true);
     expect(can('staff', 'live_events.manage')).toBe(true);
@@ -20,9 +21,9 @@ describe('matriz de permisos', () => {
     }
   });
 
-  it('el admin tiene todos los permisos y un rol desconocido ninguno', () => {
+  it('el admin tiene todos los permisos menos participar, y un rol desconocido ninguno', () => {
     (Object.keys(PERMISSIONS) as Array<keyof typeof PERMISSIONS>).forEach((p) => {
-      expect(can('admin', p)).toBe(true);
+      expect(can('admin', p)).toBe(p !== 'raffles.participate');
       expect(can('superuser', p)).toBe(false);
       expect(can(null, p)).toBe(false);
     });

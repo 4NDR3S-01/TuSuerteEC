@@ -29,6 +29,7 @@ export function RaffleTicketsView({ data, q }: { data: Awaited<ReturnType<typeof
                 </span>
                 <span className="flex items-center gap-3 text-[color:var(--muted-foreground)]">
                   {ticket.winner && <Badge tone="success">Ganador</Badge>}
+                  {ticket.excluded && <Badge tone="danger">Fuera del sorteo</Badge>}
                   {ticket.source === 'manual_purchase' ? 'Comprado' : 'Por su plan'} · {formatDateTime(ticket.at)}
                 </span>
               </li>

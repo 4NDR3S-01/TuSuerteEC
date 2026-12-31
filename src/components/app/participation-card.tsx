@@ -69,7 +69,8 @@ export function ParticipationCard({ item, brief = false }: { item: Participation
         </div>
       </div>
       {item.prize && <Notice tone="success">{PRIZE_TEXT[item.prize.status] ?? '¡Ganaste!'}</Notice>}
-      {drawn && !item.prize && count > 0 && <p className="text-sm">Esta vez no ganaste.</p>}
+      {item.excluded && <Notice tone="warning" title="Tus boletos no participan">{item.excluded}</Notice>}
+      {drawn && !item.prize && !item.excluded && count > 0 && <p className="text-sm">Esta vez no ganaste.</p>}
       {item.status === 'canceled' ? item.stage.notice && <Notice tone={item.stage.notice.tone}>{item.stage.notice.text}</Notice> : <StageLine info={item.stage} participant />}
       {item.goalPercent !== null && <GoalProgress percent={item.goalPercent} />}
       <div className="space-y-2">

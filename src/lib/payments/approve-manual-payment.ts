@@ -10,6 +10,7 @@ import { revalidatePath } from 'next/cache';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
+import { can } from '../auth/roles';
 import { recordAudit } from '../audit';
 import { formatDate } from '../format';
 import { notify } from '../notify';
@@ -219,6 +220,10 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         const planId = typeof metadata.plan_id === 'string' ? metadata.plan_id : null;
         const plan = planId ? await tx.plans.findUnique({ where: { id: planId } }) : null;
         if (!plan) throw new ReviewError('El plan asociado a este pago ya no existe');
+        const buyer = await tx.profiles.findUniqueOrThrow({ where: { id: transaction.user_id }, select: { role: true } });
+        if (!can(buyer.role, 'raffles.participate')) {
+          throw new ReviewError('Esta persona ahora es del equipo y no participa en sorteos: el plan no le serviría. Rechaza el pago e indica si el dinero llegó para crear la devolución.');
+        }
         const terms = purchasedTerms(metadata, plan);
 
         await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });

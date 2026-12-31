@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { recordAudit, type Actor } from '../audit';
 import { notifyMany } from '../notify';
+import { NOT_EXCLUDED } from './exclude';
 import { createRefund } from '../refunds/service';
 
 type Tx = Prisma.TransactionClient;
@@ -13,9 +14,9 @@ export class CancelError extends Error {}
 /** Personas con boletos o pagos vigentes en el sorteo */
 export async function raffleAudience(tx: Tx, raffleId: string): Promise<string[]> {
   const [entries, payments] = await Promise.all([
-    tx.raffle_entries.findMany({ where: { raffle_id: raffleId }, distinct: ['user_id'], select: { user_id: true } }),
+    tx.raffle_entries.findMany({ where: { raffle_id: raffleId, excluded_at: null }, distinct: ['user_id'], select: { user_id: true } }),
     tx.payment_transactions.findMany({
-      where: { raffle_id: raffleId, status: { in: ['pending', 'approved', 'completed'] } },
+      where: { raffle_id: raffleId, status: { in: ['pending', 'approved', 'completed'] }, ...NOT_EXCLUDED },
       distinct: ['user_id'],
       select: { user_id: true },
     }),
@@ -43,7 +44,7 @@ export async function cancelRaffle(tx: Tx, { raffleId, reason, actor, now }: { r
     data: { status: 'released' },
   });
 
-  const paid = await tx.payment_transactions.findMany({ where: { raffle_id: raffleId, status: { in: ['approved', 'completed'] } }, select: { id: true } });
+  const paid = await tx.payment_transactions.findMany({ where: { raffle_id: raffleId, status: { in: ['approved', 'completed'] }, ...NOT_EXCLUDED }, select: { id: true } });
   for (const { id } of paid) {
     await createRefund(tx, { transactionId: id, reason: `Se canceló el sorteo "${raffle.title}".`, actor });
   }

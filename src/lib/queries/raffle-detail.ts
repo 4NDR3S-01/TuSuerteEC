@@ -92,8 +92,8 @@ export async function loadRaffleSummary(id: string, role: string) {
   if (!raffle || !canOpen(role, raffle.status)) return null;
 
   const [bySource, people] = await Promise.all([
-    prisma.raffle_entries.groupBy({ by: ['entry_source'], where: { raffle_id: id }, _count: true }),
-    prisma.raffle_entries.findMany({ where: { raffle_id: id }, distinct: ['user_id'], select: { user_id: true } }),
+    prisma.raffle_entries.groupBy({ by: ['entry_source'], where: { raffle_id: id, excluded_at: null }, _count: true }),
+    prisma.raffle_entries.findMany({ where: { raffle_id: id, excluded_at: null }, distinct: ['user_id'], select: { user_id: true } }),
   ]);
   const sold = bySource.find((row) => row.entry_source === 'manual_purchase')?._count ?? 0;
   const { min_tickets, prize_cost, extra_costs, live_events, ...visible } = raffle;
@@ -131,9 +131,9 @@ export async function loadRaffleTickets(id: string, params: { q?: string; page: 
   const { page, pages, skip, take } = pageRange(total, params.page);
   const entries = await prisma.raffle_entries.findMany({
     where, skip, take, orderBy: [{ ticket_number: 'asc' }],
-    select: { id: true, ticket_number: true, entry_source: true, is_winner: true, created_at: true, profiles: { select: { full_name: true } } },
+    select: { id: true, ticket_number: true, entry_source: true, is_winner: true, excluded_at: true, created_at: true, profiles: { select: { full_name: true } } },
   });
-  const rows = entries.map((entry) => ({ id: entry.id, number: entry.ticket_number, person: entry.profiles.full_name, source: entry.entry_source, winner: entry.is_winner, at: entry.created_at.toISOString() }));
+  const rows = entries.map((entry) => ({ id: entry.id, number: entry.ticket_number, person: entry.profiles.full_name, source: entry.entry_source, winner: entry.is_winner, excluded: entry.excluded_at !== null, at: entry.created_at.toISOString() }));
   return { rows, total, page, pages } satisfies Page<unknown>;
 }
 
@@ -181,7 +181,7 @@ export async function loadRaffleList(role: string, params: { state?: RaffleFilte
       id: true, title: true, status: true, prize_category: true, image_url: true, end_date: true, draw_date: true, min_tickets: true,
       automation_paused_at: true, pause_reason: true, postponed_count: true, cancel_reason: true,
       winners: { where: { status: { not: 'forfeited' } }, select: { status: true, claim_deadline: true } },
-      _count: { select: { raffle_entries: { where: { entry_source: 'manual_purchase' } }, payment_transactions: { where: { status: 'pending' } } } },
+      _count: { select: { raffle_entries: { where: { entry_source: 'manual_purchase', excluded_at: null } }, payment_transactions: { where: { status: 'pending' } } } },
     },
   });
   const counts = Object.fromEntries(

@@ -17,6 +17,7 @@ import { recordAudit } from '../audit';
 import { enrollActiveSubscribersInRaffle } from '../raffle/entries';
 import { MIN_COMMITMENT_MS } from '../raffle/lifecycle';
 import { raffleAudience } from '../raffle/cancel';
+import { ExclusionError, excludeEntries } from '../raffle/exclude';
 import { CONTACT_RESULTS, OWN_PRIZE, type ContactResult } from '../raffle/contact';
 import { formatDateTime } from '../format';
 import { notify, notifyMany } from '../notify';
@@ -245,6 +246,24 @@ export async function reactivateUser(userId: string): Promise<ActionResult> {
   });
   revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
+}
+
+/** Quita a una persona de un solo sorteo. `refund`: hay que devolverle lo que pagó en él. */
+export async function excludeFromRaffle(userId: string, raffleId: string, reason: string, refund: boolean): Promise<MutationResult> {
+  const result = await guarded('users.manage', 'No se pudo excluir a la persona.', async (admin) => {
+    if (!isUuid(userId) || !isUuid(raffleId)) throw new ValidationError('Elige un sorteo.');
+    const cleanReason = optionalText(reason, 300, 'El motivo') ?? '';
+    if (cleanReason.length < 10) throw new ValidationError('Explica el motivo (al menos 10 caracteres). La persona lo verá.');
+    if (typeof refund !== 'boolean') throw new ValidationError('Indica si hay que devolver el dinero.');
+    try {
+      await prisma.$transaction((tx) => excludeEntries(tx, { raffleId, userId, reason: cleanReason, refund, actor: admin, now: new Date() }), { timeout: 30_000 });
+    } catch (error) {
+      if (error instanceof ExclusionError) throw new ValidationError(error.message);
+      throw error;
+    }
+  });
+  revalidatePath('/', 'layout');
+  return result;
 }
 
 /**

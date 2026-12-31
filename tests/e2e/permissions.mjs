@@ -201,6 +201,7 @@ async function main() {
     ['retryAllMails'],
     ['updateUserRole', fakeId, 'admin'],
     ['suspendUser', fakeId, 'review', null],
+    ['excludeFromRaffle', fakeId, fakeId, 'Motivo de prueba', false],
     ['createPlan', { name: 'P', description: null, price: 1, currency: 'USD', interval: 'month', benefits: null, max_concurrent_raffles: null, is_active: true }],
     ['createDiscountCode', { code: 'HACK', description: null, discount_type: 'percent', value: 50, applies_to: 'all', raffle_id: null, max_uses: null, max_uses_per_user: 1, valid_from: null, valid_until: null, is_active: true }],
     ['updateReferralSettings', { enabled: true, percent: 90, validityDays: 30 }],

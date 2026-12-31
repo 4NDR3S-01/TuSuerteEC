@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, Clock, Sparkles, Trophy } from 'lucide-react';
 import { prisma } from '../../../../../lib/db';
 import { requirePageUser } from '../../../../../lib/auth/get-user';
+import { can } from '../../../../../lib/auth/roles';
+import { TEAM_CANNOT_BUY } from '../../../../../lib/payments/requests';
 import { fetchActivePaymentMethods } from '../../../../../lib/payments/server';
 import { getPublicRaffle } from '../../../../../lib/queries/public';
 import { ENTRY_MODES, PAYMENT_STATUS, formatDateTime, formatPrice, prizeCategory } from '../../../../../lib/raffle/labels';
@@ -98,7 +100,9 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
 
             <GoalProgress percent={raffle.goal_percent} rule={{ postponeDays: raffle.postpone_days, postponed: raffle.postponed_count > 0 }} />
 
-            {isOpen ? (
+            {isOpen && !can(user.role, 'raffles.participate') ? (
+              <Notice tone="info">{TEAM_CANNOT_BUY}</Notice>
+            ) : isOpen ? (
               <>
                 {raffle.entry_mode !== 'tickets_only' && (
                   <Notice tone={subscription ? 'success' : 'info'} icon={Sparkles}>

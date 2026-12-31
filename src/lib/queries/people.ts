@@ -78,11 +78,11 @@ export async function loadPerson(id: string) {
   const ids = shown.map((row) => row.raffle_id);
   const [titles, tickets] = ids.length === 0 ? [[], []] : await Promise.all([
     prisma.raffles.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, status: true } }),
-    prisma.raffle_entries.findMany({ where: { ...mine, raffle_id: { in: ids } }, select: { raffle_id: true, ticket_number: true }, orderBy: { ticket_number: 'asc' }, take: 2000 }),
+    prisma.raffle_entries.findMany({ where: { ...mine, raffle_id: { in: ids } }, select: { raffle_id: true, ticket_number: true, excluded_at: true }, orderBy: { ticket_number: 'asc' }, take: 2000 }),
   ]);
   const raffles = shown.map((row) => {
     const raffle = titles.find((item) => item.id === row.raffle_id);
-    return { id: row.raffle_id, title: raffle?.title ?? 'Sorteo', status: raffle?.status ?? '', count: row._count, tickets: tickets.filter((ticket) => ticket.raffle_id === row.raffle_id).map((ticket) => ticket.ticket_number) };
+    return { id: row.raffle_id, title: raffle?.title ?? 'Sorteo', status: raffle?.status ?? '', count: row._count, excluded: tickets.some((ticket) => ticket.raffle_id === row.raffle_id && ticket.excluded_at !== null), tickets: tickets.filter((ticket) => ticket.raffle_id === row.raffle_id).map((ticket) => ticket.ticket_number) };
   });
   const entries = entryCounts.reduce((sum, row) => sum + row._count, 0);
 

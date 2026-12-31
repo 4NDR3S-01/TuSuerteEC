@@ -281,6 +281,9 @@ model raffle_entries {
   is_winner              Boolean  @default(false)
   /// Participa en el sorteo. Vacío hasta el cierre, cuando la lista queda fija
   eligible               Boolean?
+  /// Quitado del sorteo antes del cierre por incumplir las bases
+  excluded_at            DateTime? @db.Timestamptz(6)
+  excluded_reason        String?
   created_at             DateTime @default(now()) @db.Timestamptz(6)
 
   raffles              raffles               @relation(fields: [raffle_id], references: [id], onDelete: Restrict)

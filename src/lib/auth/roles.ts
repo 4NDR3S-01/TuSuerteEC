@@ -7,8 +7,8 @@ export const USER_ROLES: readonly UserRole[] = ['participant', 'staff', 'admin']
  * y la interfaz solo la usa para decidir qué mostrar.
  */
 export const PERMISSIONS = {
-  // Participante
-  'raffles.participate': ['participant', 'staff', 'admin'],
+  // Participante. El equipo no compra ni participa: organiza los sorteos
+  'raffles.participate': ['participant'],
   // Operación (staff)
   'staff_panel.access': ['staff', 'admin'],
   'payments.review': ['staff', 'admin'],

@@ -1,5 +1,8 @@
 import { prisma, toPlain } from '../../../../lib/db';
 import { requirePageUser } from '../../../../lib/auth/get-user';
+import { can } from '../../../../lib/auth/roles';
+import { TEAM_CANNOT_BUY } from '../../../../lib/payments/requests';
+import { Notice } from '../../../../components/ui/kit';
 import { fetchActivePaymentMethods } from '../../../../lib/payments/server';
 import { daysLostOnPlanChange } from '../../../../lib/subscriptions/lifecycle';
 import { loadPlanPayments } from '../../../../lib/queries/participations';
@@ -29,6 +32,7 @@ export default async function PlanesPage() {
 
   return (
     <div className="space-y-10">
+    {!can(user.role, 'raffles.participate') && <Notice tone="info">{TEAM_CANNOT_BUY}</Notice>}
     <PlansPage
       plans={toPlain(plans)}
       activeSubscription={

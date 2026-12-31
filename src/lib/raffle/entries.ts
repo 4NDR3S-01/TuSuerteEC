@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
+import { can } from '../auth/roles';
+import { isExcluded } from './exclude';
 import { concurrentLimit, currentPeriod } from '../subscriptions/terms';
 
 type Tx = Prisma.TransactionClient;
@@ -46,6 +48,9 @@ export async function createRaffleEntrySafe(tx: Tx, params: CreateEntryParams) {
   const accepts = raffle.status === 'active' || (raffle.status === 'verifying' && params.entrySource === 'manual_purchase');
   if (!accepts) {
     throw new Error('El sorteo no está activo');
+  }
+  if (await isExcluded(tx, params.raffleId, params.userId)) {
+    throw new Error('la persona fue excluida de este sorteo. Rechaza el pago e indica si el dinero llegó para crear la devolución');
   }
 
   if (raffle.max_entries_per_user) {
@@ -161,6 +166,7 @@ export async function enrollPendingSubscribers(now: Date): Promise<void> {
           WHERE e.user_id = s.user_id AND e.entry_source = 'subscription' AND r.status IN ('active', 'verifying')) AS taken
       FROM subscriptions s
       JOIN users u ON u.id = s.user_id AND u.suspended_at IS NULL
+      JOIN profiles person ON person.id = s.user_id AND person.role = 'participant'
       LEFT JOIN plans p ON p.id = s.plan_id
       LEFT JOIN LATERAL (
         SELECT true AS found, sp.max_concurrent_raffles FROM subscription_periods sp
@@ -176,7 +182,7 @@ export async function enrollPendingSubscribers(now: Date): Promise<void> {
     WHERE r.status = 'active' AND r.entry_mode <> 'tickets_only' AND r.automation_paused_at IS NULL
       AND r.draw_date > ${now} AND (r.end_date IS NULL OR r.end_date > ${now})
       AND (COALESCE(s.max_concurrent, 0) <= 0 OR s.taken < s.max_concurrent)
-      AND NOT EXISTS (SELECT 1 FROM raffle_entries e WHERE e.raffle_id = r.id AND e.user_id = s.user_id AND e.entry_source = 'subscription')
+      AND NOT EXISTS (SELECT 1 FROM raffle_entries e WHERE e.raffle_id = r.id AND e.user_id = s.user_id AND (e.entry_source = 'subscription' OR e.excluded_at IS NOT NULL))
       AND (COALESCE(r.max_entries_per_user, 0) <= 0
         OR (SELECT COUNT(*) FROM raffle_entries e WHERE e.raffle_id = r.id AND e.user_id = s.user_id) < r.max_entries_per_user)
     ORDER BY r.draw_date, r.id, s.user_id
@@ -190,6 +196,9 @@ async function enrollUserInRaffle(raffleId: string, userId: string, subscription
     return await prisma.$transaction(async (tx) => {
       // Serializa inscripciones simultáneas del mismo usuario (límite de sorteos simultáneos)
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`enroll:${userId}`}))`;
+      // El equipo no participa, aunque conserve un plan
+      const person = await tx.profiles.findUnique({ where: { id: userId }, select: { role: true } });
+      if (!can(person?.role, 'raffles.participate')) return false;
       const alreadyEnrolled = await tx.raffle_entries.count({
         where: { raffle_id: raffleId, user_id: userId, entry_source: 'subscription' },
       });

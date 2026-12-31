@@ -17,9 +17,9 @@ export const MIN_COMMITMENT_MS = HOUR_MS;
 
 export type AdvanceOutcome = 'none' | 'verifying' | 'waiting_review' | 'postponed' | 'closed' | 'canceled' | 'drawn' | 'completed';
 
-/** Boletos comprados: los automáticos de suscriptores no cuentan para la meta */
+/** Boletos comprados: los automáticos de suscriptores y los excluidos no cuentan para la meta */
 export function soldTickets(db: Tx | typeof prisma, raffleId: string): Promise<number> {
-  return db.raffle_entries.count({ where: { raffle_id: raffleId, entry_source: 'manual_purchase' } });
+  return db.raffle_entries.count({ where: { raffle_id: raffleId, entry_source: 'manual_purchase', excluded_at: null } });
 }
 
 /**
@@ -80,6 +80,7 @@ async function settleSale(tx: Tx, raffle: raffles, now: Date): Promise<AdvanceOu
     tx.raffle_entries.count({
       where: {
         raffle_id: raffle.id,
+        excluded_at: null,
         ...(raffle.entry_mode === 'subscribers_only' ? { entry_source: 'subscription' } : {}),
         ...(raffle.entry_mode === 'tickets_only' ? { entry_source: 'manual_purchase' } : {}),
       },

@@ -27,7 +27,7 @@ function loadResults() {
       prize_description: true,
       drawn_at: true,
       total_winners: true,
-      _count: { select: { raffle_entries: true } },
+      _count: { select: { raffle_entries: { where: { excluded_at: null } } } },
       winners: {
         orderBy: { prize_position: "asc" },
         select: { id: true, status: true, prize_position: true, raffle_entries: { select: { ticket_number: true } }, profiles: { select: { full_name: true } } },

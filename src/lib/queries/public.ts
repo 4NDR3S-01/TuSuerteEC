@@ -39,7 +39,7 @@ const PUBLIC_RAFFLE_SELECT = {
   closed_at: true,
   drawn_at: true,
   created_at: true,
-  _count: { select: { raffle_entries: true } },
+  _count: { select: { raffle_entries: { where: { excluded_at: null } } } },
 } satisfies Prisma.rafflesSelect;
 
 /** Estados que el público puede ver (los borradores son internos) */
@@ -57,7 +57,7 @@ async function toPublic(rows: QueryRow[]) {
   const selling = (row: QueryRow) => ['active', 'verifying'].includes(row.status);
   const withGoal = rows.filter((row) => selling(row) && row.min_tickets && row.entry_mode !== 'subscribers_only').map((row) => row.id);
   const [sold, settings] = await Promise.all([
-    prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: { raffle_id: { in: withGoal }, entry_source: 'manual_purchase' }, _count: true }),
+    prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: { raffle_id: { in: withGoal }, entry_source: 'manual_purchase', excluded_at: null }, _count: true }),
     getRaffleSettings(),
   ]);
   const soldById = new Map(sold.map((row) => [row.raffle_id, row._count]));

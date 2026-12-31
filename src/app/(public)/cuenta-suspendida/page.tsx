@@ -27,7 +27,7 @@ export default async function SuspendedAccountPage() {
     loadOpenPrizes(user.id, new Date()),
     prisma.refunds.findMany({ where: { ...mine, status: { in: ["requested", "ready"] } }, orderBy: { created_at: "asc" } }),
     prisma.raffle_entries.findMany({
-      where: { ...mine, raffles: { status: { in: ["active", "verifying", "closed"] } } },
+      where: { ...mine, excluded_at: null, raffles: { status: { in: ["active", "verifying", "closed"] } } },
       orderBy: { ticket_number: "asc" },
       select: { ticket_number: true, raffles: { select: { id: true, title: true, draw_date: true } } },
     }),

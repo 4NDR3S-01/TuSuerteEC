@@ -124,11 +124,13 @@ describe('revisión de pagos', () => {
   });
 
   it('nadie revisa sus propios pagos (separación de funciones)', async () => {
-    const admin = await createUser('admin');
+    // Envió el pago antes de entrar al equipo
+    const member = await createUser();
     const method = await createPaymentMethod();
     const raffle = await createRaffle();
-    actAs(admin);
+    actAs(member);
     const request = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    await prisma.profiles.update({ where: { id: member.id }, data: { role: 'admin' } });
     const result = await approveManualPayment({ transactionId: request.transactionId as string });
     expect(result).toMatchObject({ success: false });
     expect(result.error).toMatch(/propio/);

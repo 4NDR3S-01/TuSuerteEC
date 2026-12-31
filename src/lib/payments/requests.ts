@@ -4,10 +4,12 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { recordAudit } from '../audit';
 import type { User } from '../auth/get-user';
+import { can } from '../auth/roles';
 import { formatPrice, plural } from '../format';
 import { notify } from '../notify';
 import { isUuid } from '../queries/page';
 import { ticketsHeldOrPending } from '../raffle/entries';
+import { isExcluded } from '../raffle/exclude';
 import { daysLostOnPlanChange } from '../subscriptions/lifecycle';
 import { planTerms } from '../subscriptions/terms';
 import { DiscountError, resolveDiscount, type DiscountScope } from '../marketing/discounts';
@@ -24,6 +26,12 @@ export class PaymentRequestError extends Error {}
 
 export const MAX_TICKETS_PER_REQUEST = 100;
 export const MAX_PENDING_REQUESTS_PER_RAFFLE = 3;
+
+export const TEAM_CANNOT_BUY = 'Eres parte del equipo que organiza los sorteos: no puedes comprar boletos ni planes.';
+
+function requireParticipant(user: User) {
+  if (!can(user.role, 'raffles.participate')) throw new PaymentRequestError(TEAM_CANNOT_BUY);
+}
 
 export type PaymentProof = {
   paymentMethodId: string;
@@ -140,6 +148,7 @@ export async function loadPurchasableRaffle(raffleId: string, db: Tx | typeof pr
 }
 
 export async function createRafflePaymentRequest(user: User, raffleId: string, input: RafflePurchaseInput) {
+  requireParticipant(user);
   const tickets = Number(input.tickets);
   if (!Number.isInteger(tickets) || tickets < 1 || tickets > MAX_TICKETS_PER_REQUEST) {
     throw new PaymentRequestError(`Puedes solicitar entre 1 y ${MAX_TICKETS_PER_REQUEST} boletos por pago.`);
@@ -157,6 +166,7 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
       const raffle = await loadPurchasableRaffle(id, tx);
       const subtotal = fromCents(toCents(raffle.ticket_price) * tickets);
 
+      if (await isExcluded(tx, raffle.id, user.id)) throw new PaymentRequestError('Tu participación en este sorteo fue excluida. Si crees que es un error, contáctanos.');
       const held = await ticketsHeldOrPending(tx, raffle.id, user.id);
       if (held.pendingRequests >= MAX_PENDING_REQUESTS_PER_RAFFLE) {
         throw new PaymentRequestError('Tienes varios pagos en revisión para este sorteo. Espera a que los verifiquemos.');
@@ -233,6 +243,7 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
 // ---------------------------------------------------------------------------
 
 export async function createPlanPaymentRequest(user: User, planId: string, input: PaymentProof & { acceptsLosingDays?: boolean }) {
+  requireParticipant(user);
   const id = String(planId ?? '');
   if (!isUuid(id)) throw new PaymentRequestError('El plan seleccionado no está disponible.');
   const method = await loadPaymentMethod(input.paymentMethodId, 'plans');

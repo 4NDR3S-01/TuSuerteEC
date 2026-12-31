@@ -56,6 +56,7 @@ export const AUDIT_ACTIONS: Record<string, Phrase> = {
   'raffle.cancel': because('canceló el sorteo'),
   'raffle.pause': because('pausó el sorteo'),
   'raffle.resume': 'reanudó el sorteo',
+  'raffle.exclude': because('excluyó a una persona del sorteo'),
   'raffle.complete': 'finalizó el sorteo',
   'winner.contact': 'registró un intento de contacto con un ganador',
   'winner.contacted': 'registró un contacto con el ganador',
