@@ -528,9 +528,18 @@ model uploads {
   sha256      String?
   created_at  DateTime @default(now()) @db.Timestamptz(6)
 
-  owner profiles @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  owner profiles      @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  file  upload_files?
 
   @@index([owner_id])
+}
+
+/// Contenido del archivo cuando el servidor no tiene disco propio (ver src/lib/file-store.ts)
+model upload_files {
+  file_name String @id
+  data      Bytes
+
+  upload uploads @relation(fields: [file_name], references: [file_name], onDelete: Cascade)
 }
 
 // ---------------------------------------------------------------------------

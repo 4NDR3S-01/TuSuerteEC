@@ -1,9 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { getAccountHolder } from '../../../lib/auth/get-user';
 import { prisma } from '../../../lib/db';
+import { filesInDatabase, saveUpload } from '../../../lib/file-store';
 import { ImageError, MIN_PRIZE_SIDE, PHOTO_FOLDERS, prepareVariants, processImage } from '../../../lib/images';
 import { checkRateLimit } from '../../../lib/security/rate-limit';
 import {
@@ -11,12 +10,14 @@ import {
   IMAGE_ONLY_FOLDERS,
   MAX_UPLOAD_BYTES,
   UPLOAD_FOLDERS,
-  UPLOADS_DIR,
   isUploadFolder,
   sniffMimeType,
 } from '../../../lib/uploads';
 
 export const runtime = 'nodejs';
+
+/** Con los archivos en la base, lo que una persona puede subir en un día (el espacio es limitado) */
+const DAILY_CLIENT_BYTES = 40 * 1024 * 1024;
 
 export async function POST(request: Request) {
   const user = await getAccountHolder();
@@ -66,6 +67,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'El archivo está vacío o supera el tamaño máximo de 10 MB' }, { status: 400 });
   }
 
+  if (filesInDatabase() && user.role === 'participant') {
+    const today = await prisma.uploads.aggregate({ where: { owner_id: user.id, created_at: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } }, _sum: { size: true } });
+    if ((today._sum.size ?? 0) + file.size > DAILY_CLIENT_BYTES) {
+      return NextResponse.json({ error: 'Subiste demasiados archivos hoy. Intenta mañana.' }, { status: 429 });
+    }
+  }
+
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mimeType = sniffMimeType(bytes);
   const extension = mimeType ? ALLOWED_MIME_TYPES[mimeType] : undefined;
@@ -95,15 +103,12 @@ export async function POST(request: Request) {
   }
 
   const fileName = `${randomUUID()}.${storedExtension}`;
-  const targetDir = path.join(UPLOADS_DIR, folder);
-  await mkdir(targetDir, { recursive: true });
-  await writeFile(path.join(targetDir, fileName), storedBytes);
+  await saveUpload(
+    { owner_id: user.id, folder, file_name: fileName, mime_type: storedMime, size: storedBytes.byteLength, sha256: folder === 'payment-receipts' ? createHash('sha256').update(storedBytes).digest('hex') : null, ...measures },
+    storedBytes,
+  );
   // Si no se puede adelantar, la foto sigue sirviendo: se crea la primera vez que se pida
   if (PHOTO_FOLDERS.includes(folder)) await prepareVariants(folder, fileName).catch(() => undefined);
-
-  await prisma.uploads.create({
-    data: { owner_id: user.id, folder, file_name: fileName, mime_type: storedMime, size: storedBytes.byteLength, sha256: folder === 'payment-receipts' ? createHash('sha256').update(storedBytes).digest('hex') : null, ...measures },
-  });
 
   return NextResponse.json({ url: `/api/files/${folder}/${fileName}`, ...measures });
 }

@@ -70,6 +70,21 @@ async function main() {
   assert((await failed.count()) === 0, 'El aviso de la dañada se puede descartar');
   console.log('✔ tres fotos a la vez, una dañada');
 
+  // Una foto más pesada de lo que acepta Vercel (4,5 MB) se reduce antes de enviarla
+  const heavy = await sharp({ create: { width: 3200, height: 2400, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 30 } } }).jpeg({ quality: 95 }).toBuffer();
+  assert(heavy.length > 4_500_000, 'La foto de prueba es pesada');
+  const [sent] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith('/api/upload')),
+    page.locator('input[type=file]').setInputFiles([{ name: 'pesada.jpg', mimeType: 'image/jpeg', buffer: heavy }]),
+  ]);
+  assert(sent.status() === 200, `La foto pesada se sube (${sent.status()})`);
+  const weight = Number((await sent.request().allHeaders())['content-length']);
+  assert(weight > 0 && weight < 4_500_000, `Se envía reducida (${weight})`);
+  await page.getByText('Foto 3', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Quitar: foto 3' }).click();
+  await page.getByText('Foto 3', { exact: true }).waitFor({ state: 'detached' });
+  console.log('✔ una foto pesada se reduce y se sube');
+
   // 2. Textos y orden con teclado; el foco sigue a la foto
   // Las fotos terminan de subir en cualquier orden: cada texto se pone según su indicador
   for (const [badge, caption] of [['Se mostrará a pantalla completa', 'Frente'], ['Flotará sobre el color', 'Con transparencia']]) {

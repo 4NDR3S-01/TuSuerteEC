@@ -1,12 +1,11 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '../../../../lib/auth/get-user';
 import { can } from '../../../../lib/auth/roles';
 import { prisma } from '../../../../lib/db';
+import { readUpload } from '../../../../lib/file-store';
 import { IMAGE_WIDTHS } from '../../../../lib/image-url';
 import { PHOTO_FOLDERS, readVariant } from '../../../../lib/images';
-import { ALLOWED_MIME_TYPES, PRIVATE_UPLOAD_FOLDERS, UPLOADS_DIR, isStoredFileName, isUploadFolder, type UploadFolder } from '../../../../lib/uploads';
+import { ALLOWED_MIME_TYPES, PRIVATE_UPLOAD_FOLDERS, isStoredFileName, isUploadFolder, type UploadFolder } from '../../../../lib/uploads';
 
 export const runtime = 'nodejs';
 
@@ -62,11 +61,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
   }
 
   try {
-    const data = variantWidth ? await readVariant(folder, fileName, variantWidth) : await readFile(path.join(UPLOADS_DIR, folder, fileName));
+    const data = variantWidth ? await readVariant(folder, fileName, variantWidth) : await readUpload(folder, fileName);
     return new NextResponse(new Uint8Array(data), {
       headers: {
         'Content-Type': variantWidth ? 'image/webp' : contentType,
         'Cache-Control': isPrivate ? 'private, no-store' : 'public, max-age=31536000, immutable',
+        // Vercel guarda la foto pública y no vuelve a pedirla a la base en cada visita
+        ...(isPrivate ? {} : { 'CDN-Cache-Control': 'public, max-age=31536000' }),
         'X-Content-Type-Options': 'nosniff',
         // Un PDF se descarga en vez de abrirse dentro del sitio
         'Content-Disposition': contentType === 'application/pdf' ? `attachment; filename="${fileName}"` : 'inline',

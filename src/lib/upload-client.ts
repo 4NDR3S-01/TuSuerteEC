@@ -1,11 +1,17 @@
 'use client';
 
+import { MAX_SEND_BYTES, shrinkForUpload } from './shrink-image';
 import type { UploadFolder } from './uploads';
+
+/** El servidor puede cortar un envío muy pesado sin explicar por qué */
+const failure = (status: number, error?: string) =>
+  new Error(error ?? (status === 413 ? 'El archivo pesa demasiado. Usa uno de menos de 4 MB.' : 'No se pudo subir el archivo'));
 
 /** Sube un archivo al servidor y devuelve la URL pública para guardarla en la base de datos */
 export async function uploadFile(file: Blob, folder: UploadFolder, fileName = 'archivo'): Promise<string> {
+  const ready = file instanceof File ? await shrinkForUpload(file) : file;
   const formData = new FormData();
-  formData.append('file', file, file instanceof File ? file.name : fileName);
+  formData.append('file', ready, ready instanceof File ? ready.name : fileName);
   formData.append('folder', folder);
 
   const response = await fetch('/api/upload', { method: 'POST', body: formData }).catch(() => {
@@ -14,7 +20,7 @@ export async function uploadFile(file: Blob, folder: UploadFolder, fileName = 'a
   const body = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
 
   if (!response.ok || !body.url) {
-    throw new Error(body.error ?? 'No se pudo subir el archivo');
+    throw failure(response.status, body.error);
   }
 
   return body.url;
@@ -32,7 +38,7 @@ export function parseUploadResponse(status: number, text: string): UploadedPhoto
     // Respuesta sin cuerpo válido: se informa abajo
   }
   if (status >= 200 && status < 300 && body.url) return { url: body.url, transparent: typeof body.transparent === 'boolean' ? body.transparent : null };
-  throw new Error(body.error ?? 'No se pudo subir el archivo');
+  throw failure(status, body.error);
 }
 
 /** Sin avance en el envío (conexión lenta o caída) se da por detenida. Es por inactividad, no un total: 10 MB tardan lo que tarden. */
@@ -42,6 +48,7 @@ export const STALL_PROCESS_MS = 90_000;
 
 /** Sube una foto y avisa el avance (0 a 1). `fetch` no lo da, por eso se usa XMLHttpRequest. Con `signal` se puede cancelar. */
 export function uploadPhoto(file: File, folder: UploadFolder, onProgress: (sent: number) => void, signal?: AbortSignal): Promise<UploadedPhoto> {
+  if (file.size > MAX_SEND_BYTES) return shrinkForUpload(file).then((ready) => uploadPhoto(ready, folder, onProgress, signal));
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('Subida cancelada.'));
     const formData = new FormData();

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { FileText, ImageUp, X } from 'lucide-react';
+import { MAX_SEND_BYTES } from '../../lib/shrink-image';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf';
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -14,7 +15,7 @@ type Props = {
   error?: string | null;
 };
 
-/** Selector del comprobante con vista previa (imagen o PDF, máximo 10 MB) */
+/** Selector del comprobante con vista previa (imagen de hasta 10 MB o PDF de hasta 4 MB) */
 export function ReceiptInput({ id, file, onChange, required, error }: Props) {
   const [preview, setPreview] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -38,6 +39,11 @@ export function ReceiptInput({ id, file, onChange, required, error }: Props) {
     }
     if (selected.size > MAX_BYTES) {
       setLocalError('El archivo supera los 10 MB.');
+      return;
+    }
+    // Las fotos pesadas se reducen al enviarlas; un PDF o un GIF, no
+    if (selected.size > MAX_SEND_BYTES && ['application/pdf', 'image/gif'].includes(selected.type)) {
+      setLocalError('El archivo supera los 4 MB. Usa uno más liviano o una foto.');
       return;
     }
     onChange(selected);
@@ -77,7 +83,7 @@ export function ReceiptInput({ id, file, onChange, required, error }: Props) {
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-[color:var(--border-strong)] p-6 text-center hover:border-[color:var(--accent)] focus-within:border-[color:var(--accent)]">
           <ImageUp className="size-7 text-[color:var(--accent-text)]" aria-hidden />
           <span className="text-sm font-semibold">Toca para subir la foto o el PDF del comprobante</span>
-          <span className="text-xs text-[color:var(--muted-foreground)]">JPG, PNG, WEBP o PDF · máximo 10 MB</span>
+          <span className="text-xs text-[color:var(--muted-foreground)]">Foto de hasta 10 MB o PDF de hasta 4 MB</span>
           <input id={id} type="file" accept={ACCEPT} aria-invalid={Boolean(message)} className="sr-only" onChange={(event) => select(event.target.files?.[0])} />
         </label>
       )}

@@ -3,21 +3,22 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { prisma } from './db';
+import { readUpload, variantsDir } from './file-store';
 import { START_WIDTH } from './image-url';
-import { UPLOADS_DIR, fileNameFromUrl, safeStoredFileUrl, type UploadFolder } from './uploads';
+import { fileNameFromUrl, safeStoredFileUrl, type UploadFolder } from './uploads';
 
 /** Lado mayor mínimo de la foto de un premio */
 export const MIN_PRIZE_SIDE = 800;
 /** Lado mayor máximo que se conserva al subir */
 export const MAX_IMAGE_SIDE = 3000;
+/** Peso máximo de una foto guardada: Vercel no entrega respuestas de más de 4,5 MB */
+const MAX_STORED_BYTES = 4_000_000;
 
 /** Carpetas de fotos públicas: se limpian al subir y se sirven por ancho */
 export const PHOTO_FOLDERS: readonly UploadFolder[] = ['raffle-prizes', 'winners-photos'];
 
 /** Cómo se guardan las versiones reducidas. En las chicas importa más que lleguen rápido. */
 const variantFormat = (width: number) => (width <= START_WIDTH ? { quality: 60, effort: 6 } : { quality: 78 });
-
-const VARIANTS_DIR = path.join(UPLOADS_DIR, '.variants');
 
 export class ImageError extends Error {}
 
@@ -32,11 +33,17 @@ export async function processImage(bytes: Uint8Array, opts: { minSide?: number }
   let height: number;
   let transparent: boolean;
   try {
-    const result = await sharp(bytes)
-      .rotate()
-      .resize({ width: MAX_IMAGE_SIDE, height: MAX_IMAGE_SIDE, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 88 })
-      .toBuffer({ resolveWithObject: true });
+    const encode = (quality: number) =>
+      sharp(bytes)
+        .rotate()
+        .resize({ width: MAX_IMAGE_SIDE, height: MAX_IMAGE_SIDE, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality })
+        .toBuffer({ resolveWithObject: true });
+    let result = await encode(88);
+    for (const quality of [75, 60, 45]) {
+      if (result.data.byteLength <= MAX_STORED_BYTES) break;
+      result = await encode(quality);
+    }
     output = result.data;
     width = result.info.width;
     height = result.info.height;
@@ -56,7 +63,7 @@ export async function processImage(bytes: Uint8Array, opts: { minSide?: number }
  * `folder` y `fileName` deben venir ya validados (`isUploadFolder`, `isStoredFileName`).
  */
 export async function readVariant(folder: UploadFolder, fileName: string, width: number): Promise<Buffer> {
-  const variantDir = path.join(VARIANTS_DIR, folder);
+  const variantDir = path.join(variantsDir(), folder);
   // La calidad va en el nombre: si cambia, las versiones anteriores dejan de usarse
   const format = variantFormat(width);
   const variantPath = path.join(variantDir, `${fileName.replace(/\.[a-z]+$/, '')}-${width}-q${format.quality}.webp`);
@@ -66,7 +73,7 @@ export async function readVariant(folder: UploadFolder, fileName: string, width:
     // Todavía no existe: se crea
   }
 
-  const original = await readFile(path.join(UPLOADS_DIR, folder, fileName));
+  const original = await readUpload(folder, fileName);
   const data = await sharp(original)
     .rotate()
     .resize({ width, withoutEnlargement: true })
@@ -101,7 +108,7 @@ export async function imageInfo(url: string, folder: UploadFolder): Promise<{ wi
   }
 
   try {
-    const file = sharp(await readFile(path.join(UPLOADS_DIR, folder, fileName)));
+    const file = sharp(await readUpload(folder, fileName));
     const { width, height } = await file.metadata();
     if (!width || !height) return null;
     const info = { width, height, transparent: !(await file.stats()).isOpaque };
