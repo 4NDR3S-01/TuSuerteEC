@@ -4,6 +4,7 @@ import type { PublicRaffle } from '../../lib/queries/public';
 import { prizeCategory } from '../../lib/raffle/labels';
 import { publicState } from '../../lib/raffle/public-state';
 import { drawSentence, openingAction, prizeFigure } from '../../lib/site/opening';
+import { widestWord } from '../../lib/site/title-scale';
 import { GoalProgress } from './goal-progress';
 import { PrizeImage } from './prize-image';
 
@@ -31,7 +32,7 @@ export function RaffleTicket({ raffle, now, detailed = false }: { raffle: Public
         {photo && <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt="" sizes="(max-width: 767px) 100vw, 60vw" />}
       </div>
       <div className="more-raffle-ticket">
-        <div className="min-w-0">
+        <div className="more-raffle-name" style={{ '--word': widestWord(raffle.title).toFixed(2) } as CSSProperties}>
           <h3><Link href={`/sorteos/${raffle.id}`}>{raffle.title}</Link></h3>
           {/* La foto ocupa el lugar de la cifra */}
           {figure && photo && <p className="font-bold">{figure} {each}</p>}

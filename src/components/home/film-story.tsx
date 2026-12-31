@@ -145,6 +145,8 @@ export function FilmStory({ panels, anchorId, opening = false }: FilmStoryProps)
     const start = () => {
       stop();
       if (!plays.matches) return;
+      // Faltó algún archivo, pero no los de la película
+      delete document.documentElement.dataset.failed;
       let current = timeAt(progress());
       let last = 0;
       let frame = 0;

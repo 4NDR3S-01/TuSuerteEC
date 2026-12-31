@@ -158,12 +158,30 @@ model subscriptions {
   created_at           DateTime  @default(now()) @db.Timestamptz(6)
   updated_at           DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  profiles             profiles               @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  plans                plans?                 @relation(fields: [plan_id], references: [id])
+  profiles             profiles               @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  plans                plans?                 @relation(fields: [plan_id], references: [id], onDelete: Restrict)
   raffle_entries       raffle_entries[]
   payment_transactions payment_transactions[]
+  periods              subscription_periods[]
 
   @@index([user_id, status])
+}
+
+/// Lo que se compró en cada período: editar el plan después no lo cambia
+model subscription_periods {
+  id                     String   @id @default(uuid()) @db.Uuid
+  subscription_id        String   @db.Uuid
+  payment_transaction_id String?  @unique @db.Uuid
+  starts_at              DateTime @db.Timestamptz(6)
+  ends_at                DateTime @db.Timestamptz(6)
+  /// Vacío: sin límite
+  max_concurrent_raffles Int?
+  created_at             DateTime @default(now()) @db.Timestamptz(6)
+
+  subscriptions        subscriptions         @relation(fields: [subscription_id], references: [id], onDelete: Restrict)
+  payment_transactions payment_transactions? @relation(fields: [payment_transaction_id], references: [id], onDelete: Restrict)
+
+  @@index([subscription_id, starts_at])
 }
 
 // ---------------------------------------------------------------------------
@@ -261,10 +279,10 @@ model raffle_entries {
   eligible               Boolean?
   created_at             DateTime @default(now()) @db.Timestamptz(6)
 
-  raffles              raffles               @relation(fields: [raffle_id], references: [id], onDelete: Cascade)
-  profiles             profiles              @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  subscriptions        subscriptions?        @relation(fields: [subscription_id], references: [id])
-  payment_transactions payment_transactions? @relation(fields: [payment_transaction_id], references: [id], onDelete: SetNull)
+  raffles              raffles               @relation(fields: [raffle_id], references: [id], onDelete: Restrict)
+  profiles             profiles              @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  subscriptions        subscriptions?        @relation(fields: [subscription_id], references: [id], onDelete: Restrict)
+  payment_transactions payment_transactions? @relation(fields: [payment_transaction_id], references: [id], onDelete: Restrict)
   winners              winners[]
 
   @@unique([raffle_id, ticket_number])
@@ -301,9 +319,9 @@ model winners {
   created_at         DateTime  @default(now()) @db.Timestamptz(6)
   updated_at         DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  raffles        raffles         @relation(fields: [raffle_id], references: [id], onDelete: Cascade)
-  profiles       profiles        @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  raffle_entries raffle_entries? @relation(fields: [entry_id], references: [id], onDelete: SetNull)
+  raffles        raffles         @relation(fields: [raffle_id], references: [id], onDelete: Restrict)
+  profiles       profiles        @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  raffle_entries raffle_entries? @relation(fields: [entry_id], references: [id], onDelete: Restrict)
 
   @@index([raffle_id])
   @@index([status])
@@ -379,6 +397,8 @@ model payment_transactions {
   subscription_id   String?   @db.Uuid
   receipt_reference String?
   receipt_url       String?
+  /// SHA-256 del archivo: descubre el mismo comprobante enviado con otra referencia
+  receipt_hash      String?
   status            String    @default("pending")
   metadata          Json?
   admin_comment     String?
@@ -390,20 +410,22 @@ model payment_transactions {
   created_at        DateTime  @default(now()) @db.Timestamptz(6)
   updated_at        DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  profiles            profiles              @relation("transaction_user", fields: [user_id], references: [id], onDelete: Cascade)
-  reviewer            profiles?             @relation("transaction_reviewer", fields: [reviewed_by], references: [id])
-  payment_methods     payment_methods       @relation(fields: [payment_method_id], references: [id])
-  raffles             raffles?              @relation(fields: [raffle_id], references: [id], onDelete: SetNull)
-  subscriptions       subscriptions?        @relation(fields: [subscription_id], references: [id], onDelete: SetNull)
-  discount_codes      discount_codes?       @relation(fields: [discount_code_id], references: [id], onDelete: SetNull)
+  profiles            profiles              @relation("transaction_user", fields: [user_id], references: [id], onDelete: Restrict)
+  reviewer            profiles?             @relation("transaction_reviewer", fields: [reviewed_by], references: [id], onDelete: Restrict)
+  payment_methods     payment_methods       @relation(fields: [payment_method_id], references: [id], onDelete: Restrict)
+  raffles             raffles?              @relation(fields: [raffle_id], references: [id], onDelete: Restrict)
+  subscriptions       subscriptions?        @relation(fields: [subscription_id], references: [id], onDelete: Restrict)
+  discount_codes      discount_codes?       @relation(fields: [discount_code_id], references: [id], onDelete: Restrict)
   raffle_entries      raffle_entries[]
   discount_redemption discount_redemptions?
   refund              refunds?
+  subscription_period subscription_periods?
 
   @@index([status])
   @@index([raffle_id, status])
   @@index([user_id])
   @@index([payment_method_id, receipt_reference])
+  @@index([receipt_hash])
 }
 
 // ---------------------------------------------------------------------------
@@ -416,7 +438,7 @@ model raffle_draw_secrets {
   seed       String
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
-  raffles raffles @relation(fields: [raffle_id], references: [id], onDelete: Cascade)
+  raffles raffles @relation(fields: [raffle_id], references: [id], onDelete: Restrict)
 }
 
 // ---------------------------------------------------------------------------
@@ -453,6 +475,8 @@ model uploads {
   width       Int?
   height      Int?
   transparent Boolean?
+  /// SHA-256 del contenido (solo comprobantes de pago)
+  sha256      String?
   created_at  DateTime @default(now()) @db.Timestamptz(6)
 
   owner profiles @relation(fields: [owner_id], references: [id], onDelete: Cascade)
@@ -520,9 +544,9 @@ model discount_redemptions {
   created_at     DateTime @default(now()) @db.Timestamptz(6)
   updated_at     DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
-  discount_codes       discount_codes       @relation(fields: [code_id], references: [id], onDelete: Cascade)
-  profiles             profiles             @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  payment_transactions payment_transactions @relation(fields: [transaction_id], references: [id], onDelete: Cascade)
+  discount_codes       discount_codes       @relation(fields: [code_id], references: [id], onDelete: Restrict)
+  profiles             profiles             @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  payment_transactions payment_transactions @relation(fields: [transaction_id], references: [id], onDelete: Restrict)
 
   @@index([code_id, status])
   @@index([user_id])
@@ -530,12 +554,17 @@ model discount_redemptions {
 
 /// Una recompensa por cada usuario referido (al aprobarse su primer pago)
 model referral_rewards {
-  id               String   @id @default(uuid()) @db.Uuid
-  referrer_id      String   @db.Uuid
-  referred_user_id String   @unique @db.Uuid
-  discount_code_id String?  @unique @db.Uuid
-  transaction_id   String?  @db.Uuid
-  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  id               String    @id @default(uuid()) @db.Uuid
+  referrer_id      String    @db.Uuid
+  referred_user_id String    @unique @db.Uuid
+  discount_code_id String?   @unique @db.Uuid
+  transaction_id   String?   @db.Uuid
+  /// Lo prometido al aprobarse el pago: no cambia aunque el programa cambie antes de entregarla
+  percent          Float?
+  validity_days    Int?
+  /// Vacío mientras falte entregar el código: el proceso automático lo reintenta
+  delivered_at     DateTime? @db.Timestamptz(6)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
 
   referrer       profiles        @relation("referral_referrer", fields: [referrer_id], references: [id], onDelete: Cascade)
   referred       profiles        @relation("referral_referred", fields: [referred_user_id], references: [id], onDelete: Cascade)
@@ -588,7 +617,7 @@ model refunds {
 
   payment_transactions payment_transactions @relation(fields: [transaction_id], references: [id], onDelete: Restrict)
   profiles             profiles             @relation(fields: [user_id], references: [id], onDelete: Restrict)
-  raffles              raffles?             @relation(fields: [raffle_id], references: [id], onDelete: SetNull)
+  raffles              raffles?             @relation(fields: [raffle_id], references: [id], onDelete: Restrict)
 
   @@index([status])
   @@index([raffle_id])

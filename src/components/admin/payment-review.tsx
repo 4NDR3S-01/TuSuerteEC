@@ -150,6 +150,9 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
     if (action) formRef.current?.querySelector<HTMLElement>('button, textarea')?.focus();
   }, [action]);
 
+  // Contar dos veces la misma transferencia da boletos o una devolución de más: hay que justificarlo
+  const explain = selected.duplicate && (action === 'approve' || moneyReceived === true);
+
   const closeReview = () => {
     setAction(null);
     setReason('');
@@ -162,6 +165,7 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
     setError(null);
     if (action === 'reject' && reason.trim().length < 3) return setError('Indica el motivo del rechazo.');
     if (action === 'reject' && moneyReceived === null) return setError('Indica si el dinero llegó a la cuenta.');
+    if (explain && comment.trim().length < 10) return setError('Explica por qué no es la misma transferencia.');
     setBusy(true);
     try {
       const result =
@@ -192,7 +196,17 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
 
       {selected.duplicate && (
         <div className="mt-4 flex gap-2 rounded-xl bg-[color:var(--danger-soft)] p-3 text-sm text-[color:var(--danger)]">
-          <AlertTriangle className="size-5 shrink-0" aria-hidden /> Esta referencia aparece en otra solicitud vigente del mismo método. Revisa antes de aprobar.
+          <AlertTriangle className="size-5 shrink-0" aria-hidden />
+          <div className="min-w-0 space-y-1">
+            <p className="font-semibold">Puede ser una transferencia ya usada. Comprueba en el banco que sean dos distintas.</p>
+            <ul className="space-y-1">
+              {selected.matches.map((match) => (
+                <li key={match.id} className="[overflow-wrap:anywhere]">
+                  {match.same_reference ? `Misma referencia${match.same_method ? '' : ', con otro método'}` : 'Mismo archivo'}: pago de {match.full_name}, {(PAYMENT_STATUS[match.status]?.label ?? match.status).toLowerCase()}, {formatDateTime(match.created_at)}.
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
 
@@ -284,7 +298,7 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
                   </fieldset>
                 </>
               )}
-              <Field label="Comentario interno (opcional)" htmlFor="review-comment">
+              <Field label={explain ? 'Por qué no es la misma transferencia (queda registrado)' : 'Comentario interno (opcional)'} htmlFor="review-comment" required={explain}>
                 <textarea id="review-comment" value={comment} onChange={(event) => setComment(event.target.value)} maxLength={500} rows={2} className={inputStyles} />
               </Field>
               {error && <p role="alert" className="text-sm font-medium text-[color:var(--danger)]">{error}</p>}
