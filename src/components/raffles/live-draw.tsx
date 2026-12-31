@@ -1,192 +1,282 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { CirclePause, CircleX, ExternalLink, Fingerprint, SearchCheck, Trophy, WifiOff } from 'lucide-react';
-import { formatDateTime } from '../../lib/raffle/labels';
-import { isLiveOver, pollInterval, type LiveState } from '../../lib/raffle/live';
-import { ButtonLink, Card, Notice } from '../ui/kit';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, ExternalLink, WifiOff } from 'lucide-react';
+import { formatDateTime, plural } from '../../lib/format';
+import { isLiveOver, livePublicState, nextCheck, vacantPlaces, type LiveState } from '../../lib/raffle/live';
+import type { SceneColor } from '../../lib/site/scene-colors';
+import { BigTitle } from '../site/big-title';
+import { SCENE_WRAP, Scene } from '../site/scene';
+import { WinnerTicket } from './winner-ticket';
 
-type Props = { raffleId: string; initial: LiveState; streamUrl: string | null };
+type Props = { raffleId: string; title: string; prize: string; places: number; initial: LiveState; streamUrl: string | null };
 
-const STEP_MS = 60;
-const STEPS_PER_DIGIT = 5;
-const MAX_REVEAL_MS = 20_000;
+/** Una consulta que no responde en este tiempo cuenta como conexión perdida */
+const REQUEST_TIMEOUT_MS = 10_000;
+/** La consulta reutiliza respuestas durante un segundo: hasta pasados dos, lo que trae puede ser anterior a la página */
+const MAYBE_OLDER_MS = 2_000;
 
-/** Cuenta regresiva y resultado del sorteo. La animación solo presenta un resultado ya guardado. */
-export function LiveDraw({ raffleId, initial, streamUrl }: Props) {
+/** Pantalla del sorteo en vivo: la espera y, en cuanto está guardado, el resultado */
+export function LiveDraw({ raffleId, title, prize, places, initial, streamUrl }: Props) {
   const [state, setState] = useState(initial);
   const [reconnecting, setReconnecting] = useState(false);
   // Se usa la hora del servidor: el reloj del dispositivo puede estar mal
   const [now, setNow] = useState(() => new Date(initial.serverNow).getTime());
-  const offset = useRef(0);
+  const offset = useRef(-Infinity);
   const latest = useRef(initial);
-  // Quien llega después del sorteo ve el resultado directamente
-  const [animate, setAnimate] = useState(false);
+  // Quien llega después del sorteo ve el resultado sin la entrada
+  const [witnessed, setWitnessed] = useState(false);
   const over = isLiveOver(state.status);
 
-  const refresh = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/sorteos/${raffleId}/estado`, { cache: 'no-store' });
-      if (!response.ok) throw new Error(String(response.status));
-      const next = (await response.json()) as LiveState;
-      offset.current = new Date(next.serverNow).getTime() - Date.now();
-      if (!isLiveOver(latest.current.status) && isLiveOver(next.status)) {
-        setAnimate(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-      }
-      latest.current = next;
-      setState(next);
-      setReconnecting(false);
-    } catch {
-      setReconnecting(true);
-    }
-  }, [raffleId]);
-
   useEffect(() => {
-    if (over) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
+    let request: AbortController | undefined;
+    let failures = 0;
+    // Una página guardada por el navegador puede traer un estado viejo: hasta la primera respuesta no se sabe
+    let confirmed = false;
+    const loadedAt = new Date(initial.serverNow).getTime();
 
-    const loop = async () => {
-      clearTimeout(timer);
-      if (document.hidden) return;
-      await refresh();
-      const { status, drawDate, paused } = latest.current;
-      if (stopped || isLiveOver(status)) return;
-      const left = drawDate && !paused ? new Date(drawDate).getTime() - (Date.now() + offset.current) : Infinity;
-      clearTimeout(timer);
-      timer = setTimeout(loop, pollInterval(left));
+    // Toda respuesta llega algo tarde, así que la hora más adelantada es la más cercana a la real. Con ella,
+    // y con un reloj que no se puede cambiar, el tiempo nunca retrocede.
+    const setClock = (serverNow: number) => {
+      offset.current = Math.max(offset.current, serverNow - performance.now());
+      setNow(performance.now() + offset.current);
     };
-    const onVisibility = () => void loop();
 
-    void loop();
-    document.addEventListener('visibilitychange', onVisibility);
+    const check = async () => {
+      clearTimeout(timer);
+      request?.abort();
+      request = undefined;
+      if (document.hidden || nextCheck(latest.current, 0) === null) return;
+      const current = new AbortController();
+      request = current;
+      const limit = setTimeout(() => current.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        const response = await fetch(`/api/sorteos/${raffleId}/estado`, { cache: 'no-store', signal: current.signal });
+        if (!response.ok) throw new Error(String(response.status));
+        const next = (await response.json()) as LiveState;
+        if (request !== current) return;
+        const serverNow = new Date(next.serverNow).getTime();
+        setClock(serverNow);
+        if (serverNow - loadedAt >= MAYBE_OLDER_MS) {
+          if (confirmed && !isLiveOver(latest.current.status) && isLiveOver(next.status)) setWitnessed(true);
+          latest.current = next;
+          setState(next);
+        }
+        confirmed = true;
+        failures = 0;
+        setReconnecting(false);
+      } catch {
+        // La reemplazó otra consulta, se ocultó la pestaña o la página se cerró
+        if (request !== current) return;
+        failures += 1;
+        setReconnecting(true);
+      } finally {
+        clearTimeout(limit);
+      }
+      const wait = nextCheck(latest.current, performance.now() + offset.current, failures);
+      if (wait !== null) timer = setTimeout(check, wait);
+    };
+    const onReturn = () => void check();
+
+    setClock(loadedAt);
+    void check();
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('online', onReturn);
     return () => {
-      stopped = true;
       clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
+      request?.abort();
+      request = undefined;
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('online', onReturn);
     };
-  }, [over, refresh]);
+  }, [raffleId, initial]);
 
   useEffect(() => {
     if (over) return;
-    const timer = setInterval(() => setNow(Date.now() + offset.current), 1000);
+    const timer = setInterval(() => setNow(performance.now() + offset.current), 1000);
     return () => clearInterval(timer);
   }, [over]);
 
-  const left = state.drawDate ? new Date(state.drawDate).getTime() - now : null;
+  const { key } = livePublicState(state, now);
+  const drawn = key === 'drawn' || key === 'completed';
+  const stopped = key === 'paused' || key === 'canceled';
+  const color: SceneColor = drawn ? 'gold' : stopped ? 'sky' : 'night';
+  const view = describe(state, now);
+  // Con menos boletos que premios se sortean tantos puestos como boletos
+  const results = byPlace(state.winners, Math.min(places, state.ticketCount ?? places));
 
   return (
-    <div className="space-y-6">
-      {reconnecting && !over && <Notice tone="warning" icon={WifiOff} title="Reconectando">Perdimos la conexión por un momento. El sorteo sigue su curso y el resultado aparecerá aquí.</Notice>}
+    <>
+      <Scene color={color} className={`live ${witnessed && drawn ? 'live-revealed' : ''}`}>
+        <div className={`${SCENE_WRAP} live-stage`}>
+          <div className="live-head">
+            <Link href={`/sorteos/${raffleId}`} className="inline-flex min-h-11 items-center gap-2 font-semibold underline-offset-4 hover:underline">
+              <ArrowLeft className="size-4" aria-hidden /> Ver el sorteo
+            </Link>
+            <BigTitle as="h1">{title}</BigTitle>
+            <p className="mt-3 text-lg">{prize}</p>
+          </div>
 
-      {state.status === 'canceled' ? (
-        <Notice tone="danger" icon={CircleX} title="Sorteo cancelado">Este sorteo no se realizará. Devolvemos el dinero de todos los boletos pagados.</Notice>
-      ) : over ? (
-        <Winners winners={state.winners} animate={animate} raffleId={raffleId} />
-      ) : (
-        <>
-          {state.paused && <Notice tone="warning" icon={CirclePause} title="Sorteo en pausa">Estamos revisando este sorteo antes de continuar.</Notice>}
-          {state.status === 'verifying' && !state.paused && (
-            <Notice tone="warning" icon={SearchCheck} title="Verificando los últimos pagos">Si la revisión tarda más de lo previsto, la hora del sorteo puede cambiar. Aquí verás la hora actualizada.</Notice>
-          )}
-          <Card className="p-6 text-center sm:p-10">
-            {left === null ? (
-              <p className="text-lg font-semibold">Fecha del sorteo por definir</p>
-            ) : left > 0 ? (
-              <Countdown left={left} />
-            ) : (
-              <p className="font-display text-3xl font-extrabold sm:text-4xl">{state.paused ? 'En espera' : 'Realizando el sorteo…'}</p>
-            )}
-            <p className="mt-4 text-sm text-[color:var(--muted-foreground)]">
-              Sorteo: {formatDateTime(state.drawDate)} (hora de Ecuador)
-              {state.ticketCount !== null && `. ${state.ticketCount} ${state.ticketCount === 1 ? 'boleto participa' : 'boletos participan'}`}
+          {reconnecting && !over && (
+            <p className="live-offline">
+              <WifiOff className="size-5 shrink-0" aria-hidden />
+              <span><strong>Reconectando</strong>. Perdimos la conexión por un momento. El sorteo sigue su curso y el resultado aparecerá aquí.</span>
             </p>
-            {streamUrl && (
-              <ButtonLink href={streamUrl} target="_blank" rel="noopener noreferrer" variant="secondary" className="mt-6">
-                Ver la transmisión <ExternalLink aria-hidden />
-              </ButtonLink>
-            )}
-          </Card>
-        </>
-      )}
+          )}
 
-      {state.commitment && (
-        <Card className="space-y-2 p-5">
-          <h2 className="flex items-center gap-2 font-bold"><Fingerprint className="size-5 text-[color:var(--accent-text)]" aria-hidden /> Compromiso publicado al cierre</h2>
-          <p className="break-all font-mono text-xs">{state.commitment}</p>
-          <p className="text-sm text-[color:var(--muted-foreground)]">Es la huella de la semilla que decide el resultado. Guárdala: al revelarse la semilla, podrás comprobar que no cambió.</p>
-        </Card>
+          <div className="live-main">
+            {drawn ? (
+              <Winners results={results} />
+            ) : view.left !== null ? (
+              <>
+                <h2 className="live-lead">Falta para el sorteo</h2>
+                <Countdown left={view.left} />
+              </>
+            ) : (
+              <BigTitle key={view.headline} className="live-headline">{view.headline}</BigTitle>
+            )}
+            {view.detail && <p className="live-detail">{view.detail}</p>}
+          </div>
+
+          <div className="live-foot">
+            {drawn ? (
+              <Link href={`/resultados/${raffleId}`} className="site-cta inline-flex min-h-16 items-center rounded-full px-10 text-xl font-bold">Verificar el resultado</Link>
+            ) : key !== 'canceled' && (
+              <>
+                <p>
+                  {state.drawDate && <strong>{key === 'pending_result' || key === 'paused' ? 'Estaba programado para el' : 'Se sortea el'} {formatDateTime(state.drawDate)} (hora de Ecuador)</strong>}
+                  {state.ticketCount !== null && <span>{state.ticketCount === 1 ? '1 boleto participa' : `${plural(state.ticketCount, 'boleto')} participan`}</span>}
+                </p>
+                {streamUrl && (
+                  <a href={streamUrl} target="_blank" rel="noopener noreferrer" className="site-cta inline-flex min-h-13 items-center gap-2 rounded-full px-7 font-bold">
+                    Ver la transmisión <ExternalLink className="size-5" aria-hidden />
+                  </a>
+                )}
+                <noscript><p>Recarga la página para ver la hora y el resultado al día.</p></noscript>
+              </>
+            )}
+          </div>
+        </div>
+        {/* Los avisos solo cambian de texto cuando cambia el estado: consultar otra vez no los repite */}
+        <p className="sr-only" aria-live="polite">{drawn ? announceWinners(results) : `${view.headline}. ${view.detail ?? ''}`}</p>
+        <p className="sr-only" aria-live="polite">{reconnecting && !over ? 'Perdimos la conexión. Estamos intentando recuperarla.' : ''}</p>
+      </Scene>
+
+      {key !== 'canceled' && (state.commitment || !over) && (
+        <Scene color={stopped ? 'paper' : 'sky'}>
+          <div className={`${SCENE_WRAP} live-proof`}>
+            {state.commitment ? (
+              <>
+                <h2>Compromiso publicado al cierre</h2>
+                <div>
+                  <p className="live-hash">{state.commitment}</p>
+                  <p className="mt-6 max-w-2xl text-lg leading-relaxed">
+                    {drawn
+                      ? 'Es la huella de la semilla que decidió el resultado. La semilla ya está publicada: puedes comprobar que no cambió.'
+                      : 'Es la huella de la semilla que decide el resultado. Guárdala: al revelarse la semilla, podrás comprobar que no cambió.'}
+                  </p>
+                  {!drawn && <Link href={`/resultados/${raffleId}`} className="mt-4 inline-flex min-h-11 items-center font-bold underline underline-offset-4">Ver la lista de boletos que participan</Link>}
+                </div>
+              </>
+            ) : (
+              <>
+                <h2>El resultado sale de un cálculo</h2>
+                <p className="max-w-2xl text-lg leading-relaxed">Al cerrar publicaremos aquí la huella de una semilla secreta, junto con la lista de boletos. A la hora del sorteo se revela la semilla y el ganador se calcula con esos datos. Podrás repetir el cálculo en tu navegador.</p>
+              </>
+            )}
+          </div>
+        </Scene>
       )}
-    </div>
+    </>
   );
 }
 
+/** Lo que dice la pantalla mientras no hay ganadores. `left` solo existe cuando hay una hora que esperar. */
+function describe(state: LiveState, now: number): { headline: string; detail: string | null; left: number | null } {
+  const { key, label } = livePublicState(state, now);
+  switch (key) {
+    case 'canceled':
+      return { headline: 'Sorteo cancelado', detail: 'Este sorteo no se realizará. Devolvemos el dinero de todos los boletos pagados.', left: null };
+    case 'drawn':
+    case 'completed':
+      return { headline: label, detail: null, left: null };
+    case 'paused':
+      return { headline: label, detail: 'Estamos revisando este sorteo antes de continuar. Cuando se reanude, aquí verás la hora actualizada.', left: null };
+    case 'pending_result':
+      return { headline: label, detail: 'Llegó la hora y el resultado todavía no está publicado. Aparecerá aquí sin que recargues la página.', left: null };
+  }
+  const detail = key === 'verifying' ? 'Verificando los últimos pagos. Si la revisión tarda más de lo previsto, la hora del sorteo puede cambiar. Aquí verás la hora actualizada.' : null;
+  if (!state.drawDate) return { headline: 'Fecha del sorteo por definir', detail, left: null };
+  return { headline: `El sorteo es el ${formatDateTime(state.drawDate)}`, detail, left: new Date(state.drawDate).getTime() - now };
+}
+
+/** Solo las unidades que quedan: al acercarse la hora hay menos cifras y son más grandes */
 function Countdown({ left }: { left: number }) {
   const seconds = Math.ceil(left / 1000);
   const parts = [
-    { label: 'días', value: Math.floor(seconds / 86_400) },
-    { label: 'horas', value: Math.floor(seconds / 3600) % 24 },
-    { label: 'minutos', value: Math.floor(seconds / 60) % 60 },
-    { label: 'segundos', value: seconds % 60 },
+    { one: 'día', many: 'días', value: Math.floor(seconds / 86_400) },
+    { one: 'hora', many: 'horas', value: Math.floor(seconds / 3600) % 24 },
+    { one: 'minuto', many: 'minutos', value: Math.floor(seconds / 60) % 60 },
+    { one: 'segundo', many: 'segundos', value: seconds % 60 },
   ];
+  const first = Math.min(2, parts.findIndex((part) => part.value > 0));
+  const shown = parts.slice(first);
   return (
-    <div role="timer" aria-label="Tiempo que falta para el sorteo" className="mx-auto grid max-w-3xl grid-cols-4 gap-2 sm:gap-4">
-      {parts.map((part) => (
-        <div key={part.label}>
-          <p className="ticket-number text-6xl leading-none sm:text-8xl">{String(part.value).padStart(2, '0')}</p>
-          <p className="text-xs text-[color:var(--muted-foreground)] sm:text-sm">{part.label}</p>
-        </div>
-      ))}
+    <div role="timer" aria-label="Tiempo que falta para el sorteo" className="live-clock" data-units={shown.length}>
+      {shown.map(({ one, many, value }) => {
+        const digits = String(value).padStart(2, '0');
+        return (
+          <p key={many} className="live-unit">
+            <span className="ticket-number" style={{ '--length': digits.length } as CSSProperties}>{digits}</span>{' '}
+            <span>{value === 1 ? one : many}</span>
+          </p>
+        );
+      })}
     </div>
   );
 }
 
-function Winners({ winners, animate, raffleId }: { winners: LiveState['winners']; animate: boolean; raffleId: string }) {
-  const digits = winners.reduce((sum, winner) => sum + winner.ticket.length, 0);
-  const total = digits * STEPS_PER_DIGIT;
-  const [step, setStep] = useState(animate ? 0 : total);
+type PlaceResult = { position: number; winner: LiveState['winners'][number] | null };
 
-  useEffect(() => {
-    if (!animate) return;
-    // Con muchos ganadores avanza más rápido para no alargar la espera
-    const stride = Math.max(1, Math.ceil((total * STEP_MS) / MAX_REVEAL_MS));
-    const timer = setInterval(() => setStep((current) => Math.min(total, current + stride)), STEP_MS);
-    return () => clearInterval(timer);
-  }, [animate, total]);
+/** Todos los puestos en orden: los que tienen ganador y los que quedaron desiertos */
+function byPlace(winners: LiveState['winners'], places: number): PlaceResult[] {
+  const vacant = vacantPlaces(places, winners.map((winner) => winner.position));
+  return [...winners.map((winner) => ({ position: winner.position, winner })), ...vacant.map((position) => ({ position, winner: null }))]
+    .sort((a, b) => a.position - b.position);
+}
 
-  const done = step >= total;
-  const fixed = Math.floor(step / STEPS_PER_DIGIT);
-
+function Winners({ results }: { results: PlaceResult[] }) {
+  const standing = results.filter(({ winner }) => winner).length;
+  if (standing === 0) {
+    return (
+      <>
+        <BigTitle className="live-headline">Desierto</BigTitle>
+        <p className="live-detail">Los premios de este sorteo quedaron desiertos.</p>
+      </>
+    );
+  }
   return (
-    <section className="space-y-4">
-      <h2 className="text-2xl font-extrabold">{winners.length === 1 ? 'Boleto ganador' : 'Boletos ganadores'}</h2>
-      {winners.length === 0 && <p>Los premios de este sorteo quedaron desiertos.</p>}
-      <ul className="space-y-3" aria-hidden={!done}>
-        {winners.map((winner, index) => {
-          const before = winners.slice(0, index).reduce((sum, item) => sum + item.ticket.length, 0);
-          const revealed = done || fixed >= before + winner.ticket.length;
-          return (
-            <li key={winner.position}>
-              <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
-                <span className="flex items-center gap-3 font-semibold">
-                  <Trophy className="size-6 text-[color:var(--accent-text)]" aria-hidden /> {winner.position}° lugar{revealed && `: ${winner.name}`}
-                </span>
-                <span className="font-mono text-3xl font-bold tabular-nums tracking-widest sm:text-4xl">
-                  {winner.ticket.split('').map((digit, position) => (
-                    <span key={position} className={done || fixed > before + position ? '' : 'opacity-40'}>
-                      {done || fixed > before + position ? digit : (step * 7 + position * 3 + index) % 10}
-                    </span>
-                  ))}
-                </span>
-              </Card>
-            </li>
-          );
-        })}
+    <>
+      <h2 className="live-lead">{standing === 1 ? 'Boleto ganador' : 'Boletos ganadores'}</h2>
+      <ul className="winner-tickets" data-single={results.length === 1 ? '' : undefined}>
+        {results.map(({ position, winner }, index) => (
+          <li key={`${position}-${winner?.ticket}`} style={{ '--order': index } as CSSProperties}>
+            <WinnerTicket ticket={winner?.ticket ?? null} name={winner?.name ?? 'No quedaron boletos para un suplente'} label={results.length > 1 ? `${position}.º lugar` : undefined} />
+          </li>
+        ))}
       </ul>
-      <p className="sr-only" aria-live="polite">
-        {done && winners.map((winner) => `${winner.position}° lugar: boleto ${winner.ticket}, ${winner.name}.`).join(' ')}
-      </p>
-      {done && <ButtonLink href={`/resultados/${raffleId}`} size="lg">Verificar el resultado</ButtonLink>}
-    </section>
+    </>
   );
+}
+
+function announceWinners(results: PlaceResult[]): string {
+  if (results.every(({ winner }) => !winner)) return 'Los premios de este sorteo quedaron desiertos.';
+  return results
+    .map(({ position, winner }) => {
+      if (results.length === 1) return `Boleto ganador: ${winner!.ticket}, ${winner!.name}`;
+      return winner ? `${position}.º lugar: boleto ${winner.ticket}, ${winner.name}` : `${position}.º lugar: desierto`;
+    })
+    .join('; ');
 }

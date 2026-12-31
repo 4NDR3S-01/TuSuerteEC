@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { START_WIDTH, imageSrc, imageSrcSet } from '../../lib/image-url';
+import { START_WIDTH, imageSrc, imageSrcSet, isOwnImage } from '../../lib/image-url';
 
 /** Dónde empieza liviana una foto con `startLight`. Sin JavaScript nada la cambiaría después: ahí llega nítida desde el principio. */
 const LIGHT_MEDIA = '(max-aspect-ratio: 1/1) and (scripting: enabled)';
@@ -42,8 +42,7 @@ export function PrizeImage({ url, alt, sizes, startLight = false, width, height,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [failed]);
 
-  // Las fotos que no son archivos propios (antiguas o externas) se sirven tal cual
-  const own = url.startsWith('/api/files/');
+  const own = isOwnImage(url);
   const light = own && startLight && sharpUrl !== url;
   const loaded = loadedUrl === url;
   // Una foto que ya es chica no tiene otra más nítida

@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
 import { goalPercent } from '../raffle/goal';
 import { pickFeatured, publicState } from '../raffle/public-state';
-import { abbreviateName } from '../raffle/labels';
+import { abbreviateName, ENTRY_MODES, PRIZE_CATEGORIES } from '../raffle/labels';
 import type { LiveState } from '../raffle/live';
 import { getRaffleSettings } from '../settings';
 import { searchTerm } from './page';
@@ -80,6 +80,16 @@ export type PublicRaffleFilters = {
   sort?: 'closing' | 'newest' | 'price_asc' | 'price_desc';
   status?: 'open' | 'finished';
 };
+
+/** Los filtros que pide la dirección: lo que no se reconoce no filtra */
+export function raffleFilters({ q, category = '', mode = '', sort }: Record<string, string | undefined>): PublicRaffleFilters {
+  return {
+    q: searchTerm(q) ?? undefined,
+    category: Object.hasOwn(PRIZE_CATEGORIES, category) ? category : undefined,
+    mode: Object.hasOwn(ENTRY_MODES, mode) ? mode : undefined,
+    sort: (['closing', 'newest', 'price_asc', 'price_desc'] as const).find((value) => value === sort),
+  };
+}
 
 export async function listPublicRaffles(filters: PublicRaffleFilters = {}, take = 24) {
   const now = new Date();
