@@ -12,11 +12,14 @@ import { Dialog } from '../../ui/dialog';
 import { DateFields, MoneyFields, PrizeFields, focusFirstError, type SetField } from './fields';
 import { SAVE_BLOCKED, usePhotoUploads, type UpdatePhotos } from './photo-fields';
 import { RafflePreview, RaffleTimeline } from './preview';
+import { useFeatured } from './use-featured';
 
 type Props = {
   raffle: { id: string; status: string; version: string; hasParticipants: boolean; ticketsSold: number; ticketsOnlyGoal: boolean; /** Personas a las que se avisa un cambio de condiciones */ audience: number };
   initial: RaffleFormState;
   deadlines: { reviewHours: number; postponeDays: number; claimDays: number };
+  /** El destacado actual de la portada, si es otro sorteo */
+  featured: Array<{ id: string; title: string }>;
 };
 
 const Group = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -34,7 +37,7 @@ function conditionsOf(form: RaffleFormState): Conditions {
   return { end_date, draw_date, total_winners, max_entries_per_user, min_tickets: min_tickets ?? null, min_amount_cents: min_amount == null ? null : Math.round(min_amount * 100), terms };
 }
 
-export function RaffleEditForm({ raffle, initial, deadlines }: Props) {
+export function RaffleEditForm({ raffle, initial, deadlines, featured }: Props) {
   const router = useRouter();
   const { showToast } = useToast();
   const [form, setForm] = useState(initial);
@@ -56,6 +59,7 @@ export function RaffleEditForm({ raffle, initial, deadlines }: Props) {
   };
   const uploads = usePhotoUploads(updatePhotos);
   const uploading = uploads.active > 0;
+  const spotlight = useFeatured(featured, set, raffle.status === 'draft' ? 'al publicar este sorteo' : 'al guardar los cambios');
 
   const save = async (confirmed = false) => {
     if (uploading) return setError(SAVE_BLOCKED);
@@ -75,7 +79,7 @@ export function RaffleEditForm({ raffle, initial, deadlines }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const result = await updateRaffle(raffle.id, { ...toRaffleInput(form), version: raffle.version });
+      const result = await updateRaffle(raffle.id, { ...toRaffleInput(form), version: raffle.version, replaces_featured: spotlight.confirmed });
       if (result.error) return setError(result.error);
       showToast({ type: 'success', description: 'Cambios guardados.' });
       router.push(href);
@@ -99,7 +103,7 @@ export function RaffleEditForm({ raffle, initial, deadlines }: Props) {
         {raffle.hasParticipants && raffle.status === 'active' && (
           <Notice tone="info">Ya hay participantes: las fechas solo se pueden postergar, la meta solo puede bajar y los límites no se pueden reducir. Si cambias una condición, les avisamos.</Notice>
         )}
-        <Group title="Premio"><PrizeFields form={form} set={set} errors={errors} locked={locked} updatePhotos={updatePhotos} uploads={uploads} /></Group>
+        <Group title="Premio"><PrizeFields form={form} set={set} errors={errors} locked={locked} updatePhotos={updatePhotos} uploads={uploads} onFeatured={spotlight.toggle} /></Group>
         <Group title="Dinero y meta"><MoneyFields form={form} set={set} errors={errors} locked={locked} ticketsSold={raffle.ticketsSold} /></Group>
         <Group title="Fechas y reglas">
           <DateFields form={form} set={set} errors={errors} locked={locked} />
@@ -114,6 +118,7 @@ export function RaffleEditForm({ raffle, initial, deadlines }: Props) {
           </div>
         </div>
       </form>
+      {spotlight.dialog}
       {changes && (
         <Dialog title="Cambiar las condiciones" cta="Guardar y avisar" busy={busy} error={error} onClose={() => { setChanges(null); setError(null); }} onSubmit={() => void save(true)}>
           <p className="text-sm text-[color:var(--muted-foreground)]">Ya hay participantes. {raffle.audience === 1 ? 'Avisaremos a 1 persona' : `Avisaremos a ${raffle.audience} personas`} de estos cambios. De la meta solo sabrán que bajó, no de cuánto es.</p>

@@ -123,6 +123,10 @@ export async function markRefundPaid(refundId: string, input: { reference: strin
       : null;
     if (upload?.folder !== 'refund-receipts') throw new RefundError('Adjunta el comprobante de la transferencia.');
 
+    const own = await prisma.refunds.findUnique({ where: { id }, select: { user_id: true } });
+    const repeated = own && (await prisma.refunds.count({ where: { id: { not: id }, status: 'paid', user_id: { not: own.user_id }, transfer_reference: { equals: reference, mode: 'insensitive' } } }));
+    if (repeated) throw new RefundError('Esa referencia ya se usó para pagarle a otra persona. Revisa el número de la transferencia.');
+
     const seen = new Date(String(input?.accountVersion ?? ''));
     const accountVersion = Number.isNaN(seen.getTime()) ? new Date(0) : seen;
 

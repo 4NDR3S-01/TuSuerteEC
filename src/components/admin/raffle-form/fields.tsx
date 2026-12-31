@@ -36,8 +36,8 @@ function TextField({ form, set, errors, locked = {}, name, label, hint, required
 
 const Wide = ({ children }: { children: ReactNode }) => <div className="sm:col-span-2">{children}</div>;
 
-export function PrizeFields(props: GroupProps & { updatePhotos: UpdatePhotos; uploads: PhotoUploads }) {
-  const { form, set, locked = {}, updatePhotos, uploads } = props;
+export function PrizeFields(props: GroupProps & { updatePhotos: UpdatePhotos; uploads: PhotoUploads; onFeatured: (on: boolean) => void }) {
+  const { form, set, locked = {}, updatePhotos, uploads, onFeatured } = props;
 
   return (
     <div className="grid gap-5 sm:grid-cols-2">
@@ -62,7 +62,7 @@ export function PrizeFields(props: GroupProps & { updatePhotos: UpdatePhotos; up
         </Field>
       </Wide>
       <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2">
-        <input type="checkbox" checked={form.is_trending} onChange={(event) => set('is_trending', event.target.checked)} className="size-5 accent-[color:var(--accent)]" />
+        <input type="checkbox" checked={form.is_trending} onChange={(event) => onFeatured(event.target.checked)} className="size-5 accent-[color:var(--accent)]" />
         Mostrar como destacado en la portada
       </label>
     </div>

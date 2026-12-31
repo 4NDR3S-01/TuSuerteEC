@@ -26,8 +26,8 @@ export async function updateMyProfile(input: UpdateProfileInput): Promise<Action
   if (!user) return { success: false, error: 'Tu sesión expiró. Inicia sesión nuevamente.' };
 
   const fullName = String(input.full_name ?? '').trim();
-  if (!fullName || fullName.length > 120) {
-    return { success: false, error: 'El nombre completo es requerido' };
+  if (fullName.split(/\s+/).length < 2 || fullName.length > 120) {
+    return { success: false, error: 'Escribe tu nombre y tu apellido, como en tu cédula.' };
   }
 
   const phoneNumber = String(input.phone_number ?? '').trim();

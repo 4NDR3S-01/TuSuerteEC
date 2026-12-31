@@ -6,11 +6,12 @@ import { useRouter } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { deleteRaffle, setRaffleStatus } from '../../../lib/actions/admin';
 import type { RaffleAction } from '../../../lib/queries/raffle-detail';
+import { quoted } from '../../../lib/raffle/featured-text';
 import { useToast } from '../../../hooks/use-toast';
 import { cn } from '../../../lib/utils';
 import { RaffleControlDialog, type ControlledRaffle, type RaffleControl } from '../raffle-control-dialog';
 import { Dialog } from '../../ui/dialog';
-import { Button } from '../../ui/kit';
+import { Button, Notice } from '../../ui/kit';
 
 type StatusAction = 'publish' | 'draft' | 'delete';
 type Props = { raffle: ControlledRaffle; actions: RaffleAction[] };
@@ -37,7 +38,7 @@ const LABELS: Array<{ action: Exclude<RaffleAction, 'edit' | 'publish'>; label: 
 
 type RaffleRef = Pick<ControlledRaffle, 'id' | 'title'>;
 
-function StatusDialog({ raffle, action, onClose }: { raffle: RaffleRef; action: StatusAction; onClose: () => void }) {
+function StatusDialog({ raffle, action, replaces = [], onClose }: { raffle: RaffleRef; /** Destacados que dejarán su lugar al publicar */ replaces?: RaffleRef[]; action: StatusAction; onClose: () => void }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,7 @@ function StatusDialog({ raffle, action, onClose }: { raffle: RaffleRef; action: 
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const result = await (action === 'delete' ? deleteRaffle(raffle.id) : setRaffleStatus(raffle.id, action === 'publish' ? 'active' : 'draft'))
+    const result = await (action === 'delete' ? deleteRaffle(raffle.id) : setRaffleStatus(raffle.id, action === 'publish' ? 'active' : 'draft', replaces.map(({ id }) => id)))
       .catch(() => ({ error: 'No hay conexión. Vuelve a intentarlo.' }));
     setBusy(false);
     if (result.error) return setError(result.error);
@@ -61,16 +62,17 @@ function StatusDialog({ raffle, action, onClose }: { raffle: RaffleRef; action: 
     <Dialog title={text.title} cta={text.cta} danger={action === 'delete'} busy={busy} error={error} onClose={onClose} onSubmit={submit}>
       <p className="font-semibold">{raffle.title}</p>
       <p className="text-sm text-[color:var(--muted-foreground)]">{text.body}</p>
+      {replaces.length > 0 && <Notice tone="warning" title="Cambiará el destacado de la portada">Este sorteo ocupará el lugar de {quoted(replaces)}, porque solo puede haber uno. Si no lo quieres así, vuelve y desmarca «Mostrar como destacado en la portada» en Editar.</Notice>}
     </Dialog>
   );
 }
 
-export function PublishButton({ raffle }: { raffle: RaffleRef }) {
+export function PublishButton({ raffle, replaces }: { raffle: RaffleRef; replaces: RaffleRef[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button onClick={() => setOpen(true)}>Publicar</Button>
-      {open && <StatusDialog raffle={raffle} action="publish" onClose={() => setOpen(false)} />}
+      {open && <StatusDialog raffle={raffle} action="publish" replaces={replaces} onClose={() => setOpen(false)} />}
     </>
   );
 }

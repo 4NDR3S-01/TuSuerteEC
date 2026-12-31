@@ -9,7 +9,7 @@ import { ConfirmPassword } from './confirm-password';
 import { useToast } from '../../hooks/use-toast';
 import { orOffline } from '../../lib/offline';
 import type { PaymentMethod, PaymentMethodType, PaymentScope } from '../../lib/payments/types';
-import { Badge, Button, Card, EmptyState, Field, Input, SectionHeader, inputStyles } from '../ui/kit';
+import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
 import { Dialog } from '../ui/dialog';
 import { cn } from '../../lib/utils';
 
@@ -62,6 +62,10 @@ function toForm(method: PaymentMethod): FormState {
     },
   };
 }
+
+/** Usos que se quedarían sin ninguna forma de pago si este método deja de estar activo */
+const orphaned = (method: PaymentMethod, methods: PaymentMethod[]) =>
+  (method.is_active ? method.config?.scopes ?? [] : []).filter((scope) => !methods.some((other) => other.id !== method.id && other.is_active && other.config?.scopes?.includes(scope)));
 
 export default function PaymentMethodsManagement({ initialMethods }: { initialMethods: PaymentMethod[] }) {
   const router = useRouter();
@@ -217,6 +221,9 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
           <p className="text-sm text-[color:var(--muted-foreground)]">
             {confirm.kind === 'delete' ? 'Solo se eliminan métodos sin pagos registrados. Si ya se usó, desactívalo.' : confirm.method.is_active ? 'Dejará de aparecer al pagar. Las compras ya iniciadas conservan la cuenta que vieron.' : 'Aparecerá como opción al pagar.'}
           </p>
+          {orphaned(confirm.method, initialMethods).length > 0 && (
+            <Notice tone="warning" title="Es la única forma de pago activa">Sin ella nadie podrá comprar {orphaned(confirm.method, initialMethods).map((scope) => (scope === 'plans' ? 'planes' : 'boletos')).join(' ni ')} hasta que actives otra.</Notice>
+          )}
           <ConfirmPassword id="pm-confirm-password" value={password} onChange={setPassword} />
         </Dialog>
       )}

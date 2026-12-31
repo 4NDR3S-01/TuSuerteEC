@@ -10,7 +10,7 @@ beforeEach(async () => {
   actAs(await createUser('admin'));
 });
 
-const method = { name: 'Banco', description: null, icon: null, type: 'manual_transfer' as const, is_active: true, instructions: null, config: { scopes: ['raffles' as const], manual: { bankName: 'Uno', accountNumber: '1' } } };
+const method = { name: 'Banco', description: null, icon: null, type: 'manual_transfer' as const, is_active: true, instructions: null, config: { scopes: ['raffles' as const], manual: { bankName: 'Uno', accountNumber: '2200000001', beneficiary: 'Ana Paz' } } };
 
 describe('contraseña de nuevo', () => {
   it('dar administración la pide; dar staff no', async () => {
@@ -32,7 +32,7 @@ describe('contraseña de nuevo', () => {
     expect((await createPaymentMethod(method)).error).toMatch(/contraseña/);
     const { data } = await createPaymentMethod(method, PASSWORD);
     const id = data!.id;
-    const changed = { ...method, config: { ...method.config, manual: { bankName: 'Otro', accountNumber: '2' } } };
+    const changed = { ...method, config: { ...method.config, manual: { bankName: 'Otro', accountNumber: '2200000002', beneficiary: 'Ana Paz' } } };
     for (const result of [await updatePaymentMethod(id, changed), await setPaymentMethodActive(id, false, 'mala'), await deletePaymentMethod(id)]) expect(result.error).toMatch(/contraseña/);
     expect(await prisma.payment_methods.findUniqueOrThrow({ where: { id } })).toMatchObject({ is_active: true, config: { manual: { bankName: 'Uno' } } });
     expect((await updatePaymentMethod(id, changed, PASSWORD)).error).toBeNull();

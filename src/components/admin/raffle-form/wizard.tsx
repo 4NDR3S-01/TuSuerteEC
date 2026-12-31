@@ -13,6 +13,7 @@ import { clearDraft, loadDraft, saveDraft } from './draft-storage';
 import { DateFields, MoneyFields, PrizeFields, focusFirstError, type SetField } from './fields';
 import { SAVE_BLOCKED, usePhotoUploads, type UpdatePhotos } from './photo-fields';
 import { RafflePreview, RaffleTimeline } from './preview';
+import { useFeatured } from './use-featured';
 
 const STEPS: Array<{ key: FormStep; label: string; title: string }> = [
   { key: 'premio', label: 'Premio', title: '¿Qué vas a sortear?' },
@@ -27,9 +28,11 @@ type Props = {
   deadlines: { reviewHours: number; postponeDays: number; claimDays: number };
   /** Al duplicar: los datos del sorteo original, sin fechas */
   copy?: { id: string; form: RaffleFormState; title: string } | null;
+  /** El destacado actual de la portada */
+  featured: Array<{ id: string; title: string }>;
 };
 
-export function RaffleWizard({ deadlines, copy = null }: Props) {
+export function RaffleWizard({ deadlines, copy = null, featured }: Props) {
   const router = useRouter();
   const { showToast } = useToast();
   const [form, setForm] = useState<RaffleFormState>(copy?.form ?? EMPTY_RAFFLE_FORM);
@@ -71,6 +74,7 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
   };
   const uploads = usePhotoUploads(updatePhotos);
   const uploading = uploads.active > 0;
+  const spotlight = useFeatured(featured, set, 'al publicar este sorteo');
 
   const goTo = (next: number) => {
     setIndex(next);
@@ -85,12 +89,14 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
     requestAnimationFrame(() => focusFirstError(found));
   };
 
-  const save = async (status: 'draft' | 'active') => {
+  const save = async (status: 'draft' | 'active', replaces = spotlight.confirmed) => {
     if (uploading) return setError(SAVE_BLOCKED);
+    // Se marcó en otra visita (borrador recuperado): se pregunta antes de publicar
+    if (status === 'active' && form.is_trending && spotlight.ask && replaces.length === 0) return spotlight.ask((ids) => void save(status, ids));
     setBusy(status);
     setError(null);
     try {
-      const result = await createRaffle({ ...toRaffleInput(form), status });
+      const result = await createRaffle({ ...toRaffleInput(form), status, replaces_featured: replaces });
       if (result.error || !result.data) return setError(result.error ?? 'No se pudo guardar.');
       typed.current = false;
       clearDraft(window.localStorage, copy?.id);
@@ -142,7 +148,7 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
           }}
         >
           <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">{step.title}</h2>
-          {step.key === 'premio' && <PrizeFields form={form} set={set} errors={errors} updatePhotos={updatePhotos} uploads={uploads} />}
+          {step.key === 'premio' && <PrizeFields form={form} set={set} errors={errors} updatePhotos={updatePhotos} uploads={uploads} onFeatured={spotlight.toggle} />}
           {step.key === 'dinero' && <MoneyFields form={form} set={set} errors={errors} />}
           {step.key === 'fechas' && (
             <>
@@ -165,6 +171,7 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
                   </ul>
                 </Notice>
               )}
+              {form.photos.length === 0 && <Notice tone="warning" title="No tiene fotos">Puedes publicarlo así y se verá un dibujo en su lugar, pero la foto del premio es lo primero que mira la gente.</Notice>}
               <dl className="divide-y divide-[color:var(--border)] border-y border-[color:var(--border)] text-sm">
                 {[
                   ['Premio', form.prize_description || '—'],
@@ -200,6 +207,7 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
             </div>
           </div>
         </form>
+        {spotlight.dialog}
         <aside className="lg:sticky lg:top-20 lg:self-start"><RafflePreview form={form} facts={step.key === 'revisar'} /></aside>
       </div>
     </div>

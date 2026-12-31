@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { actAs, createRaffle, createUser, prisma, resetDatabase } from './helpers';
+import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase } from './helpers';
 import { createRaffle as createRaffleAction, updateRaffle, type RaffleInput } from '../../src/lib/actions/admin';
 import { getPublicRaffle } from '../../src/lib/queries/public';
 import { createRaffleEntries } from '../../src/lib/raffle/entries';
 
-beforeEach(resetDatabase);
+// Publicar exige una forma de pago activa
+beforeEach(async () => {
+  await resetDatabase();
+  await createPaymentMethod();
+});
 
 const NOW = Date.now();
 const day = 86_400_000;

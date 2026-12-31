@@ -9,7 +9,11 @@ import { createRaffleEntries } from '../../src/lib/raffle/entries';
 import { closeRaffle } from '../../src/lib/raffle/raffle-algorithm';
 import { SYSTEM_ACTOR } from '../../src/lib/audit';
 
-beforeEach(resetDatabase);
+// Publicar exige una forma de pago activa
+beforeEach(async () => {
+  await resetDatabase();
+  await createPaymentMethod();
+});
 
 // Fechas fijas para que dos llamadas a input() produzcan exactamente los mismos valores
 const NOW = Date.now();

@@ -5,6 +5,7 @@ import { can } from '../auth/roles';
 import { prisma, toPlain } from '../db';
 import { describeAudit } from '../ops/history';
 import { CANCELABLE_STATUSES } from '../raffle/cancel';
+import { featuredRaffles, type FeaturedRaffle } from '../raffle/featured';
 import { closingOutcome, goalPercent, type RaffleSales } from '../raffle/goal';
 import { fromCents, toCents } from '../payments/money';
 import { sumReceived } from '../payments/totals';
@@ -27,6 +28,8 @@ export type RaffleHeader = {
   dates: { end_date: string | null; draw_date: string | null; pausedAt: string | null };
   tabs: Array<{ key: RaffleTab; label: string; count?: number }>;
   actions: RaffleAction[];
+  /** Destacados que dejarán su lugar si este borrador se publica */
+  replacesFeatured: FeaturedRaffle[];
 };
 
 const PAUSABLE_STATUSES = [...CANCELABLE_STATUSES, 'drawn'];
@@ -52,7 +55,7 @@ export async function loadRaffleHeader(id: string, role: string, now: Date): Pro
   const raffle = await prisma.raffles.findUnique({
     where: { id },
     select: {
-      id: true, title: true, prize_description: true, prize_category: true, image_url: true, status: true, end_date: true, draw_date: true,
+      id: true, title: true, prize_description: true, prize_category: true, image_url: true, status: true, end_date: true, draw_date: true, is_trending: true,
       automation_paused_at: true, pause_reason: true, postponed_count: true, cancel_reason: true,
       winners: { where: { status: { not: 'forfeited' } }, select: { status: true, claim_deadline: true } },
       _count: { select: { raffle_entries: true, refunds: true, winners: true } },
@@ -82,6 +85,7 @@ export async function loadRaffleHeader(id: string, role: string, now: Date): Pro
     dates: { end_date: raffle.end_date?.toISOString() ?? null, draw_date: raffle.draw_date?.toISOString() ?? null, pausedAt: raffle.automation_paused_at?.toISOString() ?? null },
     tabs,
     actions: can(role, 'raffles.manage') ? raffleActions(raffle, untouched) : [],
+    replacesFeatured: raffle.status === 'draft' && raffle.is_trending ? await featuredRaffles(id) : [],
   };
 }
 

@@ -155,9 +155,9 @@ describe('aislamiento de datos', () => {
   it('cambiar el correo exige la contraseña actual', async () => {
     const user = await createUser();
     actAs(user);
-    const result = await updateMyProfile({ email: 'nuevo@test.local', full_name: 'Nuevo', phone_number: '0999999999', address: 'Quito' });
+    const result = await updateMyProfile({ email: 'nuevo@test.local', full_name: 'Nuevo Nombre', phone_number: '0999999999', address: 'Quito' });
     expect(result).toMatchObject({ success: false, field: 'currentPassword' });
-    const ok = await updateMyProfile({ email: 'nuevo@test.local', full_name: 'Nuevo', phone_number: '0999999999', address: 'Quito', current_password: PASSWORD });
+    const ok = await updateMyProfile({ email: 'nuevo@test.local', full_name: 'Nuevo Nombre', phone_number: '0999999999', address: 'Quito', current_password: PASSWORD });
     expect(ok.success).toBe(true);
   });
 });

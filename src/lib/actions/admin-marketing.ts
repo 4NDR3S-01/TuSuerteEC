@@ -8,6 +8,7 @@ import { prisma } from '../db';
 import { AuthorizationError, requirePermission } from '../auth/get-user';
 import { PasswordConfirmationError, confirmPassword } from '../auth/confirm-password';
 import { recordAudit } from '../audit';
+import { isUuid } from '../queries/page';
 import { normalizeDiscountCode } from '../marketing/discounts';
 import { SettingsError, getReferralSettings, parseReferralSettings, saveReferralSettings, type ReferralSettings } from '../settings';
 
@@ -86,10 +87,24 @@ function discountData(input: DiscountCodeInput) {
   };
 }
 
+/** Un código solo sirve mientras el sorteo al que apunta se venda */
+async function assertCodeRaffle(raffleId: string | null) {
+  if (!raffleId) return;
+  const raffle = isUuid(raffleId) ? await prisma.raffles.findUnique({ where: { id: raffleId }, select: { status: true, entry_mode: true } }) : null;
+  if (!raffle || !['draft', 'active'].includes(raffle.status)) throw inputError('Ese sorteo ya no vende boletos: elige otro.');
+  if (raffle.entry_mode === 'subscribers_only') throw inputError('Ese sorteo es solo para suscriptores: no vende boletos que descontar.');
+}
+
+const assertNotExpired = (validUntil: Date | null) => {
+  if (validUntil && validUntil <= new Date()) throw inputError('La fecha de fin ya pasó: nadie podría usar el código.');
+};
+
 export async function createDiscountCode(input: DiscountCodeInput): Promise<ActionResult> {
   try {
     const admin = await requirePermission('discounts.manage');
     const data = discountData(input);
+    assertNotExpired(data.valid_until);
+    await assertCodeRaffle(data.raffle_id);
     const created = await prisma.discount_codes.create({ data: { ...data, source: 'admin', created_by: admin.id } });
     await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'discount.create', entityType: 'discount_code', entityId: created.id, data });
     revalidatePath('/administrador', 'layout');
@@ -102,6 +117,11 @@ export async function createDiscountCode(input: DiscountCodeInput): Promise<Acti
 export async function setDiscountCodeActive(codeId: string, isActive: boolean): Promise<ActionResult> {
   try {
     const admin = await requirePermission('discounts.manage');
+    if (isActive) {
+      const code = await prisma.discount_codes.findUniqueOrThrow({ where: { id: String(codeId) }, select: { valid_until: true, raffle_id: true } });
+      assertNotExpired(code.valid_until);
+      await assertCodeRaffle(code.raffle_id);
+    }
     await prisma.discount_codes.update({ where: { id: String(codeId) }, data: { is_active: Boolean(isActive) } });
     await recordAudit({ actorId: admin.id, actorRole: admin.role, action: isActive ? 'discount.activate' : 'discount.deactivate', entityType: 'discount_code', entityId: codeId });
     revalidatePath('/administrador', 'layout');

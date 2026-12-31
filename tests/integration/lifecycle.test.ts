@@ -8,7 +8,11 @@ import { createRaffleEntries, type EntrySource } from '../../src/lib/raffle/entr
 import { advanceAllRaffles, advanceRaffle } from '../../src/lib/raffle/lifecycle';
 import { updateSettings } from '../../src/lib/actions/settings';
 
-beforeEach(resetDatabase);
+// Publicar exige una forma de pago activa
+beforeEach(async () => {
+  await resetDatabase();
+  await createPaymentMethod();
+});
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

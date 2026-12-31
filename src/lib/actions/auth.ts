@@ -111,7 +111,7 @@ export async function registerUser(input: RegisterUserInput): Promise<RegisterRe
   const address = String(input.address ?? '').trim();
   const password = String(input.password ?? '');
 
-  if (!fullName || fullName.length > 120) return { success: false, error: 'Ingresa tu nombre completo.', field: 'fullName' };
+  if (fullName.split(/\s+/).length < 2 || fullName.length > 120) return { success: false, error: 'Escribe tu nombre y tu apellido, como en tu cédula.', field: 'fullName' };
   const idError = getEcuadorianIdError(idNumber);
   if (idError) return { success: false, error: idError, field: 'idNumber' };
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {

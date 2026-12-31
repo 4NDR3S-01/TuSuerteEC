@@ -142,7 +142,7 @@ export function parseSettings(group: SettingsGroup, input: unknown): RaffleSetti
       };
     case 'organizer': {
       const taxId = text(value.taxId, 13, 'El RUC');
-      if (taxId && !/^\d{13}$/.test(taxId)) throw new SettingsError('El RUC debe tener 13 dígitos.');
+      if (taxId && !/^\d{10}(?!000)\d{3}$/.test(taxId)) throw new SettingsError('El RUC debe tener 13 dígitos y terminar en el número de establecimiento, como 001.');
       return { legalName: text(value.legalName, 160, 'La razón social'), taxId, address: text(value.address, 200, 'La dirección') };
     }
     case 'contact': {

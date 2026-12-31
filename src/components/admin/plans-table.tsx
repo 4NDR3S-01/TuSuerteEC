@@ -64,6 +64,10 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Plan | null>(null);
+  /** Plan que pasará a ser el destacado en lugar de otro */
+  const [confirmFeatured, setConfirmFeatured] = useState<Plan | null>(null);
+  const [confirmOff, setConfirmOff] = useState<Plan | null>(null);
+  const featuredNow = initialPlans.find((plan) => plan.is_featured);
 
   const run = async (key: string, fn: () => Promise<{ error: string | null }>, message: string) => {
     setBusy(key);
@@ -129,10 +133,10 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
                 </ul>
                 <div className="-mx-2 mt-4 flex flex-wrap border-t border-[color:var(--border)] pt-3">
                   <Button size="sm" variant="ghost" className="px-2" onClick={() => open(plan)}><Pencil aria-hidden /> Editar</Button>
-                  <Button size="sm" variant="ghost" className="px-2" disabled={busy === plan.id} onClick={() => run(plan.id, () => setPlanActive(plan.id, !plan.is_active), plan.is_active ? 'Plan desactivado.' : 'Plan activado.')}>
+                  <Button size="sm" variant="ghost" className="px-2" disabled={busy === plan.id} onClick={() => (plan.is_active ? setConfirmOff(plan) : run(plan.id, () => setPlanActive(plan.id, true), 'Plan activado.'))}>
                     <Power aria-hidden /> {plan.is_active ? 'Desactivar' : 'Activar'}
                   </Button>
-                  <Button size="sm" variant="ghost" className="px-2" disabled={busy === plan.id} onClick={() => run(plan.id, () => setPlanFeatured(plan.id, !plan.is_featured), plan.is_featured ? 'Ya no es destacado.' : 'Plan destacado.')} aria-label={plan.is_featured ? 'Quitar destacado' : 'Destacar'}>
+                  <Button size="sm" variant="ghost" className="px-2" disabled={busy === plan.id} onClick={() => !plan.is_featured && featuredNow ? setConfirmFeatured(plan) : run(plan.id, () => setPlanFeatured(plan.id, !plan.is_featured), plan.is_featured ? 'Ya no es destacado.' : 'Plan destacado.')} aria-label={plan.is_featured ? 'Quitar destacado' : 'Destacar'}>
                     <Star aria-hidden />
                   </Button>
                   <Button size="sm" variant="ghost" className="px-2" disabled={busy === plan.id} onClick={() => run(plan.id, () => duplicatePlan(plan.id), 'Plan duplicado (inactivo).')} aria-label={`Duplicar ${plan.name}`}>
@@ -146,6 +150,18 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
             );
           })}
         </div>
+      )}
+
+      {confirmFeatured && (
+        <Dialog title="Ya hay un plan destacado" cta="Reemplazar" busy={busy === 'featured'} onClose={() => setConfirmFeatured(null)} onSubmit={async () => { if (await run('featured', () => setPlanFeatured(confirmFeatured.id, true), 'Plan destacado.')) setConfirmFeatured(null); }}>
+          <p className="text-sm">Ahora es «{featuredNow?.name}» y solo puede haber uno. ¿Quieres que «{confirmFeatured.name}» ocupe su lugar?</p>
+        </Dialog>
+      )}
+
+      {confirmOff && (
+        <Dialog title={`Desactivar ${confirmOff.name}`} cta="Desactivar el plan" busy={busy === 'off'} onClose={() => setConfirmOff(null)} onSubmit={async () => { if (await run('off', () => setPlanActive(confirmOff.id, false), 'Plan desactivado.')) setConfirmOff(null); }}>
+          <p className="text-sm text-[color:var(--muted-foreground)]">Nadie más podrá comprarlo. Quienes ya lo tienen lo conservan hasta que venza.{confirmOff.is_featured && ' También dejará de ser el plan destacado.'}</p>
+        </Dialog>
       )}
 
       {confirmDelete && (

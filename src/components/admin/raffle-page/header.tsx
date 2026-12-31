@@ -37,7 +37,7 @@ export function RafflePageHeader({ raffle, listHref, canDraw }: { raffle: Raffle
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
-          {raffle.actions.includes('publish') && <PublishButton raffle={{ id: raffle.id, title: raffle.title }} />}
+          {raffle.actions.includes('publish') && <PublishButton raffle={{ id: raffle.id, title: raffle.title }} replaces={raffle.replacesFeatured} />}
           {canDraw && raffle.status === 'closed' && <ButtonLink href={`/sorteo/${raffle.id}/ejecutar`} variant="secondary">Pantalla del sorteo</ButtonLink>}
           {raffle.actions.includes('edit') && <ButtonLink href={`/administrador/sorteos/${raffle.id}/editar`} variant="secondary">Editar</ButtonLink>}
           {raffle.status !== 'draft' && <ButtonLink href={publicHref} variant="secondary">Ver página pública</ButtonLink>}

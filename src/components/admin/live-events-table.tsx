@@ -59,6 +59,10 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<LiveEvent | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState<LiveEvent | null>(null);
+  /** Evento que pasará a la barra de aviso en lugar de otro */
+  const [confirmAlert, setConfirmAlert] = useState<LiveEvent | null>(null);
+  const alerting = initialEvents.find((event) => event.show_as_alert && ['scheduled', 'live'].includes(event.status));
 
   const run = async (key: string, fn: () => Promise<{ error: string | null }>, message: string) => {
     setBusy(key);
@@ -151,7 +155,7 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
                     <Button size="sm" variant="ghost" disabled={busy === event.id} onClick={() => run(event.id, () => setLiveEventStatus(event.id, 'live'), 'El evento está en vivo.')}><Radio aria-hidden /> Iniciar</Button>
                   )}
                   {event.status === 'live' && (
-                    <Button size="sm" variant="ghost" disabled={busy === event.id} onClick={() => run(event.id, () => setLiveEventStatus(event.id, 'completed'), 'Evento finalizado.')}>Finalizar</Button>
+                    <Button size="sm" variant="ghost" disabled={busy === event.id} onClick={() => setConfirmEnd(event)}>Finalizar</Button>
                   )}
                   {!finished && (
                     <Button
@@ -159,7 +163,7 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
                       variant="ghost"
                       disabled={busy === event.id || !event.is_visible}
                       title={event.is_visible ? undefined : 'Haz visible el evento para usar la barra de aviso'}
-                      onClick={() => run(event.id, () => setLiveEventAlert(event.id, !event.show_as_alert), event.show_as_alert ? 'Barra de aviso desactivada.' : 'Barra de aviso activada.')}
+                      onClick={() => !event.show_as_alert && alerting ? setConfirmAlert(event) : run(event.id, () => setLiveEventAlert(event.id, !event.show_as_alert), event.show_as_alert ? 'Barra de aviso desactivada.' : 'Barra de aviso activada.')}
                     >
                       {event.show_as_alert ? <BellOff aria-hidden /> : <Bell aria-hidden />} {event.show_as_alert ? 'Quitar aviso' : 'Mostrar aviso'}
                     </Button>
@@ -169,7 +173,7 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => open(event)} aria-label={`Editar ${event.title}`}><Pencil aria-hidden /></Button>
                   {event.status === 'scheduled' && (
-                    <Button size="sm" variant="ghost" disabled={busy === event.id} onClick={() => run(event.id, () => setLiveEventStatus(event.id, 'canceled'), 'Evento cancelado.')}>Cancelar evento</Button>
+                    <Button size="sm" variant="ghost" disabled={busy === event.id} onClick={() => setConfirmEnd(event)}>Cancelar evento</Button>
                   )}
                   <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(event)} aria-label={`Eliminar ${event.title}`}><Trash2 aria-hidden /></Button>
                 </div>
@@ -177,6 +181,26 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
             );
           })}
         </div>
+      )}
+
+      {confirmAlert && (
+        <Dialog title="Ya hay un aviso en el sitio" cta="Reemplazar" busy={busy === 'alert'} onClose={() => setConfirmAlert(null)} onSubmit={async () => { if (await run('alert', () => setLiveEventAlert(confirmAlert.id, true, alerting?.id), 'Barra de aviso activada.')) setConfirmAlert(null); }}>
+          <p className="text-sm">Ahora se anuncia «{alerting?.title}» y solo puede haber uno. ¿Quieres mostrar «{confirmAlert.title}» en su lugar?</p>
+        </Dialog>
+      )}
+
+      {confirmEnd && (
+        <Dialog
+          title={confirmEnd.status === 'live' ? 'Finalizar la transmisión' : 'Cancelar el evento'}
+          cta={confirmEnd.status === 'live' ? 'Finalizar' : 'Cancelar el evento'}
+          danger={confirmEnd.status !== 'live'}
+          busy={busy === 'end'}
+          onClose={() => setConfirmEnd(null)}
+          onSubmit={async () => { if (await run('end', () => setLiveEventStatus(confirmEnd.id, confirmEnd.status === 'live' ? 'completed' : 'canceled'), confirmEnd.status === 'live' ? 'Evento finalizado.' : 'Evento cancelado.')) setConfirmEnd(null); }}
+        >
+          <p className="font-semibold">{confirmEnd.title}</p>
+          <p className="text-sm text-[color:var(--muted-foreground)]">No se puede volver atrás: para anunciarlo otra vez tendrás que crear un evento nuevo.{confirmEnd.raffles && ' El sorteo relacionado no cambia.'}</p>
+        </Dialog>
       )}
 
       {confirmDelete && (

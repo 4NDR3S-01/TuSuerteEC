@@ -7,6 +7,7 @@ import { createDiscountCode, deleteDiscountCode, setDiscountCodeActive, type Dis
 import { fromLocalInput } from '../../lib/datetime-input';
 import { useToast } from '../../hooks/use-toast';
 import { formatDate, formatPrice } from '../../lib/raffle/labels';
+import { Dialog } from '../ui/dialog';
 import { Badge, Button, Card, EmptyState, Field, Input, inputStyles } from '../ui/kit';
 
 type Code = {
@@ -63,6 +64,7 @@ export function DiscountCodes({ codes, raffles }: { codes: Code[]; raffles: Arra
   const { busy, run } = useAction();
   const [form, setForm] = useState<DiscountCodeInput>(EMPTY);
   const [showForm, setShowForm] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Code | null>(null);
   const set = <K extends keyof DiscountCodeInput>(key: K, value: DiscountCodeInput[K]) => setForm((prev) => ({ ...prev, [key]: value }));
 
   return (
@@ -163,7 +165,7 @@ export function DiscountCodes({ codes, raffles }: { codes: Code[]; raffles: Arra
                     <Power aria-hidden /> {code.is_active ? 'Desactivar' : 'Activar'}
                   </Button>
                   {code.uses === 0 && (
-                    <Button variant="ghost" size="icon" aria-label={`Eliminar ${code.code}`} disabled={busy === code.id} onClick={() => run(code.id, () => deleteDiscountCode(code.id), 'Código eliminado.')}>
+                    <Button variant="ghost" size="icon" aria-label={`Eliminar ${code.code}`} disabled={busy === code.id} onClick={() => setConfirmDelete(code)}>
                       <Trash2 aria-hidden />
                     </Button>
                   )}
@@ -172,6 +174,12 @@ export function DiscountCodes({ codes, raffles }: { codes: Code[]; raffles: Arra
             );
           })}
         </Card>
+      )}
+
+      {confirmDelete && (
+        <Dialog title={`Eliminar ${confirmDelete.code}`} cta="Eliminar el código" danger busy={busy === confirmDelete.id} onClose={() => setConfirmDelete(null)} onSubmit={async () => { await run(confirmDelete.id, () => deleteDiscountCode(confirmDelete.id), 'Código eliminado.', () => setConfirmDelete(null)); }}>
+          <p className="text-sm text-[color:var(--muted-foreground)]">Nadie lo ha usado. Si ya lo compartiste, dejará de funcionar. No se puede deshacer.</p>
+        </Dialog>
       )}
     </section>
   );

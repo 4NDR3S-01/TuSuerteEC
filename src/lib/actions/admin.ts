@@ -20,6 +20,8 @@ import { enrollActiveSubscribersInRaffle } from '../raffle/entries';
 import { MIN_COMMITMENT_MS } from '../raffle/lifecycle';
 import { raffleAudience } from '../raffle/cancel';
 import { conditionChanges, conditionsNotice } from '../raffle/conditions';
+import { featuredRaffles, holdsFeatured, lockFeatured } from '../raffle/featured';
+import { quoted } from '../raffle/featured-text';
 import { ExclusionError, excludeEntries } from '../raffle/exclude';
 import { CONTACT_RESULTS, OWN_PRIZE, type ContactResult } from '../raffle/contact';
 import { formatDateTime } from '../format';
@@ -368,6 +370,12 @@ function planData(input: PlanInput) {
   };
 }
 
+/** Dos planes a la venta con el mismo nombre no se distinguen al comprar */
+async function assertPlanName(name: string, exceptId?: string) {
+  const repeated = await prisma.plans.count({ where: { name: { equals: name, mode: 'insensitive' }, is_active: true, ...(exceptId ? { id: { not: exceptId } } : {}) } });
+  if (repeated > 0) throw new ValidationError(`Ya hay un plan activo que se llama «${name}». Usa otro nombre.`);
+}
+
 function revalidatePlans() {
   revalidatePath('/administrador', 'layout');
   revalidatePath('/app', 'layout');
@@ -376,7 +384,9 @@ function revalidatePlans() {
 
 export async function createPlan(input: PlanInput): Promise<MutationResult> {
   const result = await guarded('plans.manage', 'Error al crear el plan', async (actor) => {
-    const plan = await prisma.plans.create({ data: planData(input) });
+    const data = planData(input);
+    if (data.is_active) await assertPlanName(data.name);
+    const plan = await prisma.plans.create({ data });
     await audit(actor, 'plan.create', 'plan', plan.id, { name: plan.name, price: plan.price });
   });
   revalidatePlans();
@@ -387,7 +397,9 @@ export async function updatePlan(planId: string, input: PlanInput): Promise<Muta
   const result = await guarded('plans.manage', 'Error al actualizar el plan', async (actor) => {
     const before = await prisma.plans.findUniqueOrThrow({ where: { id: String(planId) } });
     const data = planData(input);
-    await prisma.plans.update({ where: { id: planId }, data });
+    if (data.is_active) await assertPlanName(data.name, planId);
+    // Un plan que no se vende no puede ser el destacado
+    await prisma.plans.update({ where: { id: planId }, data: { ...data, ...(data.is_active ? {} : { is_featured: false }) } });
     // El precio de las suscripciones vigentes no cambia: se aplica en la próxima compra
     await audit(actor, 'plan.update', 'plan', planId, { price_before: before.price, price_after: data.price });
   });
@@ -397,7 +409,11 @@ export async function updatePlan(planId: string, input: PlanInput): Promise<Muta
 
 export async function setPlanActive(planId: string, isActive: boolean): Promise<MutationResult> {
   const result = await guarded('plans.manage', 'Error al cambiar el estado del plan', async (actor) => {
-    await prisma.plans.update({ where: { id: String(planId) }, data: { is_active: Boolean(isActive) } });
+    if (isActive) {
+      const { name } = await prisma.plans.findUniqueOrThrow({ where: { id: String(planId) }, select: { name: true } });
+      await assertPlanName(name, planId);
+    }
+    await prisma.plans.update({ where: { id: String(planId) }, data: { is_active: Boolean(isActive), ...(isActive ? {} : { is_featured: false }) } });
     await audit(actor, isActive ? 'plan.activate' : 'plan.deactivate', 'plan', planId);
   });
   revalidatePlans();
@@ -406,11 +422,15 @@ export async function setPlanActive(planId: string, isActive: boolean): Promise<
 
 /** Solo un plan puede estar destacado a la vez */
 export async function setPlanFeatured(planId: string, isFeatured: boolean): Promise<MutationResult> {
-  const result = await guarded('plans.manage', 'Error al cambiar el estado de destacado', async () => {
+  const result = await guarded('plans.manage', 'Error al cambiar el estado de destacado', async (actor) => {
+    if (isFeatured && !(await prisma.plans.findUniqueOrThrow({ where: { id: String(planId) }, select: { is_active: true } })).is_active) {
+      throw new ValidationError('Activa el plan antes de destacarlo: ahora nadie puede comprarlo.');
+    }
     await prisma.$transaction([
       ...(isFeatured ? [prisma.plans.updateMany({ where: { id: { not: String(planId) } }, data: { is_featured: false } })] : []),
       prisma.plans.update({ where: { id: String(planId) }, data: { is_featured: Boolean(isFeatured) } }),
     ]);
+    await audit(actor, 'plan.featured', 'plan', planId, { is_featured: Boolean(isFeatured) });
   });
   revalidatePlans();
   return result;
@@ -571,6 +591,8 @@ export type RaffleInput = {
   status?: string;
   /** `updated_at` del sorteo al abrir el formulario, para no sobrescribir un cambio posterior */
   version?: string;
+  /** Sorteos que la persona aceptó quitar de destacado para poner este */
+  replaces_featured?: string[];
 };
 
 function optionalAmount(value: unknown, label: string) {
@@ -768,15 +790,43 @@ async function raffleHasParticipants(raffleId: string, db: Prisma.TransactionCli
   return entries + payments > 0;
 }
 
+/** Lo que hace falta alrededor del sorteo para venderlo: cómo cobrar y un título que no se confunda con otro en curso */
+async function assertSellable(db: Tx | typeof prisma, raffle: { id?: string; title: string; entry_mode: string }) {
+  await assertTitle(db, raffle);
+  if (raffle.entry_mode === 'subscribers_only') return;
+  const methods = await db.payment_methods.count({ where: { is_active: true, config: { path: ['scopes'], array_contains: ['raffles'] } } });
+  if (methods === 0) throw new ValidationError('No hay ninguna forma de pago activa para boletos: nadie podría comprar. Agrégala en Ajustes → Cobros y vuelve a publicar.');
+}
+
+async function assertTitle(db: Tx | typeof prisma, raffle: { id?: string; title: string }) {
+  const repeated = await db.raffles.count({ where: { title: { equals: raffle.title, mode: 'insensitive' }, status: { in: ['active', 'verifying', 'closed'] }, ...(raffle.id ? { id: { not: raffle.id } } : {}) } });
+  if (repeated > 0) throw new ValidationError(`Ya hay un sorteo en curso que se llama «${raffle.title}». Cambia el título para que no se confundan.`);
+}
+
+/** Deja este sorteo como único destacado. Si hay otro que la persona no aceptó reemplazar, no se guarda nada. */
+async function takeFeatured(tx: Prisma.TransactionClient, actor: User, raffle: { id: string; title: string }, accepted: unknown) {
+  const others = await featuredRaffles(raffle.id, tx);
+  const agreed: unknown[] = Array.isArray(accepted) ? accepted : [];
+  const unseen = others.filter((other) => !agreed.includes(other.id));
+  if (unseen.length > 0) throw new ValidationError(`${quoted(unseen)} ya está como destacado y solo puede haber uno. Recarga la página para elegir si lo reemplazas.`);
+  for (const other of others) {
+    await tx.raffles.update({ where: { id: other.id }, data: { is_trending: false } });
+    await audit(actor, 'raffle.update', 'raffle', other.id, { changes: { is_trending: { from: true, to: false } }, replacedBy: raffle.title }, tx);
+  }
+}
+
 export async function createRaffle(input: RaffleInput): Promise<MutationResult<{ id: string }>> {
   const result = await guarded('raffles.manage', 'Error al crear el sorteo', async (actor) => {
     const status = input.status === 'active' ? 'active' : 'draft';
     const data = raffleData(input);
     const deadlines = status === 'active' ? publishData(data, await getRaffleSettings()) : {};
+    if (status === 'active') await assertSellable(prisma, data);
     const photos = await rafflePhotos(input.photos);
     const raffle = await prisma.$transaction(async (tx) => {
+      if (data.is_trending) await lockFeatured(tx);
       const created = await tx.raffles.create({ data: { ...data, ...deadlines, status, image_url: photos[0]?.url ?? null } });
       await replaceRafflePhotos(tx, created.id, photos);
+      if (created.is_trending && status === 'active') await takeFeatured(tx, actor, created, input.replaces_featured);
       return created;
     });
     await audit(actor, 'raffle.create', 'raffle', raffle.id, { title: raffle.title, status });
@@ -794,6 +844,7 @@ export async function updateRaffle(raffleId: string, input: RaffleInput): Promis
     // Los archivos se leen antes de abrir la transacción
     const photos = await rafflePhotos(input.photos, new Set([...(current?.photos.map((photo) => photo.url) ?? []), ...(current?.image_url ? [current.image_url] : [])]));
     const raffle = await prisma.$transaction(async (tx) => {
+      if (data.is_trending) await lockFeatured(tx);
       // Bloqueado: el proceso automático puede estar cerrando este mismo sorteo
       await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${String(raffleId)}::uuid FOR UPDATE`;
       const before = await tx.raffles.findUniqueOrThrow({ where: { id: String(raffleId) } });
@@ -812,11 +863,14 @@ export async function updateRaffle(raffleId: string, input: RaffleInput): Promis
         else if (datesChanged) assertDrawGap(data, reviewHours);
       }
 
+      if (holdsFeatured(before.status) && before.title !== data.title) await assertTitle(tx, { id: raffleId, title: data.title });
+
       const beforePhotos = photoSummary(await tx.raffle_photos.findMany({ where: { raffle_id: raffleId }, orderBy: { position: 'asc' }, select: { url: true, caption: true } }));
       const afterPhotos = photoSummary(photos);
       const photosChanged = JSON.stringify(beforePhotos) !== JSON.stringify(afterPhotos);
       const updated = await tx.raffles.update({ where: { id: raffleId }, data: { ...data, image_url: photos[0]?.url ?? null } });
       if (photosChanged) await replaceRafflePhotos(tx, raffleId, photos);
+      if (updated.is_trending && !before.is_trending && holdsFeatured(before.status)) await takeFeatured(tx, actor, updated, input.replaces_featured);
       const changes: Record<string, { from: unknown; to: unknown }> = Object.fromEntries(
         (Object.keys(data) as Array<keyof RaffleData>)
           .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(data[key]))
@@ -844,9 +898,10 @@ export async function updateRaffle(raffleId: string, input: RaffleInput): Promis
   return result;
 }
 
-export async function setRaffleStatus(raffleId: string, status: string): Promise<MutationResult> {
+export async function setRaffleStatus(raffleId: string, status: string, replacesFeatured: string[] = []): Promise<MutationResult> {
   const result = await guarded('raffles.manage', 'Error al cambiar el estado', async (actor) => {
     await prisma.$transaction(async (tx) => {
+      if (status === 'active') await lockFeatured(tx);
       // Con el sorteo bloqueado no puede entrar una compra entre la comprobación y el cambio
       await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${String(raffleId)}::uuid FOR UPDATE`;
       const raffle = await tx.raffles.findUniqueOrThrow({ where: { id: raffleId } });
@@ -854,10 +909,12 @@ export async function setRaffleStatus(raffleId: string, status: string): Promise
         throw new ValidationError('El sistema cierra, sortea y finaliza los sorteos en sus fechas; este cambio no se hace a mano.');
       }
       const deadlines = status === 'active' ? publishData(raffle, await getRaffleSettings()) : {};
+      if (status === 'active') await assertSellable(tx, raffle);
       if (status === 'draft' && (await raffleHasParticipants(raffleId, tx))) {
         throw new ValidationError('No puedes volver a borrador un sorteo con participaciones o pagos.');
       }
       await tx.raffles.update({ where: { id: raffleId }, data: { status, ...deadlines } });
+      if (status === 'active' && raffle.is_trending) await takeFeatured(tx, actor, raffle, replacesFeatured);
       await audit(actor, 'raffle.status_change', 'raffle', raffleId, { from: raffle.status, to: status }, tx);
     });
 
@@ -889,8 +946,6 @@ export async function deleteRaffle(raffleId: string): Promise<MutationResult> {
 // ---------------------------------------------------------------------------
 // Eventos en vivo (staff y admin)
 // ---------------------------------------------------------------------------
-
-const EVENT_STATUSES = ['scheduled', 'live', 'completed', 'canceled'];
 
 export type LiveEventInput = {
   title: string;
@@ -932,6 +987,20 @@ function liveEventData(input: LiveEventInput) {
   };
 }
 
+/** Un sorteo tiene una sola transmisión pendiente, y no se anuncia uno cancelado */
+async function assertEventRaffle(raffleId: string | null, exceptId?: string) {
+  if (!raffleId) return;
+  const raffle = isUuid(raffleId) ? await prisma.raffles.findUnique({ where: { id: raffleId }, select: { status: true, title: true } }) : null;
+  if (!raffle) throw new ValidationError('El sorteo elegido ya no existe.');
+  if (raffle.status === 'canceled') throw new ValidationError('Ese sorteo está cancelado: elige otro.');
+  const other = await prisma.live_events.count({ where: { raffle_id: raffleId, status: { in: ['scheduled', 'live'] }, ...(exceptId ? { id: { not: exceptId } } : {}) } });
+  if (other > 0) throw new ValidationError(`«${raffle.title}» ya tiene una transmisión programada. Edítala en lugar de crear otra.`);
+}
+
+/** Margen para anunciar algo que está por empezar */
+const EVENT_GRACE_MS = 60 * 60 * 1000;
+const EVENT_TRANSITIONS: Record<string, string[]> = { scheduled: ['live', 'canceled'], live: ['completed'] };
+
 function revalidateLiveEvents() {
   revalidatePath('/administrador', 'layout');
   revalidatePath('/staff', 'layout');
@@ -940,7 +1009,10 @@ function revalidateLiveEvents() {
 
 export async function createLiveEvent(input: LiveEventInput): Promise<MutationResult> {
   const result = await guarded('live_events.manage', 'Error al crear el evento', async (actor) => {
-    const event = await prisma.live_events.create({ data: { ...liveEventData(input), status: 'scheduled' } });
+    const data = liveEventData(input);
+    if (data.start_at.getTime() < Date.now() - EVENT_GRACE_MS) throw new ValidationError('La fecha de inicio ya pasó.');
+    await assertEventRaffle(data.raffle_id);
+    const event = await prisma.live_events.create({ data: { ...data, status: 'scheduled' } });
     await audit(actor, 'live_event.create', 'live_event', event.id, { title: event.title });
   });
   revalidateLiveEvents();
@@ -949,7 +1021,12 @@ export async function createLiveEvent(input: LiveEventInput): Promise<MutationRe
 
 export async function updateLiveEvent(eventId: string, input: LiveEventInput): Promise<MutationResult> {
   const result = await guarded('live_events.manage', 'Error al actualizar el evento', async (actor) => {
-    await prisma.live_events.update({ where: { id: String(eventId) }, data: liveEventData(input) });
+    const data = liveEventData(input);
+    const before = await prisma.live_events.findUniqueOrThrow({ where: { id: String(eventId) }, select: { status: true, start_at: true, raffle_id: true } });
+    if (before.status === 'scheduled' && minuteOf(before.start_at) !== minuteOf(data.start_at) && data.start_at.getTime() < Date.now() - EVENT_GRACE_MS) throw new ValidationError('La fecha de inicio ya pasó.');
+    if (['scheduled', 'live'].includes(before.status) && before.raffle_id !== data.raffle_id) await assertEventRaffle(data.raffle_id, eventId);
+    // Un evento oculto no puede seguir en la barra de aviso
+    await prisma.live_events.update({ where: { id: String(eventId) }, data: { ...data, ...(data.is_visible ? {} : { show_as_alert: false }) } });
     await audit(actor, 'live_event.update', 'live_event', eventId);
   });
   revalidateLiveEvents();
@@ -958,8 +1035,10 @@ export async function updateLiveEvent(eventId: string, input: LiveEventInput): P
 
 export async function setLiveEventStatus(eventId: string, status: string): Promise<MutationResult> {
   const result = await guarded('live_events.manage', 'Error al cambiar el estado', async (actor) => {
-    if (!EVENT_STATUSES.includes(status)) throw new ValidationError('Estado no válido');
-    await prisma.live_events.update({ where: { id: String(eventId) }, data: { status } });
+    const from = Object.keys(EVENT_TRANSITIONS).filter((key) => EVENT_TRANSITIONS[key].includes(status));
+    const finished = status === 'completed' || status === 'canceled';
+    const changed = await prisma.live_events.updateMany({ where: { id: String(eventId), status: { in: from } }, data: { status, ...(finished ? { show_as_alert: false } : {}) } });
+    if (changed.count === 0) throw new ValidationError('Este evento ya cambió de estado. Actualiza la página.');
     await audit(actor, 'live_event.status_change', 'live_event', eventId, { status });
   });
   revalidateLiveEvents();
@@ -979,18 +1058,21 @@ export async function setLiveEventVisibility(eventId: string, isVisible: boolean
   return result;
 }
 
-/** Solo un evento puede mostrarse como alerta a la vez */
-export async function setLiveEventAlert(eventId: string, showAsAlert: boolean): Promise<MutationResult> {
-  const result = await guarded('live_events.manage', 'Error al cambiar el estado de alerta', async () => {
+/** Solo un evento puede mostrarse como alerta a la vez. `replaces`: el que la persona aceptó quitar. */
+export async function setLiveEventAlert(eventId: string, showAsAlert: boolean, replaces?: string): Promise<MutationResult> {
+  const result = await guarded('live_events.manage', 'Error al cambiar el estado de alerta', async (actor) => {
     if (showAsAlert) {
       const event = await prisma.live_events.findUniqueOrThrow({ where: { id: String(eventId) }, select: { is_visible: true, status: true } });
       if (!event.is_visible) throw new ValidationError('Haz visible el evento antes de mostrarlo como aviso.');
       if (event.status === 'completed' || event.status === 'canceled') throw new ValidationError('No se puede avisar de un evento finalizado o cancelado.');
+      const current = await prisma.live_events.findFirst({ where: { show_as_alert: true, status: { in: ['scheduled', 'live'] }, id: { notIn: [String(eventId), ...(isUuid(replaces) ? [replaces!] : [])] } }, select: { title: true } });
+      if (current) throw new ValidationError(`«${current.title}» ya está en la barra de aviso. Actualiza la página para elegir si lo reemplazas.`);
     }
     await prisma.$transaction([
-      prisma.live_events.updateMany({ where: { id: { not: String(eventId) } }, data: { show_as_alert: false } }),
+      ...(showAsAlert ? [prisma.live_events.updateMany({ where: { id: { not: String(eventId) } }, data: { show_as_alert: false } })] : []),
       prisma.live_events.update({ where: { id: String(eventId) }, data: { show_as_alert: Boolean(showAsAlert) } }),
     ]);
+    await audit(actor, 'live_event.alert', 'live_event', eventId, { show_as_alert: Boolean(showAsAlert) });
   });
   revalidateLiveEvents();
   return result;
@@ -1059,6 +1141,32 @@ function sanitizePaymentConfig(type: PaymentMethodType, config: PaymentMethodCon
   };
 }
 
+/** Datos sin los que nadie podría pagar. Un método inactivo puede quedar a medias. */
+function assertUsable(type: string, config: PaymentMethodConfig | null) {
+  if (!config?.scopes?.length) throw new ValidationError('Elige si el método sirve para boletos, planes o ambos.');
+  if (type === 'qr_code') {
+    if (!config.qr?.qrImageUrl) throw new ValidationError('Sube la imagen del código QR o deja el método inactivo.');
+    return;
+  }
+  const { bankName, accountNumber, beneficiary } = config.manual ?? {};
+  if (!bankName || !beneficiary) throw new ValidationError('Faltan el banco o el beneficiario. Complétalos o deja el método inactivo.');
+  const digits = String(accountNumber ?? '').replace(/[\s-]/g, '');
+  if (!/^\d{6,20}$/.test(digits) || /^0+$/.test(digits)) throw new ValidationError('Escribe un número de cuenta real (de 6 a 20 dígitos) o deja el método inactivo.');
+}
+
+/** La misma cuenta dos veces confunde a quien paga y separa los comprobantes repetidos */
+async function assertNewAccount(config: PaymentMethodConfig, exceptId?: string) {
+  const digits = (value: unknown) => String(value ?? '').replace(/\D/g, '');
+  const number = digits(config.manual?.accountNumber);
+  if (!number) return;
+  const others = await prisma.payment_methods.findMany({ where: { is_active: true, type: 'manual_transfer', ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { name: true, config: true } });
+  const same = others.find((other) => {
+    const manual = (other.config as PaymentMethodConfig | null)?.manual;
+    return digits(manual?.accountNumber) === number && String(manual?.bankName ?? '').trim().toLowerCase() === String(config.manual?.bankName ?? '').trim().toLowerCase();
+  });
+  if (same) throw new ValidationError(`Esa cuenta ya está activa en «${same.name}». Edita ese método en lugar de repetirla.`);
+}
+
 function paymentMethodData(input: PaymentMethodInput) {
   const name = optionalText(input.name, 80, 'El nombre');
   if (!name) throw new ValidationError('El nombre es requerido');
@@ -1085,6 +1193,10 @@ function revalidatePaymentMethods() {
 export async function createPaymentMethod(input: PaymentMethodInput, password?: string) {
   const result = await guarded('payment_methods.manage', 'No se pudo guardar el método de pago.', async (actor) => {
     const data = paymentMethodData(input);
+    if (data.is_active) {
+      assertUsable(data.type, data.config as PaymentMethodConfig);
+      await assertNewAccount(data.config as PaymentMethodConfig);
+    }
     await confirmPassword(actor.id, password);
     const method = await prisma.payment_methods.create({ data });
     await audit(actor, 'payment_method.create', 'payment_method', method.id, { name: method.name });
@@ -1097,6 +1209,10 @@ export async function createPaymentMethod(input: PaymentMethodInput, password?: 
 export async function updatePaymentMethod(methodId: string, input: PaymentMethodInput, password?: string) {
   const result = await guarded('payment_methods.manage', 'No se pudo guardar el método de pago.', async (actor) => {
     const data = paymentMethodData(input);
+    if (data.is_active) {
+      assertUsable(data.type, data.config as PaymentMethodConfig);
+      await assertNewAccount(data.config as PaymentMethodConfig, String(methodId));
+    }
     await confirmPassword(actor.id, password);
     const method = await prisma.payment_methods.update({ where: { id: String(methodId) }, data });
     // Cambiar los datos de la cuenta bancaria es una operación sensible: se audita completa
@@ -1109,6 +1225,11 @@ export async function updatePaymentMethod(methodId: string, input: PaymentMethod
 
 export async function setPaymentMethodActive(methodId: string, isActive: boolean, password?: string): Promise<MutationResult> {
   const result = await guarded('payment_methods.manage', 'No se pudo actualizar el estado del método.', async (actor) => {
+    if (isActive) {
+      const method = await prisma.payment_methods.findUniqueOrThrow({ where: { id: String(methodId) } });
+      assertUsable(method.type, method.config as PaymentMethodConfig | null);
+      await assertNewAccount(method.config as PaymentMethodConfig, method.id);
+    }
     await confirmPassword(actor.id, password);
     await prisma.payment_methods.update({ where: { id: String(methodId) }, data: { is_active: Boolean(isActive) } });
     await audit(actor, isActive ? 'payment_method.activate' : 'payment_method.deactivate', 'payment_method', methodId);

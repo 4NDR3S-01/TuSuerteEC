@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { actAs, createRaffle, createUser, prisma, resetDatabase } from './helpers';
+import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase } from './helpers';
 import { setRaffleStatus } from '../../src/lib/actions/admin';
 import { discardSiteDraft, publishSite, restoreSiteVersion, saveSiteDraft } from '../../src/lib/actions/site';
 import { defaultContent, type LegalContent } from '../../src/lib/site/documents';
@@ -9,6 +9,7 @@ type Person = { id: string; email: string; role: string };
 let admin: Person;
 beforeEach(async () => {
   await resetDatabase();
+  await createPaymentMethod();
   admin = await createUser('admin');
   actAs(admin);
 });
