@@ -160,6 +160,11 @@ async function main() {
       assert(places.every((at, index) => at >= 0 && (index === 0 || at > places[index - 1])), `${path}: se ven los tres puestos en orden (${places})`);
       assert(/Desierto/.test(text), `${path}: se dice cuál quedó desierto`);
     }
+    // Con menos boletos que premios, el puesto que nunca tuvo ganador también se dice
+    await prisma.winners.deleteMany({ where: { raffle_id: vacant, prize_position: 3 } });
+    await page.goto(`${BASE}/resultados`);
+    const listed = await page.locator('article', { hasText: 'Bicicleta con un puesto desierto' }).innerText();
+    assert(/3\.º lugar/.test(listed) && listed.match(/Desierto/g)?.length === 2, 'La lista omite el puesto que no tuvo ganador');
     console.log('✔ un puesto desierto entre varios');
 
     // 4. Plazo vencido: el suplente y quien perdió el puesto

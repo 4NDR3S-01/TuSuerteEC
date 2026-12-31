@@ -73,7 +73,7 @@ describe('monto del premio', () => {
 
 describe('cuánto tapa la foto al título', () => {
   it('casi nada si alguna letra baja de la línea', () => {
-    expect(['Galápagos', 'Consola y televisor', 'Auto, moto'].map(titleTuck)).toEqual([-0.05, -0.05, -0.05]);
+    expect(['Galápagos', 'Consola y televisor', 'Auto, moto', 'JUEGO DE SALA', '$500'].map(titleTuck)).toEqual([-0.05, -0.05, -0.05, -0.05, -0.05]);
   });
 
   it('el pie de las letras si ninguna baja', () => {

@@ -9,6 +9,10 @@ import { PrismaClient } from '@prisma/client';
 import { chromium, type Page, type Route } from 'playwright-core';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3100';
+if (!/test/.test(new URL(process.env.DATABASE_URL ?? 'postgresql://x/x').pathname)) {
+  console.error('DATABASE_URL debe apuntar a una base de pruebas (su nombre debe contener "test").');
+  process.exit(1);
+}
 const VIEWPORTS = [{ width: 390, height: 844 }, { width: 1366, height: 768 }];
 const REPEATED_ID = '1710034065'; // Cédula de staff@test.local
 const ANA_ID = '0102030405';
@@ -108,6 +112,11 @@ async function main() {
     await login(page, 'beto@test.local', 'Equivocada1');
     await page.getByText('Credenciales inválidas. Verifica tu correo y contraseña.').waitFor();
     check((await page.locator('#email').inputValue()) === 'beto@test.local', 'Se perdió el correo tras el error');
+    // Sin conexión avisa y deja intentarlo otra vez
+    await page.route('**/api/auth/**', (route: Route) => route.abort());
+    await login(page, 'beto@test.local', 'Clave12345');
+    await page.getByText('No pudimos conectar. Revisa tu internet y vuelve a intentarlo.').waitFor({ timeout: 5000 });
+    await page.unroute('**/api/auth/**');
     await login(page, 'beto@test.local', 'Clave12345');
     await page.waitForURL(`${BASE}/app`, { timeout: 15000 });
     await page.goto(`${BASE}/iniciar-sesion`);
@@ -203,6 +212,15 @@ async function main() {
     await press(page, 'Continuar');
     await onStep(page, 'Paso 3 de 3 Tu acceso');
     check((await page.locator('#reg-email').inputValue()) === 'atras@test.local' && (await page.locator('#reg-password').inputValue()) === 'Segura123', 'Se perdió el paso 3');
+    // Dos toques seguidos en «Volver» no sacan de la página
+    await press(page, 'Volver');
+    await onStep(page, 'Paso 2 de 3 Dónde vives');
+    await page.getByRole('button', { name: 'Volver', exact: true }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+    await onStep(page, 'Paso 1 de 3 Tus datos');
+    await page.waitForTimeout(300);
+    check(page.url() === `${BASE}/registro` && (await page.locator('#reg-idNumber').inputValue()) === cedula(otherSuffix), 'Dos «Volver» seguidos perdieron lo escrito');
+    await press(page, 'Continuar');
+    await onStep(page, 'Paso 2 de 3 Dónde vives');
     // Al recargar empieza de nuevo en el primer paso, y «Atrás» sale del registro
     await page.reload();
     await page.getByRole('heading', { name: 'Paso 1 de 3 Tus datos' }).waitFor();
@@ -211,6 +229,22 @@ async function main() {
     await page.waitForURL(`${BASE}/ayuda`);
     await page.context().close();
     console.log(`✔ ${size}: volver sin perder datos`);
+
+    // Si las ciudades no cargan, se piden otra vez sin perder lo escrito
+    page = await newPage();
+    let failing = true;
+    await page.route('**/registro', (route: Route) => (failing && route.request().method() === 'POST' && route.request().postData() === '[]' ? route.abort() : route.continue()));
+    await page.goto(`${BASE}/registro`);
+    await fillFirstStep(page, cedula(otherSuffix));
+    await press(page, 'Continuar');
+    await onStep(page, 'Paso 2 de 3 Dónde vives');
+    await page.getByLabel('Dirección').fill('Av. Amazonas N10');
+    failing = false;
+    await page.getByRole('button', { name: 'Cargar las ciudades' }).click({ timeout: 5000 });
+    await page.getByLabel('Ciudad').selectOption({ label: 'Quito' });
+    check((await page.locator('#reg-address').inputValue()) === 'Av. Amazonas N10' && !(await page.getByRole('button', { name: 'Cargar las ciudades' }).isVisible()), 'Al cargar las ciudades se perdió lo escrito o quedó el aviso');
+    await page.context().close();
+    console.log(`✔ ${size}: ciudades que fallan y se recuperan`);
 
     // 6. Cédula repetida que solo descubre el servidor: lleva al paso 1 y a su campo
     page = await newPage();

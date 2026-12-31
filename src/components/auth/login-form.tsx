@@ -3,8 +3,8 @@
 import type { ChangeEvent, FormEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { signIn } from 'next-auth/react';
 import { useToast } from '../../hooks/use-toast';
+import { passwordSignIn } from '../../lib/auth/password-sign-in';
 import { safeInternalPath } from '../../lib/auth/roles';
 import { Field, Input, Notice } from '../ui/kit';
 import { PasswordInput, TicketSubmit } from './auth-controls';
@@ -44,14 +44,16 @@ export function LoginForm({ redirectTo }: LoginFormProps = {}) {
     setIsLoading(true);
     setError(null);
 
-    const result = await signIn('credentials', {
-      email: form.email,
-      password: form.password,
-      redirect: false,
-    });
+    const result = await passwordSignIn(form.email, form.password);
 
-    if (!result || result.error) {
-      setError(mapAuthError(result?.code));
+    if (!result) {
+      setError('No pudimos conectar. Revisa tu internet y vuelve a intentarlo.');
+      setIsLoading(false);
+      return;
+    }
+
+    if (result.error) {
+      setError(mapAuthError(result.code));
       setIsLoading(false);
       return;
     }

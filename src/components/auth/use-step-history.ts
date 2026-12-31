@@ -13,6 +13,8 @@ export function useStepHistory(titleId: string) {
   const [{ step, direction }, setPlace] = useState<{ step: number; direction?: 'forward' | 'back' }>({ step: 0 });
   const current = useRef(0);
   const focusId = useRef<string | null>(null);
+  // Volver tarda un instante: otro toque mientras tanto retrocedería dos veces y podría salir de la página
+  const goingBack = useRef(false);
 
   const show = useCallback((next: number) => {
     const direction = next > current.current ? 'forward' : 'back';
@@ -27,6 +29,7 @@ export function useStepHistory(titleId: string) {
     else window.history.replaceState({ ...window.history.state, registerStep: 0 }, '');
 
     const onPopState = () => {
+      goingBack.current = false;
       const next = savedStep();
       if (typeof next === 'number' && next !== current.current) show(next);
     };
@@ -42,12 +45,14 @@ export function useStepHistory(titleId: string) {
 
   /** Va a un paso y enfoca `field`, o el título del paso */
   const goTo = (next: number, field?: string) => {
+    if (goingBack.current) return;
     if (next === current.current) {
       document.getElementById(field ?? titleId)?.focus();
       return;
     }
     focusId.current = field ?? null;
     if (next < current.current) {
+      goingBack.current = true;
       window.history.go(next - current.current);
       return;
     }

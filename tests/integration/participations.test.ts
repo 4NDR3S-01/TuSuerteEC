@@ -59,7 +59,7 @@ describe('lo que la persona debe hacer', () => {
 
 describe('mis participaciones', () => {
   it('reúne boletos y pagos del mismo sorteo, sin nada de otra persona ni la meta en cantidad', async () => {
-    const [ana, beto, raffle] = [await createUser(), await createUser(), await createRaffle({ min_tickets: 40, prize_cost: 987, pause_reason: 'interno', title: 'Moto' })];
+    const [ana, beto, raffle] = [await createUser(), await createUser(), await createRaffle({ min_tickets: 40, prize_cost: 98765.43, pause_reason: 'interno', title: 'Moto' })];
     for (const [user, number] of [[ana, 'A1'], [ana, 'A2'], [beto, 'B1']] as const) await ticket(user.id, raffle.id, number);
     await pay(ana.id, raffle.id);
     await pay(ana.id, raffle.id, 'pending');
@@ -69,7 +69,7 @@ describe('mis participaciones', () => {
     expect(page.rows[0].tickets.map((row) => row.number)).toEqual(['A1', 'A2']);
     expect(page.rows[0].payments).toHaveLength(2);
     const json = JSON.stringify(page);
-    expect(json).not.toMatch(/min_tickets|minTickets|987|interno|B1/);
+    expect(json).not.toMatch(/min_tickets|minTickets|98765|interno|B1/);
     expect(json).not.toContain(beto.id);
   });
 
