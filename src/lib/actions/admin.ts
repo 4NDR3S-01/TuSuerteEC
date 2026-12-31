@@ -20,6 +20,7 @@ import { formatDateTime } from '../format';
 import { notifyMany } from '../notify';
 import { getRaffleSettings, type RaffleSettings } from '../settings';
 import { imageInfo } from '../images';
+import { isUuid } from '../queries/page';
 import { safeStoredFileUrl } from '../uploads';
 import { MAX_CAPTION, MAX_RAFFLE_PHOTOS, replaceRafflePhotos, type RafflePhoto, type RafflePhotoInput } from '../raffle/photos';
 import { getEcuadorianIdError } from '../validators/ecuador-id';
@@ -68,8 +69,8 @@ async function guarded<T>(permission: Parameters<typeof requirePermission>[0], f
   return runMutation(fallback, () => fn(actor));
 }
 
-function audit(actor: User, action: string, entityType: string, entityId: string | null, data?: Record<string, unknown>) {
-  return recordAudit({ actorId: actor.id, actorRole: actor.role, action, entityType, entityId, data });
+function audit(actor: User, action: string, entityType: string, entityId: string | null, data?: Record<string, unknown>, tx?: Prisma.TransactionClient) {
+  return recordAudit({ actorId: actor.id, actorRole: actor.role, action, entityType, entityId, data }, tx);
 }
 
 // ---------------------------------------------------------------------------
@@ -141,8 +142,23 @@ export async function createTeamMember(input: TeamMemberInput): Promise<Mutation
   return result;
 }
 
-async function ensureAnotherAdmin(excludingUserId: string) {
-  const admins = await prisma.profiles.count({
+type Tx = Prisma.TransactionClient;
+
+/**
+ * Los cambios de rol, suspensiones y eliminaciones van de uno en uno. Al llegar su turno se vuelve a comprobar que
+ * quien actúa siga siendo administrador: otra persona pudo quitarle el rol mientras esperaba.
+ */
+async function lockAccounts(tx: Tx, actor: User, userId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('accounts:roles'))`;
+  const self = await tx.profiles.count({ where: { id: actor.id, role: 'admin', user: { suspended_at: null } } });
+  if (self === 0) throw new ValidationError('Ya no tienes permiso para hacer este cambio.');
+  const target = isUuid(userId) ? await tx.profiles.findUnique({ where: { id: userId }, select: { role: true, email: true } }) : null;
+  if (!target) throw new ValidationError('Esa cuenta no existe o ya fue eliminada.');
+  return target;
+}
+
+async function ensureAnotherAdmin(tx: Tx, excludingUserId: string) {
+  const admins = await tx.profiles.count({
     where: { role: 'admin', id: { not: excludingUserId }, user: { suspended_at: null } },
   });
   if (admins === 0) throw new ValidationError('Debe quedar al menos un administrador activo.');
@@ -153,16 +169,16 @@ export async function updateUserRole(userId: string, role: string): Promise<Acti
     if (!isUserRole(role)) throw new ValidationError('Rol no válido');
     if (userId === admin.id) throw new ValidationError('No puedes cambiar tu propio rol.');
 
-    const target = await prisma.profiles.findUniqueOrThrow({ where: { id: String(userId) }, select: { role: true } });
-    if (target.role === role) return;
-    if (target.role === 'admin') await ensureAnotherAdmin(userId);
+    await prisma.$transaction(async (tx) => {
+      const target = await lockAccounts(tx, admin, userId);
+      if (target.role === role) return;
+      if (target.role === 'admin') await ensureAnotherAdmin(tx, userId);
 
-    // Cambiar la versión de sesión obliga a iniciar sesión otra vez con el nuevo rol
-    await prisma.$transaction([
-      prisma.profiles.update({ where: { id: userId }, data: { role } }),
-      prisma.users.update({ where: { id: userId }, data: { session_version: { increment: 1 } } }),
-    ]);
-    await audit(admin, 'user.role_change', 'user', userId, { from: target.role, to: role });
+      await tx.profiles.update({ where: { id: userId }, data: { role } });
+      // Cambiar la versión de sesión obliga a iniciar sesión otra vez con el nuevo rol
+      await tx.users.update({ where: { id: userId }, data: { session_version: { increment: 1 } } });
+      await audit(admin, 'user.role_change', 'user', userId, { from: target.role, to: role }, tx);
+    });
   });
   revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
@@ -175,14 +191,16 @@ export async function suspendUser(userId: string, reason: string): Promise<Actio
     const cleanReason = optionalText(reason, 300, 'El motivo');
     if (!cleanReason) throw new ValidationError('Indica el motivo de la suspensión.');
 
-    const target = await prisma.profiles.findUniqueOrThrow({ where: { id: String(userId) }, select: { role: true } });
-    if (target.role === 'admin') await ensureAnotherAdmin(userId);
+    await prisma.$transaction(async (tx) => {
+      const target = await lockAccounts(tx, admin, userId);
+      if (target.role === 'admin') await ensureAnotherAdmin(tx, userId);
 
-    await prisma.users.update({
-      where: { id: userId },
-      data: { suspended_at: new Date(), suspension_reason: cleanReason, session_version: { increment: 1 } },
+      await tx.users.update({
+        where: { id: userId },
+        data: { suspended_at: new Date(), suspension_reason: cleanReason, session_version: { increment: 1 } },
+      });
+      await audit(admin, 'user.suspend', 'user', userId, { reason: cleanReason }, tx);
     });
-    await audit(admin, 'user.suspend', 'user', userId, { reason: cleanReason });
   });
   revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
@@ -198,26 +216,31 @@ export async function reactivateUser(userId: string): Promise<ActionResult> {
 }
 
 /**
- * Elimina una cuenta solo si no tiene historial (pagos, boletos o premios).
+ * Elimina una cuenta solo si no tiene historial (pagos, boletos, premios, planes o pagos que revisó).
  * Las cuentas con historial se suspenden para conservar la trazabilidad.
  */
 export async function deleteUser(userId: string): Promise<ActionResult> {
   const result = await guarded('users.manage', 'No se pudo eliminar el usuario.', async (admin) => {
     if (userId === admin.id) throw new ValidationError('No puedes eliminar tu propia cuenta.');
 
-    const [payments, entries, wins, profile] = await Promise.all([
-      prisma.payment_transactions.count({ where: { user_id: String(userId) } }),
-      prisma.raffle_entries.count({ where: { user_id: userId } }),
-      prisma.winners.count({ where: { user_id: userId } }),
-      prisma.profiles.findUniqueOrThrow({ where: { id: userId }, select: { role: true, email: true } }),
-    ]);
-    if (payments + entries + wins > 0) {
-      throw new ValidationError('Esta cuenta tiene pagos, boletos o premios registrados. Suspéndela en lugar de eliminarla.');
-    }
-    if (profile.role === 'admin') await ensureAnotherAdmin(userId);
+    await prisma.$transaction(async (tx) => {
+      const target = await lockAccounts(tx, admin, userId);
+      // Bloqueada, espera a la compra que esta persona esté enviando (y la ve), y ninguna nueva puede empezar
+      await tx.$queryRaw`SELECT id FROM profiles WHERE id = ${userId}::uuid FOR UPDATE`;
+      const records =
+        (await tx.payment_transactions.count({ where: { user_id: userId } })) +
+        (await tx.raffle_entries.count({ where: { user_id: userId } })) +
+        (await tx.winners.count({ where: { user_id: userId } })) +
+        (await tx.subscriptions.count({ where: { user_id: userId } }));
+      if (records > 0) throw new ValidationError('Esta cuenta tiene pagos, boletos, premios o planes registrados. Suspéndela en lugar de eliminarla.');
+      if ((await tx.payment_transactions.count({ where: { reviewed_by: userId } })) > 0) {
+        throw new ValidationError('Esta persona revisó pagos y debe constar quién lo hizo. Suspende su cuenta en lugar de eliminarla.');
+      }
+      if (target.role === 'admin') await ensureAnotherAdmin(tx, userId);
 
-    await prisma.users.delete({ where: { id: userId } });
-    await audit(admin, 'user.delete', 'user', userId, { email: profile.email });
+      await tx.users.delete({ where: { id: userId } });
+      await audit(admin, 'user.delete', 'user', userId, { email: target.email }, tx);
+    });
   });
   revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };
@@ -353,15 +376,17 @@ export async function duplicatePlan(planId: string): Promise<MutationResult> {
 
 export async function deletePlan(planId: string): Promise<MutationResult> {
   const result = await guarded('plans.manage', 'Error al eliminar el plan', async (actor) => {
-    const [subscriptions, pendingPayments] = await Promise.all([
-      prisma.subscriptions.count({ where: { plan_id: String(planId) } }),
-      prisma.payment_transactions.count({ where: { transaction_type: 'subscription', status: 'pending', metadata: { path: ['plan_id'], equals: planId } } }),
-    ]);
-    if (subscriptions > 0 || pendingPayments > 0) {
-      throw new ValidationError('Este plan tiene suscripciones o pagos registrados. Desactívalo en lugar de eliminarlo.');
-    }
-    await prisma.plans.delete({ where: { id: planId } });
-    await audit(actor, 'plan.delete', 'plan', planId);
+    await prisma.$transaction(async (tx) => {
+      // Espera a quien lo esté pagando en este momento, y entonces ve su pago
+      await tx.$queryRaw`SELECT id FROM plans WHERE id = ${String(planId)}::uuid FOR UPDATE`;
+      const subscriptions = await tx.subscriptions.count({ where: { plan_id: planId } });
+      const pendingPayments = await tx.payment_transactions.count({ where: { transaction_type: 'subscription', status: 'pending', metadata: { path: ['plan_id'], equals: planId } } });
+      if (subscriptions > 0 || pendingPayments > 0) {
+        throw new ValidationError('Este plan tiene suscripciones o pagos registrados. Desactívalo en lugar de eliminarlo.');
+      }
+      await tx.plans.delete({ where: { id: planId } });
+      await audit(actor, 'plan.delete', 'plan', planId, undefined, tx);
+    });
   });
   revalidatePlans();
   return result;
@@ -730,21 +755,20 @@ export async function updateRaffle(raffleId: string, input: RaffleInput): Promis
 
 export async function setRaffleStatus(raffleId: string, status: string): Promise<MutationResult> {
   const result = await guarded('raffles.manage', 'Error al cambiar el estado', async (actor) => {
-    const raffle = await prisma.raffles.findUniqueOrThrow({ where: { id: String(raffleId) } });
-    if (!(RAFFLE_TRANSITIONS[raffle.status] ?? []).includes(status)) {
-      throw new ValidationError('El sistema cierra, sortea y finaliza los sorteos en sus fechas; este cambio no se hace a mano.');
-    }
-
-    const deadlines = status === 'active' ? publishData(raffle, await getRaffleSettings()) : {};
-
-    if (status === 'draft' && (await raffleHasParticipants(raffleId))) {
-      throw new ValidationError('No puedes volver a borrador un sorteo con participaciones o pagos.');
-    }
-
-    // La actualización condicional evita carreras entre dos administradores
-    const updated = await prisma.raffles.updateMany({ where: { id: raffleId, status: raffle.status }, data: { status, ...deadlines } });
-    if (updated.count === 0) throw new ValidationError('El sorteo cambió mientras tanto. Recarga la página.');
-    await audit(actor, 'raffle.status_change', 'raffle', raffleId, { from: raffle.status, to: status });
+    await prisma.$transaction(async (tx) => {
+      // Con el sorteo bloqueado no puede entrar una compra entre la comprobación y el cambio
+      await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${String(raffleId)}::uuid FOR UPDATE`;
+      const raffle = await tx.raffles.findUniqueOrThrow({ where: { id: raffleId } });
+      if (!(RAFFLE_TRANSITIONS[raffle.status] ?? []).includes(status)) {
+        throw new ValidationError('El sistema cierra, sortea y finaliza los sorteos en sus fechas; este cambio no se hace a mano.');
+      }
+      const deadlines = status === 'active' ? publishData(raffle, await getRaffleSettings()) : {};
+      if (status === 'draft' && (await raffleHasParticipants(raffleId, tx))) {
+        throw new ValidationError('No puedes volver a borrador un sorteo con participaciones o pagos.');
+      }
+      await tx.raffles.update({ where: { id: raffleId }, data: { status, ...deadlines } });
+      await audit(actor, 'raffle.status_change', 'raffle', raffleId, { from: raffle.status, to: status }, tx);
+    });
 
     // Al activar un sorteo, los suscriptores activos participan automáticamente
     if (status === 'active') await enrollActiveSubscribersInRaffle(raffleId);
@@ -755,12 +779,17 @@ export async function setRaffleStatus(raffleId: string, status: string): Promise
 
 export async function deleteRaffle(raffleId: string): Promise<MutationResult> {
   const result = await guarded('raffles.manage', 'Error al eliminar el sorteo', async (actor) => {
-    const raffle = await prisma.raffles.findUniqueOrThrow({ where: { id: String(raffleId) }, select: { status: true, title: true } });
-    if (raffle.status !== 'draft' || (await raffleHasParticipants(raffleId))) {
-      throw new ValidationError('Solo puedes eliminar sorteos en borrador y sin participaciones ni pagos.');
-    }
-    await prisma.raffles.delete({ where: { id: raffleId } });
-    await audit(actor, 'raffle.delete', 'raffle', raffleId, { title: raffle.title });
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${String(raffleId)}::uuid FOR UPDATE`;
+      const raffle = await tx.raffles.findUniqueOrThrow({ where: { id: raffleId }, select: { status: true, title: true } });
+      // También los pagos rechazados: son el registro de ese dinero
+      const records = (await tx.raffle_entries.count({ where: { raffle_id: raffleId } })) + (await tx.payment_transactions.count({ where: { raffle_id: raffleId } }));
+      if (raffle.status !== 'draft' || records > 0) {
+        throw new ValidationError('Solo puedes eliminar sorteos en borrador y sin participaciones ni pagos.');
+      }
+      await tx.raffles.delete({ where: { id: raffleId } });
+      await audit(actor, 'raffle.delete', 'raffle', raffleId, { title: raffle.title }, tx);
+    });
   });
   revalidateRaffles();
   return result;
