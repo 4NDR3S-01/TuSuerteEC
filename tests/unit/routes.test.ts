@@ -23,7 +23,7 @@ describe('direcciones de los paneles', () => {
     for (const old of ['configuracion', 'devoluciones', 'ganadores', 'usuarios', 'pagos/transacciones', 'pagos/metodos', 'marketing', 'reportes', 'auditoria', 'planes', 'eventos-vivo', 'cuenta']) {
       expect(sources).toContain(`/administrador/${old}`);
     }
-    expect(sources).toEqual(expect.arrayContaining(['/staff/eventos-vivo', '/app/boletos', '/app/settings']));
+    expect(sources).toEqual(expect.arrayContaining(['/staff/eventos-vivo', '/app/participaciones', '/app/settings']));
   });
 
   it('el código ya no enlaza a direcciones anteriores', () => {

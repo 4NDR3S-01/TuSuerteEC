@@ -7,14 +7,13 @@ import { AlertTriangle, Bell, KeyRound, LogOut, X, type LucideIcon } from 'lucid
 import { Logo } from '../ui/logo';
 import { ThemeToggle } from '../theme/theme-toggle';
 import { useAuthContext } from '../auth/auth-provider';
-import { getInbox } from '../../lib/actions/ops';
-import type { InboxItem } from '../../lib/ops/inbox';
-import { BottomNav } from './bottom-nav';
+import { getInbox, type InboxSummary } from '../../lib/actions/ops';
+import { BottomNav, NavCount } from './bottom-nav';
 import { MenuDialog } from './menu-dialog';
 import { cn } from '../../lib/utils';
 
 /** `section` es el prefijo que mantiene marcada la opción dentro de su sección; `short` se usa en la barra inferior */
-export type OpsNavItem = { href: string; label: string; short?: string; icon: LucideIcon; exact?: boolean; section?: string };
+export type OpsNavItem = { href: string; label: string; short?: string; icon: LucideIcon; exact?: boolean; section?: string; /** Pendientes que suma su contador */ counts?: Array<keyof InboxSummary['counts']> };
 
 const BELL_ITEMS = 6;
 
@@ -22,7 +21,9 @@ type Props = {
   basePath: '/administrador' | '/staff' | '/app';
   title: string;
   nav: OpsNavItem[];
-  /** Las tres opciones de la barra inferior en celular */
+  /** Contadores propios del panel, por dirección */
+  counters?: Record<string, number>;
+  /** Las cuatro opciones de la barra inferior en celular */
   mainHrefs: string[];
   children: ReactNode;
   /** La cuenta usa una contraseña temporal asignada por un administrador */
@@ -36,12 +37,12 @@ type Props = {
 };
 
 /** Estructura común de los paneles de operación (staff) y administración */
-export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChangePassword = false, headerActions, sidebarFooter, accountHref }: Props) {
+export function OpsShell({ basePath, title, nav, counters, mainHrefs, children, mustChangePassword = false, headerActions, sidebarFooter, accountHref }: Props) {
   const pathname = usePathname();
   const { user, signOut, isProcessing } = useAuthContext();
   const [menuOpen, setMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
-  const [inbox, setInbox] = useState<{ items: InboxItem[]; total: number; workerDown: boolean }>({ items: [], total: 0, workerDown: false });
+  const [inbox, setInbox] = useState<InboxSummary>({ items: [], total: 0, workerDown: false, counts: { payments: 0, winners: 0, refunds: 0 } });
 
   useEffect(() => {
     setMenuOpen(false);
@@ -60,11 +61,14 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
   const isActive = (item: OpsNavItem) =>
     item.exact ? pathname === item.href : pathname === item.href || Boolean(pathname?.startsWith(`${item.section ?? item.href}/`));
 
+  const countOf = (item: OpsNavItem) => counters?.[item.href] ?? (item.counts ?? []).reduce((sum, key) => sum + inbox.counts[key], 0);
+  const mainItems = mainHrefs.map((href) => nav.find((item) => item.href === href)!);
+
   const sidebar = (
-    <nav aria-label={title} className="flex h-full flex-col gap-5 p-4">
+    <nav aria-label={title} data-theme="dark" className="panel-side flex h-full flex-col gap-5 p-4">
       <div className="flex items-center justify-between px-2">
         <Logo href={basePath} size="sm" />
-        <button type="button" className="rounded-lg p-1.5 lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú">
+        <button type="button" className="flex size-11 items-center justify-center rounded-lg lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú">
           <X className="size-5" aria-hidden />
         </button>
       </div>
@@ -78,28 +82,29 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
             className={cn(
               'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors',
               isActive(item)
-                ? 'bg-[color:var(--muted)] font-bold text-[color:var(--foreground)]'
-                : 'text-[color:var(--muted-foreground)] hover:bg-[color:var(--muted)] hover:text-[color:var(--foreground)]',
+                ? 'bg-[#223263] font-bold text-white'
+                : 'text-[#dfe6f7] hover:bg-white/10 hover:text-white',
             )}
           >
             <item.icon className="size-[18px] shrink-0" aria-hidden />
-            {item.label}
+            <span className="flex-1">{item.label}</span>
+            <NavCount value={countOf(item)} />
           </Link>
         ))}
       </div>
-      <div className="space-y-2 border-t border-[color:var(--border)] pt-4">
+      <div className="space-y-2 border-t border-white/15 pt-4">
         {sidebarFooter}
         {user && (
           <div className="px-3">
             <p className="truncate text-sm font-semibold">{user.fullName}</p>
-            <p className="truncate text-xs text-[color:var(--muted-foreground)]">{user.email}</p>
+            <p className="truncate text-xs text-[#b9c5e3]">{user.email}</p>
           </div>
         )}
         <button
           type="button"
           onClick={() => void signOut()}
           disabled={isProcessing}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:bg-[color:var(--danger-soft)] hover:text-[color:var(--danger)]"
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-[#dfe6f7] hover:bg-white/10 hover:text-white"
         >
           <LogOut className="size-4" aria-hidden /> Cerrar sesión
         </button>
@@ -109,11 +114,11 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
 
   return (
     <div className="flex min-h-screen bg-[color:var(--background)] text-[color:var(--foreground)]">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-[color:var(--border)] bg-[color:var(--card)] lg:block">{sidebar}</aside>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 bg-[color:var(--brand)] lg:block">{sidebar}</aside>
       {menuOpen && <MenuDialog onClose={() => setMenuOpen(false)}>{sidebar}</MenuDialog>}
 
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[color:var(--border)] bg-[color:var(--background)]/90 px-4 backdrop-blur sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-16 border-t-4 border-t-[#f2c13f] items-center justify-between gap-3 border-b border-[color:var(--border)] bg-[color:var(--background)]/90 px-4 backdrop-blur sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 lg:hidden">
             <Logo href={basePath} size="sm" />
           </div>
@@ -130,7 +135,7 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
                 onClick={() => setAlertsOpen((value) => !value)}
                 aria-expanded={alertsOpen}
                 aria-label={`Pendientes: ${inbox.total}`}
-                className="relative flex size-10 items-center justify-center rounded-full border border-[color:var(--border)] bg-[color:var(--muted)]"
+                className="relative flex size-11 items-center justify-center rounded-full border border-[color:var(--border)] bg-[color:var(--muted)]"
               >
                 <Bell className="size-5" aria-hidden />
                 {inbox.total > 0 && (
@@ -160,7 +165,7 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
             )}
           </div>
         </header>
-        <main id="contenido" className="flex-1 px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:py-8">
+        <main id="contenido" className="flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:py-8">
           {inbox.workerDown && pathname !== basePath && (
             <div role="alert" className="mx-auto mb-6 flex max-w-7xl items-start gap-3 rounded-2xl border border-[color:var(--danger)]/30 bg-[color:var(--danger-soft)] p-4 text-sm">
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-[color:var(--danger)]" aria-hidden />
@@ -184,7 +189,7 @@ export function OpsShell({ basePath, title, nav, mainHrefs, children, mustChange
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>
-      <BottomNav label="Secciones principales" items={nav.filter((item) => mainHrefs.includes(item.href))} isActive={isActive} menuOpen={menuOpen} onMore={() => setMenuOpen(true)} />
+      <BottomNav label="Secciones principales" items={mainItems} countOf={countOf} isActive={isActive} menuOpen={menuOpen} onMore={() => setMenuOpen(true)} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { X } from 'lucide-react';
+import { cn } from '../../lib/utils';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -23,7 +24,9 @@ type ToastContextValue = {
   dismissToast: (id: string) => void;
 };
 
-const DEFAULT_DURATION = 4000;
+const DEFAULT_DURATION = 5000;
+/** Avisos a la vez en computadora; en celular se ve solo el último */
+const MAX_SHOWN = 3;
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
@@ -77,9 +80,11 @@ export function ToastProvider({ children }: ToastProviderProps) {
         ...options,
       };
 
-      setToasts((prev) => [...prev, toast]);
+      // El mismo aviso repetido reemplaza al anterior
+      setToasts((prev) => [...prev.filter((other) => other.description !== toast.description), toast].slice(-MAX_SHOWN));
 
-      const duration = options.duration ?? DEFAULT_DURATION;
+      // Un error se queda hasta que la persona lo cierra
+      const duration = options.duration ?? (options.type === 'error' ? Infinity : DEFAULT_DURATION);
       if (Number.isFinite(duration) && duration > 0) {
         const timer = setTimeout(() => dismissToast(id), duration);
         timers.current.set(id, timer);
@@ -105,37 +110,39 @@ export function ToastProvider({ children }: ToastProviderProps) {
     };
   }, [showToast]);
 
+  // En la capa superior del navegador: si no, una ventana abierta taparía el aviso. Solo se reabre si hay una,
+  // porque un lector de pantalla no anuncia lo que cambia en una zona recién aparecida.
+  const layer = useRef<HTMLDivElement>(null);
+  const last = toasts.at(-1);
+  useEffect(() => {
+    const node = layer.current;
+    if (!node?.showPopover) return;
+    const shown = node.matches(':popover-open');
+    if (shown && last && document.querySelector('dialog[open]')) node.hidePopover();
+    if (!node.matches(':popover-open')) node.showPopover();
+  }, [last]);
+
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 bottom-4 z-[9999] mx-auto flex max-w-sm flex-col gap-3 sm:bottom-6 sm:right-6 sm:left-auto sm:w-80">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={`pointer-events-auto rounded-2xl border px-4 py-3 shadow-lg backdrop-blur transition-all duration-300 ${
-              toast.type === 'error'
-                ? 'border-red-500/40 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-950/80 dark:text-red-100'
-                : toast.type === 'success'
-                ? 'border-emerald-500/40 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/80 dark:text-emerald-100'
-                : 'border-[color:var(--border)] bg-[color:var(--muted)]/90 text-[color:var(--foreground)]'
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              <div className="flex-1 space-y-1">
-                {toast.title ? <p className="text-sm font-semibold">{toast.title}</p> : null}
-                <p className="text-sm leading-relaxed">{toast.description}</p>
+      <div ref={layer} popover="manual" role="status" className="pointer-events-none fixed inset-x-4 bottom-20 top-auto m-0 mx-auto w-auto max-w-sm border-0 bg-transparent p-0 lg:bottom-6 lg:left-auto lg:right-6 lg:w-96">
+        <div className="flex flex-col gap-3">
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className={cn(
+                'toast-in pointer-events-auto flex items-start gap-2 rounded-xl border bg-[color:var(--card)] py-2 pl-4 pr-1 text-[color:var(--foreground)] shadow-lg max-lg:[&:not(:last-child)]:hidden',
+                toast.type === 'error' ? 'border-[color:var(--danger)]' : toast.type === 'success' ? 'border-[color:var(--success)]' : 'border-[color:var(--border-strong)]',
+              )}
+            >
+              <div className="min-w-0 flex-1 py-2 text-sm [overflow-wrap:anywhere]">
+                {toast.title && <p className="font-semibold">{toast.title}</p>}
+                <p className="font-medium">{toast.description}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => dismissToast(toast.id)}
-                className="rounded-full p-1 text-xs opacity-70 transition-opacity hover:opacity-100"
-              >
-                <X className="size-4" aria-hidden />
-                <span className="sr-only">Cerrar notificación</span>
-              </button>
+              <button type="button" onClick={() => dismissToast(toast.id)} aria-label="Cerrar aviso" className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-[color:var(--muted)]"><X className="size-4" aria-hidden /></button>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </ToastContext.Provider>
   );

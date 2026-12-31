@@ -78,6 +78,7 @@ async function main() {
   await page.goto(`${BASE}/app/sorteos`);
   await page.getByRole('link', { name: /iPhone/ }).first().click();
   await page.waitForURL(/\/app\/sorteos\//);
+  await page.getByRole('link', { name: 'Comprar boletos' }).click();
   await page.getByRole('button', { name: 'Agregar un boleto' }).click();
   await page.getByRole('button', { name: 'Agregar un boleto' }).click();
   await page.getByText('Total a pagar').waitFor();
@@ -109,7 +110,7 @@ async function main() {
   console.log('✔ staff aprobó el pago');
 
   // 4. El participante ve sus boletos
-  await page.goto(`${BASE}/app/participaciones`);
+  await page.goto(`${BASE}/app/boletos`);
   // La página se transmite por partes: esperar a que aparezca la lista
   // y contar solo lo visible (la parte recién llegada pasa un instante oculta en el documento)
   const numbers = page.locator('[aria-label="Números de boleto"] li:visible');
@@ -122,6 +123,7 @@ async function main() {
   // 5. El mismo comprobante en otra compra: el equipo recibe un aviso y no aprueba sin explicar
   await page.goto(`${BASE}/app/sorteos`);
   await page.getByRole('link', { name: /iPhone/ }).first().click();
+  await page.getByRole('link', { name: 'Comprar boletos' }).click();
   await page.getByRole('button', { name: 'Continuar al pago' }).click();
   await page.getByRole('button', { name: 'Ya pagué, subir comprobante' }).click();
   await page.getByLabel('Número de comprobante o transacción').fill(`OTRO-${suffix}`);
@@ -131,11 +133,11 @@ async function main() {
   await page.getByText('Recibimos tu solicitud').waitFor({ timeout: 15000 });
   await staff.goto(`${BASE}/staff/pagos`);
   await staff.getByRole('link', { name: new RegExp(`OTRO-${suffix}`) }).click();
-  await staff.getByText('Puede ser una transferencia ya usada').waitFor();
-  await staff.getByText(/Mismo archivo: pago de Carla Nueva Prueba, aprobado/).waitFor();
+  await staff.locator('#contenido').getByText('Puede ser una transferencia ya usada').waitFor();
+  await staff.locator('#contenido').getByText(/Mismo archivo: pago de Carla Nueva Prueba, aprobado/).waitFor();
   await staff.getByRole('button', { name: 'Aprobar' }).click();
   await staff.getByRole('button', { name: 'Confirmar aprobación' }).click();
-  await staff.getByText('Explica por qué no es la misma transferencia.').waitFor();
+  await staff.locator('#contenido').getByText('Explica por qué no es la misma transferencia.').waitFor();
   await shot(staff, 'staff-comprobante-repetido');
   await staff.locator('textarea').fill('Son dos depósitos distintos, comprobados en el banco');
   await staff.getByRole('button', { name: 'Confirmar aprobación' }).click();

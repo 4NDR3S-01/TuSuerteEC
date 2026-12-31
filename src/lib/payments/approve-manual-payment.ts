@@ -226,7 +226,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           title: covers.full ? 'Pago aprobado' : 'Pago aprobado en parte',
           message: `Tu pago para "${raffle.title}" fue verificado. ${covers.full ? '' : `${difference} `}${yours}`,
           type: 'success',
-          actionUrl: '/app/participaciones',
+          actionUrl: '/app/boletos',
           email: 'essential',
           dedupeKey: `payment-approved:${transaction.id}`,
         });

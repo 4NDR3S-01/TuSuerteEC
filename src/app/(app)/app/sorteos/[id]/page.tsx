@@ -5,18 +5,15 @@ import { ArrowLeft, Clock, Sparkles, Trophy } from 'lucide-react';
 import { prisma } from '../../../../../lib/db';
 import { requirePageUser } from '../../../../../lib/auth/get-user';
 import { can } from '../../../../../lib/auth/roles';
-import { PURCHASE_SELECT, awaitingProof, toPurchase } from '../../../../../lib/payments/purchase';
-import { ticketsHeldOrPending } from '../../../../../lib/raffle/entries';
-import { PurchaseSteps } from '../../../../../components/payments/purchase-steps';
+import { awaitingProof } from '../../../../../lib/payments/purchase';
+import { TicketNumbers } from '../../../../../components/app/ticket-numbers';
 import { TEAM_CANNOT_BUY } from '../../../../../lib/payments/requests';
-import { fetchActivePaymentMethods } from '../../../../../lib/payments/server';
 import { getPublicRaffle } from '../../../../../lib/queries/public';
 import { ENTRY_MODES, PAYMENT_STATUS, formatDateTime, formatPrice, prizeCategory } from '../../../../../lib/raffle/labels';
 import { GoalProgress } from '../../../../../components/raffles/goal-progress';
 import { publicState } from '../../../../../lib/raffle/public-state';
 import { RaffleStateNotice } from '../../../../../components/raffles/raffle-state-notice';
 import { RaffleFacts } from '../../../../../components/raffles/raffle-facts';
-import { RafflePurchasePanel } from '../../../../../components/raffles/raffle-purchase-panel';
 import { FavoriteButton } from '../../../../../components/raffles/favorite-button';
 import { ShareButtons } from '../../../../../components/raffles/share-buttons';
 import { Badge, ButtonLink, Card, Notice } from '../../../../../components/ui/kit';
@@ -31,11 +28,11 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
   const raffle = await getPublicRaffle(id);
   if (!raffle) notFound();
 
-  const [entries, pending, favorite, subscription, paymentMethods, referral, unfinished, held] = await Promise.all([
+  const [entries, pending, favorite, subscription, referral, unfinished] = await Promise.all([
     prisma.raffle_entries.findMany({
-      where: { raffle_id: raffle.id, user_id: user.id },
+      where: { raffle_id: raffle.id, user_id: user.id, voided: false },
       orderBy: { ticket_number: 'asc' },
-      select: { id: true, ticket_number: true, entry_source: true, is_winner: true },
+      select: { ticket_number: true, entry_source: true, is_winner: true, excluded_reason: true },
     }),
     prisma.payment_transactions.findMany({
       where: { raffle_id: raffle.id, user_id: user.id, status: { in: ['pending', 'rejected'] } },
@@ -44,17 +41,10 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
       select: { id: true, status: true, amount: true, created_at: true, rejection_reason: true, metadata: true },
     }),
     prisma.raffle_favorites.findUnique({ where: { user_id_raffle_id: { user_id: user.id, raffle_id: raffle.id } } }),
-    prisma.subscriptions.findFirst({
-      where: { user_id: user.id, ...inForce(new Date()) },
-      select: { id: true },
-    }),
-    fetchActivePaymentMethods('raffles'),
+    prisma.subscriptions.findFirst({ where: { user_id: user.id, ...inForce(new Date()) }, select: { id: true } }),
     prisma.profiles.findUnique({ where: { id: user.id }, select: { referral_code: true } }),
-    prisma.payment_transactions.findFirst({ where: { raffle_id: raffle.id, user_id: user.id, ...awaitingProof(new Date()) }, select: PURCHASE_SELECT }),
-    ticketsHeldOrPending(prisma, raffle.id, user.id),
+    prisma.payment_transactions.count({ where: { raffle_id: raffle.id, user_id: user.id, ...awaitingProof(new Date()) } }),
   ]);
-
-  const remainingAllowance = raffle.max_entries_per_user ? Math.max(0, raffle.max_entries_per_user - held.entries - held.pendingTickets) : null;
 
   const category = prizeCategory(raffle.prize_category);
   const state = publicState(raffle, new Date());
@@ -103,8 +93,11 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
 
             <GoalProgress percent={raffle.goal_percent} rule={{ postponeDays: raffle.postpone_days, postponed: raffle.postponed_count > 0 }} />
 
-            {!isOpen && unfinished ? (
-              <PurchaseSteps purchase={toPurchase(unfinished)} existing />
+            {unfinished > 0 ? (
+              <>
+                <Notice tone="warning" title="Tienes una compra sin terminar">Sigue guardada: termina de pagarla o cámbiala.</Notice>
+                <ButtonLink href={`/app/sorteos/${raffle.id}/comprar`} size="lg" block>Continuar mi compra</ButtonLink>
+              </>
             ) : isOpen && !can(user.role, 'raffles.participate') ? (
               <Notice tone="info">{TEAM_CANNOT_BUY}</Notice>
             ) : isOpen ? (
@@ -120,13 +113,10 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
                   </Notice>
                 )}
                 {sellsTickets ? (
-                  <RafflePurchasePanel
-                    raffleId={raffle.id}
-                    ticketPrice={raffle.ticket_price ?? 0}
-                    remainingAllowance={remainingAllowance}
-                    paymentMethods={paymentMethods}
-                    current={unfinished && toPurchase(unfinished)}
-                  />
+                  <>
+                    <p><span className="text-3xl font-extrabold tabular-nums">{formatPrice(raffle.ticket_price ?? 0)}</span> <span className="text-sm text-[color:var(--muted-foreground)]">por boleto</span></p>
+                    <ButtonLink href={`/app/sorteos/${raffle.id}/comprar`} size="lg" block>Comprar boletos</ButtonLink>
+                  </>
                 ) : (
                   !subscription && <ButtonLink href="/app/planes" block>Elegir un plan</ButtonLink>
                 )}
@@ -151,25 +141,15 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
 
         <div className="space-y-6 lg:col-start-1 lg:row-start-2">
           <section className="space-y-3">
-            <h2 className="text-lg font-bold">Mis participaciones</h2>
+            <h2 className="text-lg font-bold">Mis boletos</h2>
             {entries.length === 0 && pending.length === 0 ? (
               <p className="text-sm text-[color:var(--muted-foreground)]">Aún no participas en este sorteo.</p>
             ) : (
               <Card className="space-y-4 p-5">
                 {entries.length > 0 && (
                   <div>
-                    <p className="text-sm text-[color:var(--muted-foreground)]">{plural(entries.length, 'boleto activo', 'boletos activos')}</p>
-                    <ul className="mt-2 flex flex-wrap gap-2">
-                      {entries.map((entry) => (
-                        <li key={entry.id}>
-                          <Badge tone={entry.is_winner ? 'success' : entry.entry_source === 'subscription' ? 'info' : 'accent'} className="font-mono text-sm">
-                            #{entry.ticket_number}
-                            {entry.entry_source === 'subscription' && <Sparkles aria-label="Por suscripción" />}
-                            {entry.is_winner && <Trophy aria-label="Ganador" />}
-                          </Badge>
-                        </li>
-                      ))}
-                    </ul>
+                    <p className="text-sm text-[color:var(--muted-foreground)]">{entries[0].excluded_reason ? `No participan: ${entries[0].excluded_reason}` : plural(entries.length, 'boleto en juego', 'boletos en juego')}</p>
+                    <TicketNumbers className="mt-2" tickets={entries.map((entry) => ({ number: entry.ticket_number, winner: entry.is_winner, byPlan: entry.entry_source === 'subscription' }))} />
                   </div>
                 )}
                 {pending.map((payment) => {

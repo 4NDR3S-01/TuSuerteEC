@@ -22,7 +22,7 @@ const MOVED: Record<string, string> = {
   '/administrador/promocion': '/administrador/promocion/descuentos',
   '/administrador/ajustes': '/administrador/ajustes/plazos',
   '/staff/eventos-vivo': '/staff/sorteos/transmisiones',
-  '/app/boletos': '/app/participaciones',
+  '/app/participaciones': '/app/boletos',
   '/app/settings': '/app/cuenta',
 };
 

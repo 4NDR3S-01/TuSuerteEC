@@ -96,7 +96,7 @@ const denied = (result) =>
 
 const PAGES = {
   '/app': ['participant', 'staff', 'admin'],
-  '/app/participaciones': ['participant', 'staff', 'admin'],
+  '/app/boletos': ['participant', 'staff', 'admin'],
   '/staff': ['staff', 'admin'],
   '/staff/pagos': ['staff', 'admin'],
   '/staff/ganadores': ['staff', 'admin'],
@@ -161,7 +161,7 @@ async function main() {
   }
 
   console.log('Direcciones anteriores (correos y avisos ya enviados)');
-  for (const [old, current] of [['/administrador/devoluciones?x=1', '/administrador/dinero/devoluciones?x=1'], ['/staff/eventos-vivo', '/staff/sorteos/transmisiones'], ['/app/boletos?vista=pagos', '/app/participaciones?vista=pagos']]) {
+  for (const [old, current] of [['/administrador/devoluciones?x=1', '/administrador/dinero/devoluciones?x=1'], ['/staff/eventos-vivo', '/staff/sorteos/transmisiones'], ['/app/boletos?vista=pagos', '/app/boletos?vista=pagos']]) {
     const response = await clients.admin.get(old);
     check(response.status === 307 && response.headers.get('location')?.endsWith(current), `${old} → ${response.status} ${response.headers.get('location')}`);
   }

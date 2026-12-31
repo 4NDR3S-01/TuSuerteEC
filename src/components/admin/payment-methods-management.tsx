@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CreditCard, ImageUp, Landmark, Loader2, Pencil, Plus, Power, QrCode, Trash2, X } from 'lucide-react';
+import { CreditCard, ImageUp, Landmark, Loader2, Pencil, Plus, Power, QrCode, Trash2, } from 'lucide-react';
 import { createPaymentMethod, deletePaymentMethod, setPaymentMethodActive, updatePaymentMethod } from '../../lib/actions/admin';
 import { uploadFile } from '../../lib/upload-client';
 import { useToast } from '../../hooks/use-toast';
 import { orOffline } from '../../lib/offline';
 import type { PaymentMethod, PaymentMethodType, PaymentScope } from '../../lib/payments/types';
-import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
+import { Badge, Button, Card, EmptyState, Field, Input, SectionHeader, inputStyles } from '../ui/kit';
+import { Dialog } from '../ui/dialog';
 import { cn } from '../../lib/utils';
 
 type FormState = {
@@ -196,30 +197,15 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
       )}
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onClick={() => setConfirmDelete(null)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="pm-delete-title" className="w-full max-w-md space-y-4 rounded-2xl bg-[color:var(--background)] p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
-            <h2 id="pm-delete-title" className="text-lg font-bold">Eliminar {confirmDelete.name}</h2>
-            <p className="text-sm text-[color:var(--muted-foreground)]">Solo se eliminan métodos sin pagos registrados. Si ya se usó, desactívalo.</p>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setConfirmDelete(null)}>Cancelar</Button>
-              <Button variant="danger" disabled={busy === 'delete'} onClick={async () => { if (await run('delete', () => deletePaymentMethod(confirmDelete.id), 'Método eliminado.')) setConfirmDelete(null); }}>
-                {busy === 'delete' && <Loader2 className="animate-spin" aria-hidden />} Eliminar
-              </Button>
-            </div>
-          </div>
-        </div>
+        <Dialog title={` event.stopPropagation()}>
+            <h2 id="pm-delete-title" className="text-lg font-bold">Eliminar ${confirmDelete.name}`} cta="Eliminar el método" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(null)} onSubmit={async () => { if (await run('delete', () => deletePaymentMethod(confirmDelete.id), 'Método eliminado.')) setConfirmDelete(null); }}>
+          <p className="text-sm text-[color:var(--muted-foreground)]">Solo se eliminan métodos sin pagos registrados. Si ya se usó, desactívalo.</p>
+        </Dialog>
       )}
 
       {editing && (
-        <div className="fixed inset-0 z-[70] flex justify-end bg-black/50" onClick={() => busy !== 'save' && setEditing(null)}>
-          <aside role="dialog" aria-modal="true" aria-labelledby="pm-form-title" className="h-full w-full max-w-xl overflow-y-auto bg-[color:var(--background)] p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-start justify-between">
-              <h2 id="pm-form-title" className="text-xl font-bold">{editing === 'new' ? 'Nuevo método de pago' : 'Editar método de pago'}</h2>
-              <button type="button" onClick={() => setEditing(null)} className="rounded-lg p-1.5 hover:bg-[color:var(--muted)]" aria-label="Cerrar"><X className="size-5" aria-hidden /></button>
-            </div>
-            {error && <Notice tone="danger" className="mt-4">{error}</Notice>}
-
-            <div className="mt-5 space-y-5">
+        <Dialog side title={editing === 'new' ? 'Nuevo método de pago' : 'Editar método de pago'} cta={editing === 'new' ? 'Crear método' : 'Guardar cambios'} busy={busy === 'save'} blocked={uploading} error={error} onClose={() => setEditing(null)} onSubmit={save}>
+          <div className="space-y-5">
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de método">
                 {([['manual_transfer', 'Transferencia', Landmark], ['qr_code', 'Código QR', QrCode]] as const).map(([value, label, Icon]) => (
                   <button
@@ -299,13 +285,7 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
 
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} className="size-4 accent-[color:var(--accent)]" /> Método activo</label>
             </div>
-
-            <div className="mt-6 flex justify-end gap-2 border-t border-[color:var(--border)] pt-4">
-              <Button variant="secondary" onClick={() => setEditing(null)}>Cancelar</Button>
-              <Button onClick={save} disabled={busy === 'save' || uploading}>{busy === 'save' && <Loader2 className="animate-spin" aria-hidden />} Guardar</Button>
-            </div>
-          </aside>
-        </div>
+        </Dialog>
       )}
     </div>
   );

@@ -82,7 +82,7 @@ async function main() {
   // El código de create-users.ts lleva «@», que el sitio no acepta: se le da a Ana uno válido
   const code = `ANA${Date.now().toString(36).slice(-5)}`.toUpperCase();
   const ana = await prisma.profiles.update({ where: { id_number: ANA_ID }, data: { referral_code: code }, select: { id: true } });
-  const raffleUrl = `${BASE}/app/sorteos/${raffle.id}`;
+  const raffleUrl = `${BASE}/app/sorteos/${raffle.id}/comprar`;
 
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium', args: ['--no-sandbox'] });
   const errors: string[] = [];

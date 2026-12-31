@@ -91,6 +91,20 @@ describe('monto recibido al revisar', () => {
     await prisma.$transaction((tx) => cancelRaffle(tx, { raffleId: raffle.id, reason: 'Falta de quorum', actor: { id: admin.id, role: 'admin' }, now: new Date() }));
     expect((await row(id)).refunds.map((refund) => refund.amount)).toEqual([2.5, 10]);
   });
+
+  it('una segunda devolución sin transferir se suma a la primera y conserva la cuenta', async () => {
+    const { buyer, buy, approve, row, correct } = await setup();
+    const id = await buy(5);
+    await approve(id, { receivedCents: 1250 });
+    const seen = new Date(Date.now() - 60_000);
+    await prisma.refunds.updateMany({ data: { status: 'ready', ready_at: seen, bank_name: 'Banco', account_type: 'savings', account_last4: '1234' } });
+    expect((await correct(id, { kind: 'void', moneyReceived: true })).success).toBe(true);
+    const { refunds } = await row(id);
+    expect(refunds.map((refund) => [refund.amount, refund.status, refund.account_last4])).toEqual([[12.5, 'ready', '1234']]);
+    expect(refunds[0].ready_at!.getTime()).toBeGreaterThan(seen.getTime());
+    const last = await prisma.notifications.findFirstOrThrow({ where: { user_id: buyer.id, title: 'Tienes una devolución pendiente' }, orderBy: { created_at: 'desc' } });
+    expect(last.message).toMatch(/12,50.*ya nos diste/);
+  });
 });
 
 describe('anular una aprobación', () => {

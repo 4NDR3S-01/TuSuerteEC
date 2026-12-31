@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createPaymentMethod, createRaffle, createUser, prisma, resetDatabase } from './helpers';
-import { loadParticipations, loadPlanPayments, loadTodos } from '../../src/lib/queries/participations';
+import { loadParticipations, loadMyPayments, loadTodos } from '../../src/lib/queries/participations';
 
 beforeEach(resetDatabase);
 
@@ -87,12 +87,12 @@ describe('mis participaciones', () => {
     expect((await loadParticipations(user.id, 'terminados', 1, NOW)).rows).toMatchObject([{ id: raffle.id, payments: [{ refund: 'requested' }] }]);
   });
 
-  it('los pagos de planes solo salen en Planes', async () => {
+  it('los pagos de boletos y planes salen juntos en Pagos, solo los propios', async () => {
     const [user, other] = [await createUser(), await createUser()];
     const mine = await pay(user.id, null, 'pending');
     await pay(other.id, null, 'pending');
-    await pay(user.id, (await createRaffle()).id);
-    expect((await loadPlanPayments(user.id)).map((row) => row.id)).toEqual([mine.id]);
+    const ticket = await pay(user.id, (await createRaffle({ title: 'Moto' })).id);
+    expect((await loadMyPayments(user.id, 1)).rows.map((row) => [row.id, row.raffle]).sort()).toEqual([[mine.id, null], [ticket.id, 'Moto']].sort());
     expect(JSON.stringify(await loadParticipations(user.id, 'en-juego', 1, NOW))).not.toContain(mine.id);
   });
 });

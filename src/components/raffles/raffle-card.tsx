@@ -72,7 +72,7 @@ export function RaffleCard({ raffle, href, footer }: { raffle: RaffleCardData; h
             {category.label}
           </p>
           <h3 className="text-lg font-bold leading-snug text-[color:var(--foreground)]">
-            <Link href={href} className="after:absolute after:inset-0 focus-visible:outline-none">
+            <Link href={href} className="[overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:outline-none">
               {raffle.title}
             </Link>
           </h3>

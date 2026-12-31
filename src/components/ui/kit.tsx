@@ -25,10 +25,10 @@ export const buttonStyles = cva(
         hero: 'border border-[color:var(--hero-border)] bg-[color:var(--hero-panel)] text-[color:var(--hero-fg)] backdrop-blur hover:border-[color:var(--accent)]',
       },
       size: {
-        sm: 'h-9 px-3 text-sm [&_svg]:size-4',
+        sm: 'h-11 px-3 text-sm [&_svg]:size-4',
         md: 'h-11 px-5 text-sm [&_svg]:size-4',
         lg: 'h-12 px-6 text-base [&_svg]:size-5',
-        icon: 'size-10 [&_svg]:size-5',
+        icon: 'size-11 [&_svg]:size-5',
       },
       block: { true: 'w-full' },
     },
@@ -159,19 +159,24 @@ export function Field({
   required?: boolean;
   children: React.ReactNode;
 }) {
+  // Une el error o la ayuda a su campo: el lector de pantalla los lee al llegar a él
+  const described = error ? `${htmlFor}-error` : hint ? `${htmlFor}-hint` : undefined;
+  const control = React.isValidElement<React.AriaAttributes & { id?: string }>(children) && children.props.id === htmlFor
+    ? React.cloneElement(children, { 'aria-describedby': children.props['aria-describedby'] ?? described, 'aria-invalid': error ? true : children.props['aria-invalid'] })
+    : children;
   return (
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="block text-sm font-semibold text-[color:var(--foreground)]">
         {label}
         {required && <span className="text-[color:var(--danger)]" aria-hidden> *</span>}
       </label>
-      {children}
+      {control}
       {error ? (
         <p id={`${htmlFor}-error`} role="alert" className="text-xs font-medium text-[color:var(--danger)]">
           {error}
         </p>
       ) : (
-        hint && <p className="text-xs text-[color:var(--muted-foreground)]">{hint}</p>
+        hint && <p id={`${htmlFor}-hint`} className="text-xs text-[color:var(--muted-foreground)]">{hint}</p>
       )}
     </div>
   );

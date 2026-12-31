@@ -111,7 +111,7 @@ async function main() {
   let payments = 0;
   const buy = async (page, raffleId, extra) => {
     payments += 1;
-    await page.goto(`${BASE}/app/sorteos/${raffleId}`);
+    await page.goto(`${BASE}/app/sorteos/${raffleId}/comprar`);
     for (let i = 0; i < extra; i += 1) await page.getByRole('button', { name: 'Agregar un boleto' }).click();
     await page.getByRole('button', { name: 'Continuar al pago' }).click();
     await page.getByRole('button', { name: 'Ya pagué, subir comprobante' }).click();

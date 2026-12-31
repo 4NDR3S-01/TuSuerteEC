@@ -29,7 +29,7 @@ describe('orOffline', () => {
 
 describe('volver a la página pedida tras iniciar sesión', () => {
   it('conserva los filtros de la dirección', () => {
-    expect(withSearch('/app/participaciones', '?estado=terminados')).toBe('/app/participaciones?estado=terminados');
+    expect(withSearch('/app/boletos', '?estado=terminados')).toBe('/app/boletos?estado=terminados');
     expect(withSearch('/app', '')).toBe('/app');
   });
 });

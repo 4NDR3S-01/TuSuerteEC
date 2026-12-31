@@ -8,6 +8,7 @@ import { acceptsProof, toPurchase } from '../../../../../lib/payments/purchase';
 import { PurchaseSteps } from '../../../../../components/payments/purchase-steps';
 import { toCents } from '../../../../../lib/payments/money';
 import { receivedOf } from '../../../../../lib/payments/received';
+import { TicketNumbers } from '../../../../../components/app/ticket-numbers';
 import { ownRefund } from '../../../../../lib/refunds/own';
 import { RefundCard } from '../../../../../components/payments/refund-card';
 import { PrintButton } from '../../../../../components/payments/print-button';
@@ -27,7 +28,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
     where: { id, user_id: user.id },
     include: {
       raffles: { select: { id: true, title: true, draw_date: true, status: true, end_date: true, automation_paused_at: true } },
-      raffle_entries: { select: { ticket_number: true }, orderBy: { ticket_number: 'asc' } },
+      raffle_entries: { where: { voided: false }, select: { ticket_number: true }, orderBy: { ticket_number: 'asc' } },
       payment_methods: { select: { name: true, type: true, instructions: true, config: true } },
       refunds: { orderBy: { created_at: 'asc' } },
       subscriptions: { select: { current_period_start: true, current_period_end: true, plans: { select: { name: true } } } },
@@ -39,7 +40,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   const selling = raffle?.status === 'active' && !raffle.automation_paused_at && (!raffle.end_date || raffle.end_date > new Date());
   // Dónde repetir un pago rechazado; si el sorteo ya cerró o el dinero se devuelve, no se ofrece
   const refunding = payment.refunds.some((refund) => refund.status !== 'dismissed');
-  const again = refunding ? null : !raffle ? '/app/planes' : selling ? `/app/sorteos/${raffle.id}` : null;
+  const again = refunding ? null : !raffle ? '/app/planes' : selling ? `/app/sorteos/${raffle.id}/comprar` : null;
 
   const fixable = !refunding && acceptsProof(payment);
   const received = receivedOf(payment);
@@ -68,8 +69,8 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6">
       <div className="flex items-center justify-between print:hidden">
-        <Link href="/app/participaciones" className="inline-flex items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]">
-          <ArrowLeft className="size-4" aria-hidden /> Mis participaciones
+        <Link href="/app/pagos" className="inline-flex items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]">
+          <ArrowLeft className="size-4" aria-hidden /> Pagos
         </Link>
         {payment.status === 'approved' && <PrintButton />}
       </div>
@@ -100,7 +101,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
         {payment.raffle_entries.length > 0 && (
           <div>
             <p className="text-sm font-semibold">Boletos emitidos</p>
-            <p className="mt-2 font-mono text-sm leading-7">{payment.raffle_entries.map((entry) => `#${entry.ticket_number}`).join('  ')}</p>
+            <TicketNumbers className="mt-2" tickets={payment.raffle_entries.map((entry) => ({ number: entry.ticket_number }))} />
             {payment.raffles && <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">Fecha del sorteo: {formatDateTime(payment.raffles.draw_date)}</p>}
           </div>
         )}

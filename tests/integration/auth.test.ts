@@ -4,7 +4,7 @@ import { getAccountHolder, getCurrentUser } from '../../src/lib/auth/get-user';
 import { createTeamMember, deleteUser, reactivateUser, suspendUser, updateUserRole } from '../../src/lib/actions/admin';
 import { changePassword } from '../../src/lib/actions/auth';
 import { registerUser, requestPasswordReset, resetPasswordWithToken } from '../../src/lib/actions/auth';
-import { getMyNotifications, markNotificationsAsRead } from '../../src/lib/actions/notifications';
+import { deleteNotification, getMyUnreadNotificationsCount, markNotificationsAsRead } from '../../src/lib/actions/notifications';
 import { updateMyProfile } from '../../src/lib/actions/profile';
 import { createRaffleEntries } from '../../src/lib/raffle/entries';
 import { createRaffle } from './helpers';
@@ -145,8 +145,10 @@ describe('aislamiento de datos', () => {
     const [a, b] = [await createUser(), await createUser()];
     const note = await prisma.notifications.create({ data: { user_id: a.id, title: 'Privada', message: 'x' } });
     actAs(b);
-    expect(await getMyNotifications()).toHaveLength(0);
+    expect(await getMyUnreadNotificationsCount()).toBe(0);
     await markNotificationsAsRead([note.id]);
+    await markNotificationsAsRead('all');
+    await deleteNotification(note.id);
     expect((await prisma.notifications.findUniqueOrThrow({ where: { id: note.id } })).read).toBe(false);
   });
 

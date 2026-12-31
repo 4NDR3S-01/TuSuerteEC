@@ -20,7 +20,7 @@ export function MenuDialog({ onClose, children }: { onClose: () => void; childre
         onClose();
       }}
       onMouseDown={(event) => event.target === ref.current && onClose()}
-      className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-[color:var(--border)] bg-[color:var(--card)] p-0 text-[color:var(--foreground)] backdrop:bg-black/50 lg:hidden"
+      className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-0 bg-[color:var(--brand)] p-0 text-white backdrop:bg-black/50 lg:hidden"
     >
       {children}
     </dialog>

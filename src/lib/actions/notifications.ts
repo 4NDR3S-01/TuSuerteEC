@@ -1,28 +1,18 @@
 'use server';
 
-import { prisma, toPlain } from '../db';
+import { prisma } from '../db';
 import { requireAuth } from '../auth/get-user';
-
-export async function getMyNotifications() {
-  const user = await requireAuth();
-  const notifications = await prisma.notifications.findMany({
-    where: { user_id: user.id },
-    orderBy: { created_at: 'desc' },
-    take: 50,
-  });
-  return toPlain(notifications);
-}
 
 export async function getMyUnreadNotificationsCount() {
   const user = await requireAuth();
   return prisma.notifications.count({ where: { user_id: user.id, read: false } });
 }
 
-export async function markNotificationsAsRead(notificationIds: string[]) {
+export async function markNotificationsAsRead(notificationIds: string[] | 'all') {
   const user = await requireAuth();
-  const ids = (Array.isArray(notificationIds) ? notificationIds : []).map(String).slice(0, 200);
+  const which = notificationIds === 'all' ? {} : { id: { in: (Array.isArray(notificationIds) ? notificationIds : []).map(String).slice(0, 200) } };
   await prisma.notifications.updateMany({
-    where: { id: { in: ids }, user_id: user.id },
+    where: { ...which, user_id: user.id, read: false },
     data: { read: true },
   });
 }

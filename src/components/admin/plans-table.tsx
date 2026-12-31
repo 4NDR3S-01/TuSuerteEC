@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Copy, Gem, Loader2, Pencil, Plus, Power, Star, Trash2, X } from 'lucide-react';
+import { Copy, Gem, Pencil, Plus, Power, Star, Trash2, } from 'lucide-react';
 import { createPlan, deletePlan, duplicatePlan, setPlanActive, setPlanFeatured, updatePlan, type PlanInput } from '../../lib/actions/admin';
 import { useToast } from '../../hooks/use-toast';
 import { orOffline } from '../../lib/offline';
 import { formatPrice } from '../../lib/raffle/labels';
-import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
+import { Badge, Button, Card, EmptyState, Field, Input, SectionHeader, inputStyles } from '../ui/kit';
+import { Dialog } from '../ui/dialog';
 import { plural } from '@/lib/format';
 
 type Plan = {
@@ -148,29 +149,15 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
       )}
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onClick={() => setConfirmDelete(null)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="plan-delete-title" className="w-full max-w-md space-y-4 rounded-2xl bg-[color:var(--background)] p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
-            <h2 id="plan-delete-title" className="text-lg font-bold">Eliminar {confirmDelete.name}</h2>
-            <p className="text-sm text-[color:var(--muted-foreground)]">Solo se pueden eliminar planes sin suscripciones ni pagos. Si tiene historial, desactívalo.</p>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setConfirmDelete(null)}>Cancelar</Button>
-              <Button variant="danger" disabled={busy === 'delete'} onClick={async () => { if (await run('delete', () => deletePlan(confirmDelete.id), 'Plan eliminado.')) setConfirmDelete(null); }}>
-                {busy === 'delete' && <Loader2 className="animate-spin" aria-hidden />} Eliminar
-              </Button>
-            </div>
-          </div>
-        </div>
+        <Dialog title={` event.stopPropagation()}>
+            <h2 id="plan-delete-title" className="text-lg font-bold">Eliminar ${confirmDelete.name}`} cta="Eliminar el plan" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(null)} onSubmit={async () => { if (await run('delete', () => deletePlan(confirmDelete.id), 'Plan eliminado.')) setConfirmDelete(null); }}>
+          <p className="text-sm text-[color:var(--muted-foreground)]">Solo se pueden eliminar planes sin suscripciones ni pagos. Si tiene historial, desactívalo.</p>
+        </Dialog>
       )}
 
       {editing && (
-        <div className="fixed inset-0 z-[70] flex justify-end bg-black/50" onClick={() => busy !== 'save' && setEditing(null)}>
-          <aside role="dialog" aria-modal="true" aria-labelledby="plan-form-title" className="h-full w-full max-w-lg overflow-y-auto bg-[color:var(--background)] p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-start justify-between">
-              <h2 id="plan-form-title" className="text-xl font-bold">{editing === 'new' ? 'Nuevo plan' : 'Editar plan'}</h2>
-              <button type="button" onClick={() => setEditing(null)} className="rounded-lg p-1.5 hover:bg-[color:var(--muted)]" aria-label="Cerrar"><X className="size-5" aria-hidden /></button>
-            </div>
-            {error && <Notice tone="danger" className="mt-4">{error}</Notice>}
-            <div className="mt-5 space-y-4">
+        <Dialog side title={editing === 'new' ? 'Nuevo plan' : 'Editar plan'} cta={editing === 'new' ? 'Crear plan' : 'Guardar cambios'} busy={busy === 'save'} error={error} onClose={() => setEditing(null)} onSubmit={save}>
+          <div className="space-y-4">
               <Field label="Nombre" htmlFor="pl-name" required>
                 <Input id="pl-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} />
               </Field>
@@ -199,12 +186,7 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
                 Disponible para suscribirse
               </label>
             </div>
-            <div className="mt-6 flex justify-end gap-2 border-t border-[color:var(--border)] pt-4">
-              <Button variant="secondary" onClick={() => setEditing(null)}>Cancelar</Button>
-              <Button onClick={save} disabled={busy === 'save'}>{busy === 'save' && <Loader2 className="animate-spin" aria-hidden />} Guardar</Button>
-            </div>
-          </aside>
-        </div>
+        </Dialog>
       )}
     </div>
   );

@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Copy, Loader2, UserPlus, X } from 'lucide-react';
+import { Check, Copy, Loader2, UserPlus } from 'lucide-react';
 import { createTeamMember } from '../../lib/actions/admin';
 import { orOffline } from '../../lib/offline';
 import { Button, Field, Input, Notice, inputStyles } from '../ui/kit';
+import { Modal } from '../ui/dialog';
 
 const EMPTY = { fullName: '', email: '', idNumber: '', phoneNumber: '', role: 'staff' as 'staff' | 'admin' };
 
@@ -51,18 +52,9 @@ export function TeamMemberDialog() {
     <>
       <Button onClick={() => setOpen(true)}><UserPlus aria-hidden /> Nueva cuenta del equipo</Button>
       {open && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={() => !saving && !created && close()}>
-          <div role="dialog" aria-modal="true" aria-labelledby="team-title" className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[color:var(--background)] p-6 shadow-2xl sm:rounded-3xl" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 id="team-title" className="text-lg font-bold">Nueva cuenta del equipo</h2>
-                <p className="text-sm text-[color:var(--muted-foreground)]">La persona recibirá una contraseña temporal y deberá cambiarla al ingresar.</p>
-              </div>
-              <button type="button" onClick={close} className="rounded-lg p-1.5 hover:bg-[color:var(--muted)]" aria-label="Cerrar"><X className="size-5" aria-hidden /></button>
-            </div>
-
+        <Modal title="Nueva cuenta del equipo" description="La persona recibirá una contraseña temporal y deberá cambiarla al ingresar." busy={saving} guard={!created} onClose={close}>
             {created ? (
-              <div className="mt-5 space-y-4">
+              <div className="space-y-4">
                 <Notice tone="success" title="Cuenta creada">Entrega estos datos por un canal privado. La contraseña no se volverá a mostrar.</Notice>
                 <dl className="space-y-2 rounded-xl bg-[color:var(--muted)] p-4 font-mono text-sm">
                   <div><dt className="font-sans text-xs text-[color:var(--muted-foreground)]">Usuario</dt><dd className="break-all">{created.email}</dd></div>
@@ -74,7 +66,7 @@ export function TeamMemberDialog() {
                 </div>
               </div>
             ) : (
-              <div className="mt-5 space-y-4">
+              <div className="space-y-4">
                 {error && <Notice tone="danger">{error}</Notice>}
                 <Field label="Nombre completo" htmlFor="tm-name" required>
                   <Input id="tm-name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} maxLength={120} />
@@ -97,13 +89,12 @@ export function TeamMemberDialog() {
                   </select>
                 </Field>
                 <div className="flex justify-end gap-2">
-                  <Button variant="secondary" onClick={close} disabled={saving}>Cancelar</Button>
+                  <Button variant="secondary" onClick={close} disabled={saving}>Volver</Button>
                   <Button onClick={submit} disabled={saving}>{saving && <Loader2 className="animate-spin" aria-hidden />} Crear cuenta</Button>
                 </div>
               </div>
             )}
-          </div>
-        </div>
+        </Modal>
       )}
     </>
   );

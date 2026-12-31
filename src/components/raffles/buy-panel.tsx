@@ -55,7 +55,7 @@ export function BuyPanel({ raffle, now, id, isAuthenticated, favorite }: Props) 
           )}
           {isOpen && !byPlan && (
             <>
-              <TicketLink href={`/app/sorteos/${raffle.id}`}>Comprar boletos</TicketLink>
+              <TicketLink href={`/app/sorteos/${raffle.id}/comprar`}>Comprar boletos</TicketLink>
               <p className="text-[0.9375rem]">{isAuthenticated ? 'Elige la cantidad de boletos y verás el total antes de pagar.' : 'Te pediremos iniciar sesión o crear una cuenta gratis.'}</p>
             </>
           )}

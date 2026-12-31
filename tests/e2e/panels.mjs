@@ -74,7 +74,7 @@ async function main() {
   console.log('✔ crear y publicar en cuatro pasos');
 
   // 2. Comprar y resolver desde «Hoy»
-  await beto.goto(`${BASE}/app/sorteos/${id}`);
+  await beto.goto(`${BASE}/app/sorteos/${id}/comprar`);
   await beto.getByRole('button', { name: 'Continuar al pago' }).click();
   await beto.getByRole('button', { name: 'Ya pagué, subir comprobante' }).click();
   await beto.getByLabel('Número de comprobante o transacción').fill(`PAN-${suffix}`);
@@ -82,9 +82,9 @@ async function main() {
   await beto.getByRole('checkbox', { name: /Confirmo que pagué/ }).check();
   await beto.getByRole('button', { name: 'Enviar para verificación' }).click();
   await beto.getByText('Recibimos tu solicitud').waitFor();
-  await beto.goto(`${BASE}/app/participaciones`);
+  await beto.goto(`${BASE}/app/boletos`);
   await beto.getByRole('heading', { name: TITLE }).waitFor();
-  const bar = beto.getByRole('navigation').filter({ has: beto.getByRole('link', { name: 'Participo' }) });
+  const bar = beto.getByRole('navigation').filter({ has: beto.getByRole('link', { name: 'Boletos' }) });
   assert(await bar.isVisible(), 'En celular hay barra inferior');
 
   await staff.goto(`${BASE}/staff`);
@@ -191,8 +191,8 @@ async function main() {
 
   // 9. Sin sesión, el enlace conserva sus filtros; una búsqueda rara no rompe la página
   const guest = await (await browser.newContext()).newPage();
-  await guest.goto(`${BASE}/app/participaciones?estado=terminados`);
-  assert(new URL(guest.url()).searchParams.get('redirectTo') === '/app/participaciones?estado=terminados', 'El enlace recuerda los filtros');
+  await guest.goto(`${BASE}/app/boletos?estado=terminados`);
+  assert(new URL(guest.url()).searchParams.get('redirectTo') === '/app/boletos?estado=terminados', 'El enlace recuerda los filtros');
   for (const path of ['/administrador/personas/participantes', '/administrador/dinero/pagos', '/administrador/sorteos', '/sorteos']) {
     const response = await admin.request.get(`${BASE}${path}?q=%00`);
     assert(response.status() === 200 && !(await response.text()).includes('No se pudo cargar'), `La búsqueda rara no rompe ${path}`);

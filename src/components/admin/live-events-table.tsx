@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, BellOff, CalendarClock, Eye, EyeOff, ExternalLink, Loader2, Pencil, Plus, Radio, Trash2, X } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, Eye, EyeOff, ExternalLink, Pencil, Plus, Radio, Trash2, } from 'lucide-react';
 import {
   createLiveEvent,
   deleteLiveEvent,
@@ -16,7 +16,8 @@ import { useToast } from '../../hooks/use-toast';
 import { orOffline } from '../../lib/offline';
 import { formatDateTime } from '../../lib/raffle/labels';
 import { fromLocalInput, toLocalInput } from '../../lib/datetime-input';
-import { Badge, Button, Card, EmptyState, Field, Input, Notice, SectionHeader, inputStyles } from '../ui/kit';
+import { Badge, Button, Card, EmptyState, Field, Input, SectionHeader, inputStyles } from '../ui/kit';
+import { Dialog } from '../ui/dialog';
 
 type LiveEvent = {
   id: string;
@@ -179,29 +180,15 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
       )}
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onClick={() => setConfirmDelete(null)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="ev-delete-title" className="w-full max-w-md space-y-4 rounded-2xl bg-[color:var(--background)] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h2 id="ev-delete-title" className="text-lg font-bold">Eliminar {confirmDelete.title}</h2>
-            <p className="text-sm text-[color:var(--muted-foreground)]">El evento desaparecerá del sitio. Esta acción no se puede deshacer.</p>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setConfirmDelete(null)}>Cancelar</Button>
-              <Button variant="danger" disabled={busy === 'delete'} onClick={async () => { if (await run('delete', () => deleteLiveEvent(confirmDelete.id), 'Evento eliminado.')) setConfirmDelete(null); }}>
-                {busy === 'delete' && <Loader2 className="animate-spin" aria-hidden />} Eliminar
-              </Button>
-            </div>
-          </div>
-        </div>
+        <Dialog title={` e.stopPropagation()}>
+            <h2 id="ev-delete-title" className="text-lg font-bold">Eliminar ${confirmDelete.title}`} cta="Eliminar la transmisión" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(null)} onSubmit={async () => { if (await run('delete', () => deleteLiveEvent(confirmDelete.id), 'Evento eliminado.')) setConfirmDelete(null); }}>
+          <p className="text-sm text-[color:var(--muted-foreground)]">El evento desaparecerá del sitio. Esta acción no se puede deshacer.</p>
+        </Dialog>
       )}
 
       {editing && (
-        <div className="fixed inset-0 z-[70] flex justify-end bg-black/50" onClick={() => busy !== 'save' && setEditing(null)}>
-          <aside role="dialog" aria-modal="true" aria-labelledby="ev-form-title" className="h-full w-full max-w-lg overflow-y-auto bg-[color:var(--background)] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between">
-              <h2 id="ev-form-title" className="text-xl font-bold">{editing === 'new' ? 'Nuevo evento' : 'Editar evento'}</h2>
-              <button type="button" onClick={() => setEditing(null)} className="rounded-lg p-1.5 hover:bg-[color:var(--muted)]" aria-label="Cerrar"><X className="size-5" aria-hidden /></button>
-            </div>
-            {error && <Notice tone="danger" className="mt-4">{error}</Notice>}
-            <div className="mt-5 space-y-4">
+        <Dialog side title={editing === 'new' ? 'Nueva transmisión' : 'Editar transmisión'} cta={editing === 'new' ? 'Crear transmisión' : 'Guardar cambios'} busy={busy === 'save'} error={error} onClose={() => setEditing(null)} onSubmit={save}>
+          <div className="space-y-4">
               <Field label="Título" htmlFor="ev-title" required><Input id="ev-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} /></Field>
               <Field label="Descripción" htmlFor="ev-desc"><textarea id="ev-desc" rows={3} className={inputStyles} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={1000} /></Field>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -217,12 +204,7 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
               </Field>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_visible} onChange={(e) => setForm({ ...form, is_visible: e.target.checked })} className="size-4 accent-[color:var(--accent)]" /> Visible en el sitio</label>
             </div>
-            <div className="mt-6 flex justify-end gap-2 border-t border-[color:var(--border)] pt-4">
-              <Button variant="secondary" onClick={() => setEditing(null)}>Cancelar</Button>
-              <Button onClick={save} disabled={busy === 'save'}>{busy === 'save' && <Loader2 className="animate-spin" aria-hidden />} Guardar</Button>
-            </div>
-          </aside>
-        </div>
+        </Dialog>
       )}
     </div>
   );

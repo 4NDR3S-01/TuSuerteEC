@@ -100,7 +100,7 @@ export function PurchaseSteps({ purchase, existing = false, proofOnly = false, o
           <p className="mt-1 text-sm text-[color:var(--muted-foreground)]">
             {late
               ? `Si confirmamos que recibimos ${total}, te lo devolvemos.`
-              : `Tu pago de ${total} por ${purchase.concept} está en revisión. Te avisaremos el resultado${purchase.tickets === null ? '' : '; tus números aparecerán en «Participo»'}.`}
+              : `Tu pago de ${total} por ${purchase.concept} está en revisión. Te avisaremos el resultado${purchase.tickets === null ? '' : '; tus números aparecerán en «Mis boletos»'}.`}
           </p>
         </div>
         {onDone ? <Button block onClick={onDone}>Entendido</Button> : <ButtonLink href={`/app/pagos/${purchase.id}`} block>Ver mi pago</ButtonLink>}

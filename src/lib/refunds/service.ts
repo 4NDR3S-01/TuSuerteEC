@@ -27,21 +27,32 @@ export async function createRefund(
   await tx.$queryRaw`SELECT id FROM payment_transactions WHERE id = ${transactionId}::uuid FOR UPDATE`;
   const { received_cents, amount: due, refunds, ...payment } = await tx.payment_transactions.findUniqueOrThrow({
     where: { id: transactionId },
-    select: { user_id: true, raffle_id: true, amount: true, currency: true, received_cents: true, refunds: { select: { amount: true } } },
+    select: { user_id: true, raffle_id: true, amount: true, currency: true, received_cents: true, refunds: { select: { id: true, amount: true, status: true, reason: true } } },
   });
   const left = receivedOf({ received_cents, amount: due }) - refunds.reduce((sum, refund) => sum + toCents(refund.amount), 0);
   const amount = fromCents(Math.min(left, cents ?? left));
   if (amount <= 0) return null;
 
-  const refund = await tx.refunds.create({ data: { transaction_id: transactionId, reason, amount, ...payment }, select: { id: true } });
+  // Si hay otra del mismo pago sin transferir, se amplía: una sola cuenta y una sola transferencia
+  const open = refunds.find((refund) => ['requested', 'ready'].includes(refund.status));
+  const merged = open
+    ? await tx.refunds.updateMany({
+        where: { id: open.id, status: open.status, amount: open.amount },
+        // La fecha nueva impide pagar el monto anterior desde una pantalla vieja
+        data: { amount: fromCents(toCents(open.amount) + toCents(amount)), reason: `${open.reason} ${reason}`, ...(open.status === 'ready' ? { ready_at: new Date() } : {}) },
+      })
+    : { count: 0 };
+  const refund = open && merged.count === 1 ? { id: open.id } : await tx.refunds.create({ data: { transaction_id: transactionId, reason, amount, ...payment }, select: { id: true } });
 
+  const total = refund.id === open?.id ? fromCents(toCents(open.amount) + toCents(amount)) : amount;
+  const hasAccount = refund.id === open?.id && open.status === 'ready';
   await notify(tx, {
     userId: payment.user_id,
     title: 'Tienes una devolución pendiente',
-    message: `Te devolveremos ${formatPrice(amount, payment.currency)}. Motivo: ${reason} Indícanos la cuenta bancaria a tu nombre donde quieres recibirlo.`,
+    message: `Te devolveremos ${formatPrice(total, payment.currency)}. Motivo: ${reason} ${hasAccount ? 'Lo enviaremos a la cuenta que ya nos diste.' : 'Indícanos la cuenta bancaria a tu nombre donde quieres recibirlo.'}`,
     actionUrl: `/app/pagos/${transactionId}`,
     email: 'essential',
-    dedupeKey: `refund-created:${refund.id}`,
+    dedupeKey: `refund-created:${refund.id}:${total}`,
   });
   await recordAudit(
     { actorId: actor.id, actorRole: actor.role, action: 'refund.create', entityType: 'refund', entityId: refund.id, data: { transaction_id: transactionId, amount, reason } },

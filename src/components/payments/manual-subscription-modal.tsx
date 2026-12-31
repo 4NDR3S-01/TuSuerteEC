@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Loader2, Tag, X } from 'lucide-react';
 import type { PaymentMethod } from '../../lib/payments/types';
 import { startPlanPurchaseAction, type PurchaseResult } from '../../lib/actions/purchases';
@@ -9,6 +9,7 @@ import type { Purchase } from '../../lib/payments/purchase';
 import { formatDate, formatPrice } from '../../lib/raffle/labels';
 import { PurchaseSteps } from './purchase-steps';
 import { Button, Input, Notice } from '../ui/kit';
+import { Modal } from '../ui/dialog';
 import { cn } from '../../lib/utils';
 
 type PlanLite = {
@@ -42,17 +43,8 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ purchase: Purchase; existing: boolean } | null>(current ? { purchase: current, existing: true } : null);
-  const dialogRef = useRef<HTMLDivElement>(null);
 
   const total = discount?.total ?? plan.price;
-
-  // Cerrar con Escape y mover el foco al diálogo
-  useEffect(() => {
-    dialogRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   const applyCode = async () => {
     setCodeError(null);
@@ -77,37 +69,23 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
     setOpen({ purchase: result.purchase, existing: Boolean(result.existing) });
   };
 
+  // Lo importante ya queda guardado en el servidor: no pregunta al cerrar
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" onClick={onClose}>
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="plan-modal-title"
-        tabIndex={-1}
-        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[color:var(--border)] bg-[color:var(--background)] p-6 shadow-2xl outline-none sm:rounded-3xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 id="plan-modal-title" className="text-xl font-bold">{isRenewal ? 'Renovar' : 'Suscribirme a'} {plan.name}</h2>
-            <p className="text-sm text-[color:var(--muted-foreground)]">
-              {formatPrice(plan.price, plan.currency)} por {plan.interval === 'year' ? 'año' : 'mes'} · sin cobros automáticos
-            </p>
-          </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-[color:var(--muted-foreground)] hover:bg-[color:var(--muted)]" aria-label="Cerrar">
-            <X className="size-5" aria-hidden />
-          </button>
-        </div>
-
+    <Modal
+      title={`${isRenewal ? 'Renovar' : 'Suscribirme a'} ${plan.name}`}
+      description={`${formatPrice(plan.price, plan.currency)} por ${plan.interval === 'year' ? 'año' : 'mes'} · sin cobros automáticos`}
+      busy={submitting}
+      guard={false}
+      onClose={onClose}
+    >
         {open ? (
-          <div className="mt-6">
+          <div>
             <PurchaseSteps key={open.purchase.id} purchase={open.purchase} existing={open.existing} onChange={() => setOpen(null)} onDone={() => (onSuccess ? onSuccess() : onClose())} />
           </div>
         ) : paymentMethods.length === 0 ? (
-          <Notice tone="warning" className="mt-6">Aún no hay métodos de pago habilitados para planes. Intenta más tarde.</Notice>
+          <Notice tone="warning" >Aún no hay métodos de pago habilitados para planes. Intenta más tarde.</Notice>
         ) : (
-          <div className="mt-6 space-y-5">
+          <div className="space-y-5">
             {startsAt && <Notice tone="info">{isRenewal ? 'El nuevo período' : 'Este plan'} empezará el {formatDate(startsAt)}, cuando termine lo que ya pagaste. No pierdes ningún día.</Notice>}
 
             <div className="space-y-2">
@@ -146,7 +124,6 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
             <p className="text-xs text-[color:var(--muted-foreground)]">Guardamos tu compra y te mostramos la cuenta para transferir.</p>
           </div>
         )}
-      </div>
-    </div>
+    </Modal>
   );
 }

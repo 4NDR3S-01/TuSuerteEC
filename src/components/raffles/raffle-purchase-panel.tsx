@@ -45,7 +45,7 @@ export function RafflePurchasePanel({ raffleId, ticketPrice, remainingAllowance,
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ purchase: Purchase; existing: boolean } | null>(current ? { purchase: current, existing: true } : null);
 
-    const subtotal = (cents(ticketPrice) * tickets) / 100;
+  const subtotal = (cents(ticketPrice) * tickets) / 100;
   // Un descuento calculado para otra cantidad de boletos ya no es válido
   const activeDiscount = discount && discount.tickets === tickets ? discount : null;
   const total = activeDiscount ? activeDiscount.total : subtotal;
@@ -121,7 +121,7 @@ export function RafflePurchasePanel({ raffleId, ticketPrice, remainingAllowance,
                     type="button"
                     onClick={() => setTickets(value)}
                     className={cn(
-                      'rounded-lg border px-3 py-1.5 text-sm font-semibold',
+                      'min-h-11 min-w-11 rounded-lg border px-3 text-sm font-semibold',
                       tickets === value ? 'border-[color:var(--accent)] text-[color:var(--accent-text)]' : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]',
                     )}
                   >

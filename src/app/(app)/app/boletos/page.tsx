@@ -11,8 +11,8 @@ export const dynamic = 'force-dynamic';
 
 const LABELS: Record<ParticipationView, string> = { 'en-juego': 'En juego', terminados: 'Terminados' };
 
-export default async function ParticipationsPage({ searchParams }: { searchParams?: SearchParams }) {
-  const user = await requirePageUser('/app/participaciones');
+export default async function TicketsPage({ searchParams }: { searchParams?: SearchParams }) {
+  const user = await requirePageUser('/app/boletos');
   const query = await readParams(searchParams);
   const now = new Date();
   const page = pageParam(query.pagina);
@@ -24,7 +24,7 @@ export default async function ParticipationsPage({ searchParams }: { searchParam
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6">
-      <SectionHeader as="h1" title="Mis participaciones" description="Tus boletos, tus pagos y el resultado de cada sorteo. Los pagos de planes están en Planes." />
+      <SectionHeader as="h1" title="Mis boletos" description="Tus números en cada sorteo y el resultado." />
       <ListFilters label="Mis sorteos" options={PARTICIPATION_VIEWS.map((value) => ({ value, label: LABELS[value], count: value === 'en-juego' ? playing.total : finished.total }))} value={view} params={{}} />
       {data.rows.length === 0 ? (
         <EmptyState icon={Ticket} title={view === 'en-juego' ? 'No participas en ningún sorteo abierto' : 'Todavía no tienes sorteos terminados'} description={view === 'en-juego' ? 'Elige un sorteo y compra tus boletos en minutos.' : 'Aquí quedarán los resultados de los sorteos en los que participes.'} action={<ButtonLink href="/app/sorteos">Ver sorteos</ButtonLink>} />

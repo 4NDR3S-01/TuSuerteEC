@@ -113,7 +113,7 @@ async function main() {
     assert(!(await page.locator('main').innerText()).includes('dudoso'), 'La nota interna no debe verse');
     await page.getByText(live.title).first().waitFor();
     await shot(page, `suspendida-${width}-${colorScheme}`);
-    for (const path of ['/app', '/app/participaciones', `/app/sorteos/${live.id}`, '/iniciar-sesion']) {
+    for (const path of ['/app', '/app/boletos', `/app/sorteos/${live.id}`, '/iniciar-sesion']) {
       await page.goto(`${BASE}${path}`);
       await page.waitForURL(/cuenta-suspendida/, { timeout: 15000 });
     }
@@ -149,7 +149,7 @@ async function main() {
   await admin.getByText('Fuera del sorteo').waitFor({ timeout: 15000 });
   assert((await prisma.refunds.count({ where: { user_id: beto, raffle_id: live.id } })) === 1, 'La exclusión debe crear la devolución');
   const excluded = await open('beto@test.local', { width: 390 });
-  await excluded.goto(`${BASE}/app/participaciones`);
+  await excluded.goto(`${BASE}/app/boletos`);
   await excluded.getByText('Tus boletos no participan').waitFor();
   await shot(excluded, 'excluida');
   console.log('✔ excluir de un sorteo');

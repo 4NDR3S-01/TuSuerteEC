@@ -171,9 +171,9 @@ describe('campana del equipo', () => {
     const { id } = await raffle();
     await payment(id);
     actAs(null);
-    expect(await getInbox()).toEqual({ items: [], total: 0, workerDown: false });
+    expect(await getInbox()).toEqual({ items: [], total: 0, workerDown: false, counts: { payments: 0, winners: 0, refunds: 0 } });
     actAs(buyer);
-    expect(await getInbox()).toEqual({ items: [], total: 0, workerDown: false });
+    expect(await getInbox()).toEqual({ items: [], total: 0, workerDown: false, counts: { payments: 0, winners: 0, refunds: 0 } });
     actAs(staff);
     expect((await getInbox()).total).toBeGreaterThan(0);
   });

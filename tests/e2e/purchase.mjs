@@ -61,7 +61,7 @@ async function main() {
 
   // 1. Al continuar la compra queda guardada; al volver, sigue ahí
   const page = await open('ana@test.local', { width: 390 });
-  await page.goto(`${BASE}/app/sorteos/${raffle.id}`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/app/sorteos/${raffle.id}/comprar`, { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: 'Agregar un boleto' }).click();
   await shot(page, 'compra-elegir-390');
   await page.getByRole('button', { name: 'Continuar al pago' }).click();
@@ -71,7 +71,7 @@ async function main() {
   await page.goto(`${BASE}/app`, { waitUntil: 'networkidle' });
   await page.locator('#contenido').getByText(/Termina tu compra: 2 boletos/).first().waitFor();
   await shot(page, 'compra-pendiente-inicio-390');
-  await page.goto(`${BASE}/app/sorteos/${raffle.id}`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/app/sorteos/${raffle.id}/comprar`, { waitUntil: 'networkidle' });
   await page.locator('#contenido').getByText('Ya tenías esta compra empezada').waitFor();
   console.log('✔ la compra queda guardada y se retoma');
 
@@ -107,7 +107,7 @@ async function main() {
   console.log('✔ un rechazo se corrige sin pagar otra vez');
 
   // 4. Vencida: el comprobante tardío no se pierde
-  await dark.goto(`${BASE}/app/sorteos/${raffle.id}`, { waitUntil: 'networkidle' });
+  await dark.goto(`${BASE}/app/sorteos/${raffle.id}/comprar`, { waitUntil: 'networkidle' });
   await dark.getByRole('button', { name: 'Continuar al pago' }).click();
   await dark.locator('#contenido').getByRole('heading', { name: /Transfiere/ }).waitFor();
   await shot(dark, 'compra-pagar-1366-oscuro');

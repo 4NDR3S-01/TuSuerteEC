@@ -85,7 +85,7 @@ async function noOverflow(page: Page, where: string) {
 }
 
 const card = (page: Page, title: string) => page.locator('main article').filter({ hasText: title });
-const buyLink = (page: Page, id: string) => page.locator(`main a[href="/app/sorteos/${id}"]`);
+const buyLink = (page: Page, id: string) => page.locator(`main a[href="/app/sorteos/${id}/comprar"]`);
 const bar = (page: Page) => page.locator('.buy-bar a');
 const scrollTo = (page: Page, selector: string, block: ScrollLogicalPosition = 'center') =>
   page.locator(selector).first().evaluate((element, position) => element.scrollIntoView({ block: position, behavior: 'instant' }), block);
@@ -303,7 +303,7 @@ async function buyBar(page: Page, raffles: Raffles) {
   await bar(page).click();
   await shown(false, 'Al pulsar la barra');
   await page.waitForFunction((id) => {
-    const box = document.querySelector(`main a[href="/app/sorteos/${id}"]`)!.getBoundingClientRect();
+    const box = document.querySelector(`main a[href="/app/sorteos/${id}/comprar"]`)!.getBoundingClientRect();
     return box.top >= 0 && box.bottom <= window.innerHeight;
   }, raffles.open.id, { timeout: 5000 });
 }
@@ -311,7 +311,7 @@ async function buyBar(page: Page, raffles: Raffles) {
 /** En escritorio la compra está en la primera pantalla y acompaña todo el recorrido */
 async function sidePanel(page: Page, raffles: Raffles) {
   await page.goto(`${BASE}/sorteos/${raffles.open.id}`);
-  const button = `main a[href="/app/sorteos/${raffles.open.id}"]`;
+  const button = `main a[href="/app/sorteos/${raffles.open.id}/comprar"]`;
   check(await inScreen(page, button), 'El botón de compra no está en la primera pantalla');
   for (const heading of ['Qué incluye', 'Condiciones', 'Cómo se elige al ganador']) {
     await page.getByRole('heading', { name: heading, exact: true }).evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));

@@ -46,7 +46,7 @@ export async function excludeEntries(
     title: 'Te excluimos de un sorteo',
     message: `Tus boletos de "${raffle.title}" ya no participan. Motivo: ${reason.replace(/\.?$/, '.')} ${refund ? 'Te devolveremos lo que pagaste.' : ''} Si crees que es un error, contáctanos.`.replace(/ {2,}/g, ' '),
     type: 'warning',
-    actionUrl: '/app/participaciones',
+    actionUrl: '/app/boletos',
     email: 'essential',
     dedupeKey: `raffle-excluded:${raffleId}:${userId}:${now.toISOString()}`,
   });

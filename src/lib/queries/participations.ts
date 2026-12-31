@@ -86,14 +86,14 @@ export type ParticipationView = (typeof PARTICIPATION_VIEWS)[number];
 const VIEW_STATUSES: Record<ParticipationView, string[]> = { 'en-juego': ['active', 'verifying', 'closed'], terminados: ['drawn', 'completed', 'canceled'] };
 
 const PAYMENT_SELECT = {
-  id: true, raffle_id: true, status: true, amount: true, currency: true, receipt_reference: true, rejection_reason: true, created_at: true, metadata: true, refunds: { orderBy: { created_at: 'desc' }, take: 1, select: { status: true } },
+  id: true, raffle_id: true, status: true, amount: true, currency: true, receipt_reference: true, rejection_reason: true, created_at: true, metadata: true, refunds: { orderBy: { created_at: 'desc' }, take: 1, select: { status: true } }, raffles: { select: { title: true } },
 } as const;
 
 function paymentOf(row: Prisma.payment_transactionsGetPayload<{ select: typeof PAYMENT_SELECT }>) {
   const metadata = (row.metadata ?? {}) as { tickets_requested?: number; tickets_issued?: number; plan_name?: string };
   return {
     id: row.id, status: row.status, amount: row.amount, currency: row.currency, reference: row.receipt_reference, rejection: row.rejection_reason, at: row.created_at.toISOString(),
-    tickets: Number(metadata.tickets_issued ?? metadata.tickets_requested) || 1, plan: metadata.plan_name ?? null, refund: row.refunds[0]?.status ?? null,
+    tickets: Number(metadata.tickets_issued ?? metadata.tickets_requested) || 1, plan: metadata.plan_name ?? null, raffle: row.raffles?.title ?? null, refund: row.refunds[0]?.status ?? null,
   };
 }
 export type ParticipationPayment = ReturnType<typeof paymentOf>;
@@ -156,7 +156,17 @@ export async function loadParticipations(userId: string, view: ParticipationView
   return { rows, total, page, pages };
 }
 
-export async function loadPlanPayments(userId: string): Promise<ParticipationPayment[]> {
-  const rows = await prisma.payment_transactions.findMany({ where: { user_id: userId, transaction_type: 'subscription', status: { notIn: ABANDONED } }, orderBy: { created_at: 'desc' }, take: 24, select: PAYMENT_SELECT });
+/** Todo lo que ha pagado, de lo más reciente a lo más antiguo: boletos, planes y sus devoluciones */
+export async function loadMyPayments(userId: string, requested: number): Promise<Page<ParticipationPayment>> {
+  const where: Prisma.payment_transactionsWhereInput = { user_id: userId, status: { notIn: ABANDONED } };
+  const total = await prisma.payment_transactions.count({ where });
+  const { page, pages, skip, take } = pageRange(total, requested);
+  const rows = await prisma.payment_transactions.findMany({ where, orderBy: [{ created_at: 'desc' }, { id: 'asc' }], skip, take, select: PAYMENT_SELECT });
+  return { rows: rows.map(paymentOf), total, page, pages };
+}
+
+/** Pagos que el equipo todavía no revisa */
+export async function loadInReview(userId: string): Promise<ParticipationPayment[]> {
+  const rows = await prisma.payment_transactions.findMany({ where: { user_id: userId, status: 'pending' }, orderBy: { created_at: 'desc' }, take: 10, select: PAYMENT_SELECT });
   return rows.map(paymentOf);
 }

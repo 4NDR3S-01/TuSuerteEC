@@ -389,3 +389,34 @@ video {
 [data-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(251, 146, 60, 0.5);
 }
+
+/* Avisos breves de los paneles */
+@media (prefers-reduced-motion: no-preference) {
+  .toast-in { animation: toast-in 0.18s ease-out; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+}
+
+/* Un número de boleto como boleto: talón, corte punteado y muescas */
+.panel-ticket {
+  --notch: radial-gradient(circle 5px at 14px 0, #0000 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle 5px at 14px 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+  position: relative;
+  display: inline-block;
+  padding: 5px 12px 5px 23px;
+  border-radius: 6px;
+  background: #f2c13f;
+  color: #1a1503;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  -webkit-mask: var(--notch);
+  mask: var(--notch);
+}
+.panel-ticket::before {
+  content: '';
+  position: absolute;
+  inset: 8px auto 8px 13px;
+  border-left: 2px dotted #1a150399;
+}
+.panel-ticket[data-winner] { background: #34d399; }
