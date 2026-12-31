@@ -27,7 +27,10 @@ async function setup(raffleOverrides: Parameters<typeof createRaffle>[0] = {}) {
     actAs(staff);
     return approveManualPayment({ transactionId: id });
   };
-  const row = (id: string) => prisma.payment_transactions.findUniqueOrThrow({ where: { id }, include: { refund: true } });
+  const row = (id: string) => (async () => {
+    const { refunds, ...payment } = await prisma.payment_transactions.findUniqueOrThrow({ where: { id }, include: { refunds: true } });
+    return { ...payment, refund: refunds[0] ?? null };
+  })();
   /** Hace como si el plazo ya hubiera pasado y corre el proceso automático */
   const expire = async (id: string) => {
     await prisma.payment_transactions.update({ where: { id }, data: { expires_at: new Date(Date.now() - 1000) } });

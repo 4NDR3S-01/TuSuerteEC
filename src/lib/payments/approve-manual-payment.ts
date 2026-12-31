@@ -12,7 +12,7 @@ import { prisma } from '../db';
 import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
 import { can } from '../auth/roles';
 import { recordAudit } from '../audit';
-import { formatDate } from '../format';
+import { formatDate, formatPrice, plural } from '../format';
 import { notify } from '../notify';
 import { createRaffleEntries, enrollSubscriptionInActiveRaffles } from '../raffle/entries';
 import { createRefund } from '../refunds/service';
@@ -20,11 +20,17 @@ import { deliverReferralReward, promiseReferralReward } from '../marketing/refer
 import { addPlanInterval } from '../subscriptions/period';
 import { paidAhead, purchasedTerms } from '../subscriptions/terms';
 import { findMatches } from './duplicates';
+import { fromCents, toCents } from './money';
+import { MAX_RECEIVED_CENTS, settle } from './received';
 import { MANUAL_PAYMENT_TYPES } from './types';
 
 export type ApprovePaymentParams = {
   transactionId: string;
   adminComment?: string;
+  /** Lo que llegó al banco, en centavos. Sin indicarlo: el total exacto */
+  receivedCents?: number;
+  /** Llegó de menos: emitir solo los boletos cubiertos y devolver lo que sobre */
+  acceptPartial?: boolean;
 };
 
 export type RejectPaymentParams = {
@@ -32,6 +38,8 @@ export type RejectPaymentParams = {
   rejectionReason: string;
   /** El dinero sí llegó a la cuenta: hay que devolverlo */
   moneyReceived: boolean;
+  /** Cuánto llegó, en centavos: es lo que se devuelve. Sin indicarlo: el total exacto */
+  receivedCents?: number;
   adminComment?: string;
 };
 
@@ -61,6 +69,12 @@ function cleanComment(value: string | undefined) {
   const text = String(value ?? '').trim();
   if (text.length > 500) throw new ReviewError('El comentario supera los 500 caracteres.');
   return text || null;
+}
+
+function cleanReceived(value: number | undefined, due: number): number {
+  if (value === undefined) return due;
+  if (!Number.isInteger(value) || value <= 0 || value > MAX_RECEIVED_CENTS) throw new ReviewError('Indica el monto que llegó al banco, con hasta dos decimales.');
+  return value;
 }
 
 /** Bloquea el pago y valida que se pueda revisar (pendiente, manual y de otra persona) */
@@ -143,7 +157,9 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
     async (tx) => {
       const transaction = await lockPendingTransaction(tx, params.transactionId, reviewer);
       const metadata = (transaction.metadata ?? {}) as Record<string, unknown>;
-      const reviewData = { status: 'approved', reviewed_by: reviewer.id, reviewed_at: new Date(), admin_comment: adminComment };
+      const due = toCents(transaction.amount);
+      const received = cleanReceived(params.receivedCents, due);
+      const reviewData = { status: 'approved', reviewed_by: reviewer.id, reviewed_at: new Date(), admin_comment: adminComment, received_cents: received };
       const matches = await requireExplanation(tx, transaction.id, adminComment);
       const repeated = matches.length > 0 ? { repeated_with: matches } : {};
 
@@ -157,7 +173,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'released' } });
         await createRefund(tx, { transactionId: transaction.id, reason, actor: reviewer });
         await recordAudit(
-          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: [], amount: transaction.amount, ...detail, ...repeated } },
+          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: [], amount: fromCents(received), ...detail, ...repeated } },
           tx,
         );
         return { kind: 'refund' as const, transaction, message };
@@ -165,7 +181,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
 
       if (transaction.transaction_type === 'raffle_ticket' && transaction.raffle_id) {
         const requested = Number(metadata.tickets_requested ?? 1);
-        const tickets = Number.isInteger(requested) && requested > 0 ? requested : 1;
+        const ordered = Number.isInteger(requested) && requested > 0 ? requested : 1;
 
         // Bloqueado: el proceso automático no puede cambiar el estado mientras se decide
         await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${transaction.raffle_id}::uuid FOR UPDATE`;
@@ -179,7 +195,15 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           throw new ReviewError('Este sorteo es solo para suscriptores y no admite boletos comprados. Rechaza el pago e indica si el dinero llegó para crear la devolución.');
         }
 
-        await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });
+        const covers = settle(received, due, ordered);
+        const tickets = covers.tickets!;
+        if (!covers.full && (!params.acceptPartial || tickets === 0)) {
+          throw new ReviewError(tickets === 0 ? 'Lo que llegó no alcanza ni para un boleto. Devuélvelo todo.' : 'Llegó menos de lo que cuesta la compra. Elige si emites los boletos cubiertos o devuelves todo.');
+        }
+
+        await tx.payment_transactions.update({ where: { id: transaction.id }, data: { ...reviewData, metadata: { ...metadata, tickets_issued: tickets } as Prisma.InputJsonValue } });
+        const difference = covers.full ? 'Pagaste más de lo que costaba tu compra.' : `Pagaste ${formatPrice(fromCents(received))} de ${formatPrice(transaction.amount)}: alcanzó para ${plural(tickets, 'boleto')} de ${ordered}.`;
+        if (covers.excess > 0) await createRefund(tx, { transactionId: transaction.id, cents: covers.excess, reason: difference, actor: reviewer });
 
         let entries;
         try {
@@ -196,13 +220,11 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         }
 
         const numbers = entries.map((entry) => entry.ticket_number);
+        const yours = tickets === 1 ? `Tu boleto es el ${numbers[0]}.` : `Tus ${tickets} boletos: ${numbers.slice(0, 10).join(', ')}${numbers.length > 10 ? '…' : ''}.`;
         await notify(tx, {
           userId: transaction.user_id,
-          title: 'Pago aprobado',
-          message:
-            tickets === 1
-              ? `Tu pago para "${raffle.title}" fue verificado. Tu boleto es el ${numbers[0]}.`
-              : `Tu pago para "${raffle.title}" fue verificado. Tus ${tickets} boletos: ${numbers.slice(0, 10).join(', ')}${numbers.length > 10 ? '…' : ''}.`,
+          title: covers.full ? 'Pago aprobado' : 'Pago aprobado en parte',
+          message: `Tu pago para "${raffle.title}" fue verificado. ${covers.full ? '' : `${difference} `}${yours}`,
           type: 'success',
           actionUrl: '/app/participaciones',
           email: 'essential',
@@ -210,7 +232,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         });
 
         await recordAudit(
-          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: numbers, amount: transaction.amount, ...repeated } },
+          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: numbers, amount: fromCents(received), ...(received === due ? {} : { due: transaction.amount, refunded: fromCents(covers.excess) }), ...repeated } },
           tx,
         );
 
@@ -218,7 +240,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           kind: 'raffle' as const,
           transaction,
           rewardId: await promiseReferralReward(tx, transaction.user_id, transaction.id),
-          message: tickets === 1 ? `Pago aprobado. Boleto ${numbers[0]} emitido.` : `Pago aprobado. ${tickets} boletos emitidos.`,
+          message: `${tickets === 1 ? `Pago aprobado. Boleto ${numbers[0]} emitido.` : `Pago aprobado. ${tickets} boletos emitidos.`}${covers.excess > 0 ? ` Creamos la devolución de ${formatPrice(fromCents(covers.excess))}.` : ''}`,
         };
       }
 
@@ -232,8 +254,11 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           throw new ReviewError('Esta persona ahora es del equipo y no participa en sorteos: el plan no le serviría. Rechaza el pago e indica si el dinero llegó para crear la devolución.');
         }
         const terms = purchasedTerms(metadata, plan);
+        const covers = settle(received, due, null);
+        if (!covers.full) throw new ReviewError('Llegó menos de lo que cuesta el plan, y un plan no se da en partes. Devuelve todo.');
 
         await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });
+        if (covers.excess > 0) await createRefund(tx, { transactionId: transaction.id, cents: covers.excess, reason: 'Pagaste más de lo que costaba tu plan.', actor: reviewer });
 
         // Dos pagos de la misma persona aprobados a la vez van uno después del otro
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plan:${transaction.user_id}`}))`;
@@ -258,7 +283,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         });
         await tx.payment_transactions.update({ where: { id: transaction.id }, data: { subscription_id: subscription.id } });
         await recordAudit(
-          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { plan_id: plan.id, subscription_id: subscription.id, amount: transaction.amount, ...repeated } },
+          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { plan_id: plan.id, subscription_id: subscription.id, amount: fromCents(received), ...(received === due ? {} : { due: transaction.amount, refunded: fromCents(covers.excess) }), ...repeated } },
           tx,
         );
 
@@ -315,6 +340,7 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
   const transaction = await prisma.$transaction(async (tx) => {
     const transaction = await lockPendingTransaction(tx, params.transactionId, reviewer);
     const matches = params.moneyReceived ? await requireExplanation(tx, transaction.id, adminComment) : [];
+    const received = params.moneyReceived ? cleanReceived(params.receivedCents, toCents(transaction.amount)) : null;
 
     await tx.payment_transactions.update({
       where: { id: transaction.id },
@@ -325,6 +351,7 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
         rejection_reason: reason,
         admin_comment: adminComment,
         money_received: params.moneyReceived,
+        received_cents: received,
       },
     });
 
@@ -342,7 +369,7 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
     });
 
     await recordAudit(
-      { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.reject', entityType: 'payment', entityId: transaction.id, data: { reason, money_received: params.moneyReceived, ...(matches.length > 0 ? { repeated_with: matches } : {}) } },
+      { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.reject', entityType: 'payment', entityId: transaction.id, data: { reason, money_received: params.moneyReceived, ...(received === null ? {} : { amount: fromCents(received) }), ...(matches.length > 0 ? { repeated_with: matches } : {}) } },
       tx,
     );
     if (params.moneyReceived) {

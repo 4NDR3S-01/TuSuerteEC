@@ -34,7 +34,7 @@ export async function loadTodos(userId: string, now: Date): Promise<Todo[]> {
     prisma.payment_transactions.findMany({ where: { ...mine, ...awaitingProof(now) }, orderBy: { expires_at: 'asc' }, select: PURCHASE_SELECT }),
     prisma.refunds.findMany({ where: { ...mine, status: 'requested' }, orderBy: { created_at: 'asc' }, select: { id: true, transaction_id: true, amount: true, currency: true, raffles: { select: { title: true } } } }),
     prisma.payment_transactions.findMany({
-      where: { ...mine, status: 'rejected', reviewed_at: { gt: new Date(now.getTime() - REJECTED_DAYS * DAY_MS) }, refund: null, OR: [{ raffle_id: null }, { raffles: onSale(now) }] },
+      where: { ...mine, status: 'rejected', reviewed_at: { gt: new Date(now.getTime() - REJECTED_DAYS * DAY_MS) }, refunds: { none: { status: { not: 'dismissed' } } }, OR: [{ raffle_id: null }, { raffles: onSale(now) }] },
       orderBy: { reviewed_at: 'desc' },
       take: 10,
       select: { id: true, raffle_id: true, transaction_type: true, rejection_reason: true, created_at: true, raffles: { select: { title: true } } },
@@ -86,14 +86,14 @@ export type ParticipationView = (typeof PARTICIPATION_VIEWS)[number];
 const VIEW_STATUSES: Record<ParticipationView, string[]> = { 'en-juego': ['active', 'verifying', 'closed'], terminados: ['drawn', 'completed', 'canceled'] };
 
 const PAYMENT_SELECT = {
-  id: true, raffle_id: true, status: true, amount: true, currency: true, receipt_reference: true, rejection_reason: true, created_at: true, metadata: true, refund: { select: { status: true } },
+  id: true, raffle_id: true, status: true, amount: true, currency: true, receipt_reference: true, rejection_reason: true, created_at: true, metadata: true, refunds: { orderBy: { created_at: 'desc' }, take: 1, select: { status: true } },
 } as const;
 
 function paymentOf(row: Prisma.payment_transactionsGetPayload<{ select: typeof PAYMENT_SELECT }>) {
-  const metadata = (row.metadata ?? {}) as { tickets_requested?: number; plan_name?: string };
+  const metadata = (row.metadata ?? {}) as { tickets_requested?: number; tickets_issued?: number; plan_name?: string };
   return {
     id: row.id, status: row.status, amount: row.amount, currency: row.currency, reference: row.receipt_reference, rejection: row.rejection_reason, at: row.created_at.toISOString(),
-    tickets: Number(metadata.tickets_requested) || 1, plan: metadata.plan_name ?? null, refund: row.refund?.status ?? null,
+    tickets: Number(metadata.tickets_issued ?? metadata.tickets_requested) || 1, plan: metadata.plan_name ?? null, refund: row.refunds[0]?.status ?? null,
   };
 }
 export type ParticipationPayment = ReturnType<typeof paymentOf>;
@@ -131,7 +131,7 @@ export async function loadParticipations(userId: string, view: ParticipationView
   if (ids.length === 0) return { rows: [], total, page, pages };
 
   const [entries, payments, winners, sales] = await Promise.all([
-    prisma.raffle_entries.findMany({ where: { ...mine, raffle_id: { in: ids } }, orderBy: { ticket_number: 'asc' }, select: { raffle_id: true, ticket_number: true, is_winner: true, entry_source: true, excluded_reason: true } }),
+    prisma.raffle_entries.findMany({ where: { ...mine, raffle_id: { in: ids }, voided: false }, orderBy: { ticket_number: 'asc' }, select: { raffle_id: true, ticket_number: true, is_winner: true, entry_source: true, excluded_reason: true } }),
     prisma.payment_transactions.findMany({ where: { ...mine, transaction_type: 'raffle_ticket', raffle_id: { in: ids }, status: { notIn: ABANDONED } }, orderBy: { created_at: 'desc' }, select: PAYMENT_SELECT }),
     prisma.winners.findMany({ where: { raffle_id: { in: ids } }, select: { raffle_id: true, user_id: true, status: true, prize_position: true, claim_deadline: true } }),
     raffleSales(prisma, ids),

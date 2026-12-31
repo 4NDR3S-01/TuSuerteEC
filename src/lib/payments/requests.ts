@@ -319,7 +319,7 @@ type StoredPurchase = Prisma.payment_transactionsGetPayload<object>;
  * ¿Esta compra todavía puede dar boletos o plan? A tiempo conserva su lugar y su código.
  * Vencida, cambiada o rechazada los soltó: se comprueba otra vez, para que nadie pase su máximo ni repita un código.
  */
-async function stillFits(tx: Tx, user: Buyer, payment: StoredPurchase, now: Date): Promise<boolean> {
+export async function stillFits(tx: Tx, user: { id: string; role: string; suspended: boolean }, payment: StoredPurchase, now: Date): Promise<boolean> {
   const onTime = payment.status === 'awaiting' && payment.expires_at! > now;
   if (payment.raffle_id) {
     // Con el sorteo bloqueado, el cierre espera este comprobante o ya ocurrió
@@ -336,7 +336,7 @@ async function stillFits(tx: Tx, user: Buyer, payment: StoredPurchase, now: Date
     }
   }
   if (onTime) return true;
-  if (user.suspension || !can(user.role, 'raffles.participate')) return false;
+  if (user.suspended || !can(user.role, 'raffles.participate')) return false;
   return payment.discount_code_id === null || discountStillFree(tx, payment.discount_code_id, user.id);
 }
 
@@ -354,12 +354,12 @@ export async function submitProof(user: Buyer, transactionId: string, input: Pay
   try {
     return await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM payment_transactions WHERE id = ${own.id}::uuid FOR UPDATE`;
-      const payment = await tx.payment_transactions.findUniqueOrThrow({ where: { id: own.id }, include: { refund: { select: { id: true } } } });
-      if (!acceptsProof(payment) || payment.refund) {
+      const payment = await tx.payment_transactions.findUniqueOrThrow({ where: { id: own.id }, include: { refunds: { select: { status: true } } } });
+      if (!acceptsProof(payment) || payment.refunds.some((refund) => refund.status !== 'dismissed')) {
         throw new PaymentRequestError(payment.status === 'pending' ? 'Ya recibimos el comprobante de esta compra. Lo estamos revisando.' : 'Esta compra ya se resolvió. Actualiza la página.');
       }
       const now = new Date();
-      const late = !(await stillFits(tx, user, payment, now));
+      const late = !(await stillFits(tx, { id: user.id, role: user.role, suspended: Boolean(user.suspension) }, payment, now));
 
       await assertUniqueReference(tx, payment.payment_method_id, proof.reference);
       if (!late) await tx.discount_redemptions.updateMany({ where: { transaction_id: payment.id }, data: { status: 'pending' } });
@@ -368,7 +368,7 @@ export async function submitProof(user: Buyer, transactionId: string, input: Pay
         data: {
           status: 'pending', is_late: late, submitted_at: now, expires_at: null,
           receipt_reference: proof.reference, receipt_url: proof.receiptUrl, receipt_hash: proof.receiptHash,
-          reviewed_at: null, reviewed_by: null, rejection_reason: null, admin_comment: null, money_received: null,
+          reviewed_at: null, reviewed_by: null, rejection_reason: null, admin_comment: null, money_received: null, received_cents: null,
           metadata: { ...((payment.metadata ?? {}) as Prisma.JsonObject), notes: proof.notes } as Prisma.InputJsonValue,
         },
       });

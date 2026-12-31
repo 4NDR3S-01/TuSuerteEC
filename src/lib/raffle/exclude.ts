@@ -12,10 +12,10 @@ export class ExclusionError extends Error {}
 export const EXCLUDABLE_STATUSES = ['active', 'verifying'];
 
 /** Pagos que dieron boletos excluidos: su devolución ya se decidió al excluir */
-export const NOT_EXCLUDED = { raffle_entries: { none: { excluded_at: { not: null } } } } satisfies Prisma.payment_transactionsWhereInput;
+export const NOT_EXCLUDED = { raffle_entries: { none: { excluded_at: { not: null }, voided: false } } } satisfies Prisma.payment_transactionsWhereInput;
 
 export async function isExcluded(tx: Tx, raffleId: string, userId: string): Promise<boolean> {
-  return (await tx.raffle_entries.count({ where: { raffle_id: raffleId, user_id: userId, excluded_at: { not: null } } })) > 0;
+  return (await tx.raffle_entries.count({ where: { raffle_id: raffleId, user_id: userId, excluded_at: { not: null }, voided: false } })) > 0;
 }
 
 /** Quita a una persona de un sorteo antes del cierre. Los números quedan usados: nadie más los recibe. */

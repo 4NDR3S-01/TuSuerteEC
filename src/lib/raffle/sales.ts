@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
+import { RECEIVED_CENTS, REFUND_CENTS } from '../payments/totals';
 import type { RaffleSales } from './goal';
 
 type Tx = Prisma.TransactionClient;
@@ -15,11 +16,10 @@ export async function raffleSales(db: Tx | typeof prisma, raffleIds: string[]): 
   const [tickets, money] = await Promise.all([
     db.raffle_entries.groupBy({ by: ['raffle_id'], where: { raffle_id: { in: raffleIds }, entry_source: 'manual_purchase', excluded_at: null }, _count: true }),
     db.$queryRaw<Array<{ raffle_id: string; cents: number }>>`
-      SELECT p.raffle_id, SUM(ROUND(p.amount * 100) - COALESCE(ROUND(r.amount * 100), 0))::int AS cents
+      SELECT p.raffle_id, SUM(${RECEIVED_CENTS} - COALESCE((SELECT SUM(${REFUND_CENTS}) FROM refunds r WHERE r.transaction_id = p.id AND r.status <> 'dismissed'), 0))::int AS cents
       FROM payment_transactions p
-      LEFT JOIN refunds r ON r.transaction_id = p.id AND r.status <> 'dismissed'
       WHERE p.raffle_id IN (${ids}) AND p.status IN ('approved', 'completed')
-        AND NOT EXISTS (SELECT 1 FROM raffle_entries e WHERE e.payment_transaction_id = p.id AND e.excluded_at IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM raffle_entries e WHERE e.payment_transaction_id = p.id AND e.excluded_at IS NOT NULL AND NOT e.voided)
       GROUP BY p.raffle_id`,
   ]);
   for (const row of tickets) found.get(row.raffle_id)!.tickets = row._count;

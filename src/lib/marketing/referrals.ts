@@ -8,8 +8,18 @@ import { forEachIsolated } from '../isolate';
 import { notify } from '../notify';
 import { getReferralSettings } from '../settings';
 import { generateReferralCode } from './referral-code';
+import { RECEIVED_CENTS, REFUND_CENTS } from '../payments/totals';
 
 const DAY_MS = 86_400_000;
+
+/** Otros pagos aprobados de esta persona. Uno devuelto por completo no cuenta como compra. */
+async function keptPayments(tx: Prisma.TransactionClient, userId: string, except: string): Promise<number> {
+  const [{ kept }] = await tx.$queryRaw<Array<{ kept: number }>>`
+    SELECT COUNT(*)::int AS kept FROM payment_transactions p
+    WHERE p.user_id = ${userId}::uuid AND p.id <> ${except}::uuid AND p.status IN ('approved', 'completed')
+      AND ${RECEIVED_CENTS} > COALESCE((SELECT SUM(${REFUND_CENTS}) FROM refunds r WHERE r.transaction_id = p.id), 0)`;
+  return kept;
+}
 
 /**
  * Decide, dentro de la aprobación, si este es el primer pago aprobado de una persona invitada y anota la recompensa
@@ -26,8 +36,7 @@ export async function promiseReferralReward(tx: Prisma.TransactionClient, referr
   // Dos aprobaciones simultáneas se deciden una después de la otra: la segunda ya ve la primera
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`referral:${referredUserId}`}))`;
   const [earlier, rewarded, settings] = [
-    // Un pago devuelto no cuenta como compra
-    await tx.payment_transactions.count({ where: { id: { not: transactionId }, user_id: referredUserId, status: { in: ['approved', 'completed'] }, refund: null } }),
+    await keptPayments(tx, referredUserId, transactionId),
     await tx.referral_rewards.count({ where: { referred_user_id: referredUserId } }),
     await getReferralSettings(),
   ];

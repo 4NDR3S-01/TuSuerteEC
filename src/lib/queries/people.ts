@@ -63,7 +63,7 @@ export async function loadPerson(id: string) {
   const mine = { user_id: id };
   const recent = { take: RECENT, orderBy: { created_at: 'desc' as const } };
   const [entryCounts, paymentsTotal, payments, prizesTotal, prizes, refunds, subscription] = await Promise.all([
-    prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: mine, _count: true, _max: { created_at: true }, orderBy: { _max: { created_at: 'desc' } } }),
+    prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: { ...mine, voided: false }, _count: true, _max: { created_at: true }, orderBy: { _max: { created_at: 'desc' } } }),
     prisma.payment_transactions.count({ where: mine }),
     prisma.payment_transactions.findMany({
       ...recent, where: mine,
@@ -79,7 +79,7 @@ export async function loadPerson(id: string) {
   const ids = shown.map((row) => row.raffle_id);
   const [titles, tickets] = ids.length === 0 ? [[], []] : await Promise.all([
     prisma.raffles.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, status: true } }),
-    prisma.raffle_entries.findMany({ where: { ...mine, raffle_id: { in: ids } }, select: { raffle_id: true, ticket_number: true, excluded_at: true }, orderBy: { ticket_number: 'asc' }, take: 2000 }),
+    prisma.raffle_entries.findMany({ where: { ...mine, raffle_id: { in: ids }, voided: false }, select: { raffle_id: true, ticket_number: true, excluded_at: true }, orderBy: { ticket_number: 'asc' }, take: 2000 }),
   ]);
   const raffles = shown.map((row) => {
     const raffle = titles.find((item) => item.id === row.raffle_id);

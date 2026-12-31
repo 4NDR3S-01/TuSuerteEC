@@ -95,6 +95,7 @@ model profiles {
   refunds               refunds[]
 
   @@index([role])
+  payment_corrections payment_corrections[]
 }
 
 model countries {
@@ -286,6 +287,8 @@ model raffle_entries {
   /// Quitado del sorteo antes del cierre por incumplir las bases
   excluded_at            DateTime? @db.Timestamptz(6)
   excluded_reason        String?
+  /// Quitado porque su pago se anuló: la persona puede volver a participar
+  voided                 Boolean  @default(false)
   created_at             DateTime @default(now()) @db.Timestamptz(6)
 
   raffles              raffles               @relation(fields: [raffle_id], references: [id], onDelete: Restrict)
@@ -438,6 +441,8 @@ model payment_transactions {
   rejection_reason  String?
   /// Al rechazar: indica si el dinero llegó a la cuenta (y por tanto hay que devolverlo)
   money_received    Boolean?
+  /// Lo que llegó al banco, en centavos. Vacío en pagos sin confirmar
+  received_cents    Int?
   reviewed_at       DateTime? @db.Timestamptz(6)
   reviewed_by       String?   @db.Uuid
   created_at        DateTime  @default(now()) @db.Timestamptz(6)
@@ -451,7 +456,8 @@ model payment_transactions {
   discount_codes      discount_codes?       @relation(fields: [discount_code_id], references: [id], onDelete: Restrict)
   raffle_entries      raffle_entries[]
   discount_redemption discount_redemptions?
-  refund              refunds?
+  refunds             refunds[]
+  corrections         payment_corrections[]
   subscription_period subscription_periods?
 
   @@index([status])
@@ -622,9 +628,28 @@ model app_settings {
 // ---------------------------------------------------------------------------
 
 /// Dinero recibido que hay que devolver: una por pago como máximo
+/// Cambios de la administración a un pago ya revisado. La base impide editarlos o borrarlos
+model payment_corrections {
+  id             String   @id @default(uuid()) @db.Uuid
+  transaction_id String   @db.Uuid
+  /// void (anular la aprobación) | reopen (volver a revisar un rechazo) | amount (monto recibido)
+  kind           String
+  reason         String
+  actor_id       String   @db.Uuid
+  before         Json
+  after          Json
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  payment_transactions payment_transactions @relation(fields: [transaction_id], references: [id], onDelete: Restrict)
+  actor                profiles             @relation(fields: [actor_id], references: [id], onDelete: Restrict)
+
+  @@index([transaction_id])
+  @@index([actor_id])
+}
+
 model refunds {
   id                 String    @id @default(uuid()) @db.Uuid
-  transaction_id     String    @unique @db.Uuid
+  transaction_id     String    @db.Uuid
   user_id            String    @db.Uuid
   raffle_id          String?   @db.Uuid
   amount             Float
@@ -652,6 +677,7 @@ model refunds {
   profiles             profiles             @relation(fields: [user_id], references: [id], onDelete: Restrict)
   raffles              raffles?             @relation(fields: [raffle_id], references: [id], onDelete: Restrict)
 
+  @@index([transaction_id])
   @@index([status])
   @@index([raffle_id])
   @@index([user_id])

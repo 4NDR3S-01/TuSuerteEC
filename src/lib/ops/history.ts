@@ -64,6 +64,7 @@ export const AUDIT_ACTIONS: Record<string, Phrase> = {
   'winner.forfeit': 'pasó el premio a un suplente o dejó el puesto vacío',
   'winner.delivered': 'registró la entrega del premio',
   'winner.testimonial': 'actualizó el testimonio del ganador',
+  'payment.correct': (data) => `${data.kind === 'void' ? 'anuló la aprobación de un pago' : data.kind === 'reopen' ? 'devolvió un pago rechazado a revisión' : 'corrigió el monto recibido de un pago'}${typeof data.reason === 'string' ? `: ${data.reason}` : ''}`,
   'refund.create': 'creó una devolución',
   'refund.account': 'registró la cuenta para una devolución',
   'refund.reveal_account': 'consultó el número de cuenta de una devolución',

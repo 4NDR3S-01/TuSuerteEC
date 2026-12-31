@@ -6,6 +6,8 @@ import { prisma, toPlain } from '../db';
 import { describeAudit } from '../ops/history';
 import { CANCELABLE_STATUSES } from '../raffle/cancel';
 import { goalPercent } from '../raffle/goal';
+import { fromCents, toCents } from '../payments/money';
+import { sumReceived } from '../payments/totals';
 import { raffleSales } from '../raffle/sales';
 import { raffleStage, type StageInfo } from '../raffle/stage';
 import { isUuid, pageRange, searchTerm, type Page } from './page';
@@ -116,10 +118,10 @@ export type RaffleSummary = NonNullable<Awaited<ReturnType<typeof loadRaffleSumm
 /** Las devoluciones pendientes ya se restan: ese dinero no es del negocio */
 async function raffleFinance(raffleId: string, { minTickets, minAmount, costs }: { minTickets: number | null; minAmount: number | null; costs: number }) {
   const [received, refunds] = await Promise.all([
-    prisma.payment_transactions.aggregate({ where: { raffle_id: raffleId, OR: [{ status: { in: ['approved', 'completed'] } }, { money_received: true }] }, _sum: { amount: true } }),
+    sumReceived({ raffleId }),
     prisma.refunds.aggregate({ where: { raffle_id: raffleId, status: { not: 'dismissed' } }, _sum: { amount: true } }),
   ]);
-  const [income, returned] = [received._sum.amount ?? 0, refunds._sum.amount ?? 0];
+  const [income, returned] = [received, fromCents(toCents(refunds._sum.amount ?? 0))];
   return { received: income, refunds: returned, costs, profit: Math.round((income - returned - costs) * 100) / 100, minTickets, minAmount };
 }
 

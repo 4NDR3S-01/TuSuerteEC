@@ -45,7 +45,7 @@ async function requestedRefund() {
   const transactionId = await pay(context.raffle.id, context.method.id, context.buyer, 2);
   actAs(context.staff);
   expect((await rejectManualPayment({ transactionId, rejectionReason: 'Monto distinto', moneyReceived: true })).success).toBe(true);
-  return { ...context, transactionId, refund: await prisma.refunds.findUniqueOrThrow({ where: { transaction_id: transactionId } }) };
+  return { ...context, transactionId, refund: await prisma.refunds.findFirstOrThrow({ where: { transaction_id: transactionId } }) };
 }
 
 /** Paga la cuenta que está registrada en este momento */

@@ -28,7 +28,7 @@ export async function PaymentsView(props: ViewProps) {
   const status = oneOf(query.estado, PAYMENT_STATES);
   const data = await loadPayments({ raffleId: scopeOf(props), status, q: query.q, page: pageParam(query.pagina), selected: query.pago });
   const params = { ver: query.ver, sorteo: raffleId ? undefined : scopeOf(props), estado: status, q: query.q };
-  return <PaymentReview data={data} currentUserId={user.id} status={status} params={params} requested={Boolean(query.pago)} now={new Date().toISOString()} />;
+  return <PaymentReview data={data} currentUserId={user.id} canCorrect={can(user.role, 'payments.correct')} status={status} params={params} requested={Boolean(query.pago)} now={new Date().toISOString()} />;
 }
 
 export async function WinnersView(props: ViewProps) {

@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import { requirePagePermission } from '@/lib/auth/get-user';
 import { prisma } from '@/lib/db';
 import { loadMonthlyReport } from '@/lib/queries/reports';
+import { raffleSales } from '@/lib/raffle/sales';
 import { formatPrice } from '@/lib/raffle/labels';
 import { Card, SectionHeader, buttonStyles } from '@/components/ui/kit';
 
@@ -24,7 +25,6 @@ export default async function AdminReportsPage() {
         title: true,
         status: true,
         _count: { select: { raffle_entries: true } },
-        payment_transactions: { where: { status: { in: ['approved', 'completed'] } }, select: { amount: true, refund: { select: { status: true } } } },
       },
     }),
     prisma.discount_redemptions.aggregate({ where: { status: 'confirmed' }, _count: true, _sum: { amount: true } }),
@@ -32,6 +32,7 @@ export default async function AdminReportsPage() {
     prisma.refunds.aggregate({ where: { status: { in: ['requested', 'ready'] } }, _count: true, _sum: { amount: true } }),
   ]);
 
+  const sales = await raffleSales(prisma, topRaffles.map((raffle) => raffle.id));
   const byStatus = Object.fromEntries(funnel.map((row) => [row.status, row]));
   const reviewed = (byStatus.approved?._count ?? 0) + (byStatus.completed?._count ?? 0) + (byStatus.rejected?._count ?? 0);
   const approvalRate = reviewed ? Math.round((((byStatus.approved?._count ?? 0) + (byStatus.completed?._count ?? 0)) / reviewed) * 100) : null;
@@ -114,7 +115,7 @@ export default async function AdminReportsPage() {
             <div key={raffle.id} className="flex items-center justify-between gap-3 p-4 text-sm">
               <Link href={`/administrador/sorteos/${raffle.id}`} className="truncate font-semibold hover:text-[color:var(--accent-text)]">{raffle.title}</Link>
               <span className="shrink-0 text-[color:var(--muted-foreground)]">
-                {raffle._count.raffle_entries} boletos · {formatPrice(raffle.payment_transactions.reduce((sum, payment) => sum + (payment.refund && payment.refund.status !== 'dismissed' ? 0 : payment.amount), 0))}
+                {raffle._count.raffle_entries} boletos · {formatPrice(sales.get(raffle.id)!.cents / 100)}
               </span>
             </div>
           ))}

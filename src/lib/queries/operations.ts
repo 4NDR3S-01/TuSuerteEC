@@ -21,7 +21,10 @@ const PAYMENT_INCLUDE = {
   subscriptions: { select: { id: true, plan_id: true, plans: { select: { name: true } } } },
   discount_codes: { select: { code: true } },
   reviewer: { select: { full_name: true } },
-} as const;
+  refunds: { orderBy: { created_at: 'asc' }, select: { id: true, amount: true, status: true } },
+  corrections: { orderBy: { created_at: 'desc' }, select: { id: true, kind: true, reason: true, created_at: true, actor: { select: { full_name: true } } } },
+  _count: { select: { raffle_entries: { where: { excluded_at: null } } } },
+} satisfies Prisma.payment_transactionsInclude;
 
 export type PaymentStatusFilter = 'pending' | 'approved' | 'rejected' | 'all';
 const PAYMENT_FILTERS: Record<PaymentStatusFilter, Prisma.payment_transactionsWhereInput> = {

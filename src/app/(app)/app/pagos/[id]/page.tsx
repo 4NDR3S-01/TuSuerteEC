@@ -6,6 +6,8 @@ import { requirePageUser } from '../../../../../lib/auth/get-user';
 import { PAYMENT_STATUS, formatDateTime, formatPrice } from '../../../../../lib/raffle/labels';
 import { acceptsProof, toPurchase } from '../../../../../lib/payments/purchase';
 import { PurchaseSteps } from '../../../../../components/payments/purchase-steps';
+import { toCents } from '../../../../../lib/payments/money';
+import { receivedOf } from '../../../../../lib/payments/received';
 import { ownRefund } from '../../../../../lib/refunds/own';
 import { RefundCard } from '../../../../../components/payments/refund-card';
 import { PrintButton } from '../../../../../components/payments/print-button';
@@ -27,7 +29,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
       raffles: { select: { id: true, title: true, draw_date: true, status: true, end_date: true, automation_paused_at: true } },
       raffle_entries: { select: { ticket_number: true }, orderBy: { ticket_number: 'asc' } },
       payment_methods: { select: { name: true, type: true, instructions: true, config: true } },
-      refund: true,
+      refunds: { orderBy: { created_at: 'asc' } },
       subscriptions: { select: { current_period_start: true, current_period_end: true, plans: { select: { name: true } } } },
     },
   });
@@ -36,11 +38,15 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   const raffle = payment.raffles;
   const selling = raffle?.status === 'active' && !raffle.automation_paused_at && (!raffle.end_date || raffle.end_date > new Date());
   // Dónde repetir un pago rechazado; si el sorteo ya cerró o el dinero se devuelve, no se ofrece
-  const again = payment.refund ? null : !raffle ? '/app/planes' : selling ? `/app/sorteos/${raffle.id}` : null;
+  const refunding = payment.refunds.some((refund) => refund.status !== 'dismissed');
+  const again = refunding ? null : !raffle ? '/app/planes' : selling ? `/app/sorteos/${raffle.id}` : null;
 
-  const fixable = !payment.refund && acceptsProof(payment);
+  const fixable = !refunding && acceptsProof(payment);
+  const received = receivedOf(payment);
+  // Lo devuelto por completo ya no es una participación
+  const live = received > payment.refunds.filter((refund) => refund.status !== 'dismissed').reduce((sum, refund) => sum + toCents(refund.amount), 0);
   const status = PAYMENT_STATUS[payment.status] ?? PAYMENT_STATUS.pending;
-  const metadata = (payment.metadata ?? {}) as { tickets_requested?: number; plan_name?: string; discount_code?: string | null };
+  const metadata = (payment.metadata ?? {}) as { tickets_requested?: number; tickets_issued?: number; plan_name?: string; discount_code?: string | null };
   const rows: Array<[string, string]> = [
     ['Código del pago', payment.id],
     ['Titular', user.fullName],
@@ -55,6 +61,8 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
     rows.push([`Descuento${metadata.discount_code ? ` (${metadata.discount_code})` : ''}`, `−${formatPrice(payment.discount_amount, payment.currency)}`]);
   }
   rows.push([['approved', 'completed'].includes(payment.status) ? 'Total pagado' : 'Total a pagar', formatPrice(payment.amount, payment.currency)]);
+  if (payment.received_cents !== null && payment.received_cents !== toCents(payment.amount)) rows.push(['Lo que nos llegó', formatPrice(payment.received_cents / 100, payment.currency)]);
+  if (metadata.tickets_issued && metadata.tickets_issued !== metadata.tickets_requested) rows.push(['Boletos emitidos', String(metadata.tickets_issued)]);
   if (payment.reviewed_at) rows.push(['Fecha de verificación', formatDateTime(payment.reviewed_at)]);
 
   return (
@@ -71,7 +79,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
           <div>
             <p className="text-sm font-semibold text-[color:var(--muted-foreground)]">{legalName ?? SITE.name}</p>
             <h1 className="mt-1 text-2xl font-extrabold">
-              {payment.status === 'approved' && !payment.refund ? 'Comprobante de participación' : 'Detalle del pago'}
+              {payment.status === 'approved' && live ? 'Comprobante de participación' : 'Detalle del pago'}
             </h1>
             <p className="text-sm text-[color:var(--muted-foreground)]">
               {payment.transaction_type === 'subscription' ? `Plan ${metadata.plan_name ?? payment.subscriptions?.plans?.name ?? ''}` : payment.raffles?.title}
@@ -103,13 +111,9 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
           </p>
         )}
 
-        {payment.refund && (
-          <RefundCard
-            key={`${payment.refund.status}:${payment.refund.updated_at.toISOString()}`}
-            holderName={user.fullName}
-            refund={ownRefund(payment.refund)}
-          />
-        )}
+        {payment.refunds.map((refund) => (
+          <RefundCard key={`${refund.id}:${refund.updated_at.toISOString()}`} idPrefix={refund.id} holderName={user.fullName} refund={ownRefund(refund)} />
+        ))}
 
         {payment.status === 'pending' && <Notice tone="warning">{payment.is_late ? 'Recibimos tu comprobante cuando esta compra ya no estaba disponible. Si confirmamos que recibimos el dinero, te lo devolvemos.' : 'Tu pago está en revisión. Te avisaremos cuando lo verifiquemos.'}</Notice>}
         {payment.status === 'expired' && <Notice tone="warning" title="Tu compra venció sin comprobante">Si ya transferiste, envía el comprobante aquí. Si no, no tienes que hacer nada.</Notice>}
@@ -122,7 +126,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
         {fixable && <div className="border-t border-[color:var(--border)] pt-6"><PurchaseSteps key={payment.status} purchase={toPurchase(payment)} /></div>}
         {again && payment.status === 'rejected' && <p className="text-sm">¿No llegaste a pagar? <Link href={again} className="font-semibold underline">Haz una compra nueva</Link>.</p>}
 
-        {payment.status === 'approved' && !payment.refund && (
+        {payment.status === 'approved' && live && (
           <p className="flex items-start gap-2 text-xs text-[color:var(--muted-foreground)]">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[color:var(--success)]" aria-hidden />
             Pago verificado por nuestro equipo. Este comprobante resume tu participación; los números de boleto también figuran en la lista pública de boletos del sorteo.

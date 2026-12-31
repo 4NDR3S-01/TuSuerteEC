@@ -9,16 +9,21 @@ import type { PaymentAccount } from '../../lib/payments/purchase';
 import { useToast } from '../../hooks/use-toast';
 import { timeAgo } from '../../lib/format';
 import type { PaymentRow, PaymentsPage } from '../../lib/queries/operations';
-import { PAYMENT_STATUS, RAFFLE_STATUS, formatDateTime, formatPrice } from '../../lib/raffle/labels';
+import { parseCents, toCents } from '../../lib/payments/money';
+import { settle } from '../../lib/payments/received';
+import { PAYMENT_STATUS, RAFFLE_STATUS, REFUND_STATUS, formatDateTime, formatPrice } from '../../lib/raffle/labels';
+import { PaymentCorrection } from './payment-correction';
 import { ListFilters } from '../ops/list-filters';
 import { Pager } from '../ops/pager';
-import { Badge, Button, EmptyState, Field, Notice, inputStyles } from '../ui/kit';
+import { Badge, Button, EmptyState, Field, Input, Notice, inputStyles } from '../ui/kit';
 import { cn } from '../../lib/utils';
 
 type Props = {
   data: PaymentsPage;
   /** Para impedir (también en la interfaz) que alguien revise sus propios pagos */
   currentUserId: string;
+  /** Administración: puede corregir un pago ya revisado */
+  canCorrect: boolean;
   status: string;
   /** Parámetros de la dirección que se conservan al filtrar, paginar y abrir un pago */
   params: Record<string, string | undefined>;
@@ -35,15 +40,17 @@ const REJECTION_REASONS = [
   'El sorteo cerró antes de verificar el pago; se hará la devolución',
 ];
 
+const CORRECTION_LABELS: Record<string, string> = { void: 'Aprobación anulada', reopen: 'Vuelto a revisar', amount: 'Monto corregido' };
+
 function concept(payment: PaymentRow) {
   const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
   if (payment.transaction_type === 'subscription') return `Plan ${String(metadata.plan_name ?? payment.subscriptions?.plans?.name ?? '')}`;
-  const tickets = Number(metadata.tickets_requested ?? 1);
+  const tickets = Number(metadata.tickets_issued ?? metadata.tickets_requested ?? 1);
   return `${tickets} ${tickets === 1 ? 'boleto' : 'boletos'} · ${payment.raffles?.title ?? 'Sorteo'}`;
 }
 
 /** Lista de pagos con el comprobante al lado. En celular se ve uno por pantalla. */
-export function PaymentReview({ data, currentUserId, status, params, requested, now }: Props) {
+export function PaymentReview({ data, currentUserId, canCorrect, status, params, requested, now }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   // Mientras carga el pago elegido, el anterior sigue a la vista pero no se puede aprobar por error
@@ -128,7 +135,7 @@ export function PaymentReview({ data, currentUserId, status, params, requested, 
             {requested && (
               <Link href={hrefOf(null)} className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold lg:hidden"><ArrowLeft className="size-4" aria-hidden /> Volver a la lista</Link>
             )}
-            {current ? <PaymentDetail key={current.id} selected={current} currentUserId={currentUserId} onResolved={() => goToNext(current.id)} /> : <Notice tone="neutral" title="Este pago ya no está disponible">Puede que el enlace sea antiguo. Elige otro de la lista.</Notice>}
+            {current ? <PaymentDetail key={`${current.id}:${current.status}`} selected={current} currentUserId={currentUserId} canCorrect={canCorrect} onResolved={() => goToNext(current.id)} /> : <Notice tone="neutral" title="Este pago ya no está disponible">Puede que el enlace sea antiguo. Elige otro de la lista.</Notice>}
           </div>
         </div>
       )}
@@ -136,13 +143,16 @@ export function PaymentReview({ data, currentUserId, status, params, requested, 
   );
 }
 
-function PaymentDetail({ selected, currentUserId, onResolved }: { selected: PaymentRow; currentUserId: string; onResolved: () => void }) {
+function PaymentDetail({ selected, currentUserId, canCorrect, onResolved }: { selected: PaymentRow; currentUserId: string; canCorrect: boolean; onResolved: () => void }) {
   const { showToast } = useToast();
   const [action, setAction] = useState<'approve' | 'reject' | null>(null);
   const [reason, setReason] = useState('');
   const [comment, setComment] = useState('');
   // Sin opción marcada: quien revisa debe responder
   const [moneyReceived, setMoneyReceived] = useState<boolean | null>(null);
+  const [amount, setAmount] = useState((selected.amount).toFixed(2).replace('.', ','));
+  // Llegó de menos: qué hacer con ese dinero
+  const [shortage, setShortage] = useState<'partial' | 'refund' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
@@ -152,6 +162,16 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
     if (action) formRef.current?.querySelector<HTMLElement>('button, textarea')?.focus();
   }, [action]);
 
+  const received = parseCents(amount);
+  // Sin lugar en el sorteo se devuelve todo, llegue lo que llegue
+  const refundsAll = selected.is_late || selected.raffles?.status === 'canceled';
+  const orderedTickets = selected.transaction_type === 'subscription' ? null : Number(metadata.tickets_requested ?? 1);
+  const covers = received ? settle(received, toCents(selected.amount), orderedTickets) : null;
+  const short = Boolean(covers && !covers.full && !refundsAll);
+  const canSplit = short && Boolean(covers!.tickets);
+  const returnAll = action === 'approve' && short && (!canSplit || shortage === 'refund');
+  const money = (cents: number) => formatPrice(cents / 100, selected.currency);
+
   // Contar dos veces la misma transferencia da boletos o una devolución de más: hay que justificarlo
   const explain = selected.duplicate && (action === 'approve' || moneyReceived === true);
 
@@ -160,6 +180,7 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
     setReason('');
     setComment('');
     setMoneyReceived(null);
+    setShortage(null);
     setError(null);
   };
 
@@ -167,13 +188,17 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
     setError(null);
     if (action === 'reject' && reason.trim().length < 3) return setError('Indica el motivo del rechazo.');
     if (action === 'reject' && moneyReceived === null) return setError('Indica si el dinero llegó a la cuenta.');
+    if ((action === 'approve' || moneyReceived) && !received) return setError('Escribe el monto que llegó al banco, por ejemplo 12,50.');
+    if (action === 'approve' && canSplit && shortage === null) return setError('Llegó menos: elige qué hacer con ese dinero.');
     if (explain && comment.trim().length < 10) return setError('Explica por qué no es la misma transferencia.');
     setBusy(true);
     try {
       const result =
-        action === 'approve'
-          ? await approveManualPayment({ transactionId: selected.id, adminComment: comment || undefined })
-          : await rejectManualPayment({ transactionId: selected.id, rejectionReason: reason.trim(), moneyReceived: moneyReceived!, adminComment: comment || undefined });
+        returnAll
+          ? await rejectManualPayment({ transactionId: selected.id, rejectionReason: REJECTION_REASONS[0], moneyReceived: true, receivedCents: received!, adminComment: comment || undefined })
+          : action === 'approve'
+            ? await approveManualPayment({ transactionId: selected.id, receivedCents: received!, acceptPartial: shortage === 'partial', adminComment: comment || undefined })
+            : await rejectManualPayment({ transactionId: selected.id, rejectionReason: reason.trim(), moneyReceived: moneyReceived!, receivedCents: moneyReceived ? received! : undefined, adminComment: comment || undefined });
       if (result.success) showToast({ type: 'success', description: result.message ?? 'Revisión registrada.' });
       else if (result.resolvedBy) showToast({ type: 'info', description: `${result.error} Seguimos con el siguiente.` });
       else return setError(result.error ?? 'No se pudo procesar la revisión.');
@@ -187,6 +212,11 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
 
   const shown = (metadata.payment_account as PaymentAccount | undefined)?.config;
   const account = shown?.manual ? [shown.manual.bankName, shown.manual.accountNumber].filter(Boolean).join(' · ') : [shown?.qr?.provider, shown?.qr?.accountId].filter(Boolean).join(' · ');
+  const amountField = (
+    <Field label="Monto que llegó al banco" htmlFor="received-amount" required>
+      <Input id="received-amount" inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => { setAmount(event.target.value); setShortage(null); }} />
+    </Field>
+  );
   const status = PAYMENT_STATUS[selected.status] ?? PAYMENT_STATUS.pending;
   return (
     <section aria-labelledby="payment-detail-title" className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1">
@@ -231,11 +261,13 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
                 ['Enviado', formatDateTime(selected.submitted_at ?? selected.created_at)],
           ...(selected.raffles ? [['Estado del sorteo', RAFFLE_STATUS[selected.raffles.status]?.label ?? selected.raffles.status]] : []),
           ...(selected.reviewed_at ? [['Revisado', `${formatDateTime(selected.reviewed_at)} por ${selected.reviewer?.full_name ?? '—'}`]] : []),
+          ...(selected.received_cents !== null && selected.received_cents !== toCents(selected.amount) ? [['Llegó al banco', money(selected.received_cents)]] : []),
+          ...selected.refunds.map((refund) => ['Devolución', `${formatPrice(refund.amount, selected.currency)} · ${(REFUND_STATUS[refund.status]?.label ?? refund.status).toLowerCase()}`]),
           ...(selected.rejection_reason ? [['Motivo del rechazo', selected.rejection_reason]] : []),
           ...(selected.admin_comment ? [['Comentario interno', selected.admin_comment]] : []),
           ...(metadata.notes ? [['Nota del participante', String(metadata.notes)]] : []),
-        ].map(([label, value]) => (
-          <div key={label} className="flex flex-wrap justify-between gap-2 px-4 py-2.5">
+        ].map(([label, value], index) => (
+          <div key={`${label}:${index}`} className="flex flex-wrap justify-between gap-2 px-4 py-2.5">
             <dt className="text-[color:var(--muted-foreground)]">{label}</dt>
             <dd className="text-right font-semibold">{value}</dd>
           </div>
@@ -261,6 +293,18 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
         )}
       </div>
 
+      {selected.corrections.length > 0 && (
+        <div className="mt-5 text-sm">
+          <p className="font-semibold">Correcciones</p>
+          <ul className="mt-2 space-y-2">
+            {selected.corrections.map((item) => (
+              <li key={item.id} className="[overflow-wrap:anywhere]">{CORRECTION_LABELS[item.kind] ?? item.kind}, por {item.actor.full_name}, {formatDateTime(item.created_at)}. <span className="text-[color:var(--muted-foreground)]">{item.reason}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {canCorrect && ['approved', 'completed', 'rejected'].includes(selected.status) && selected.user_id !== currentUserId && <div className="mt-5"><PaymentCorrection payment={selected} /></div>}
+
       {selected.status === 'pending' && (
         <div className={cn('-mx-4 mt-6 space-y-4 border-t border-[color:var(--border)] bg-[color:var(--background)] px-4 py-4 sm:mx-0 sm:px-0', action === null && 'sticky bottom-14 lg:bottom-0')}>
           {selected.user_id === currentUserId ? (
@@ -273,11 +317,23 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
           ) : (
             <div ref={formRef} className="space-y-4">
               {action === 'approve' ? (
+                <>
                 <p className="text-sm">
-                  Confirmo que recibí <strong>{formatPrice(selected.amount, selected.currency)}</strong> con la referencia <strong>{selected.receipt_reference}</strong>.
+                  La compra cuesta <strong>{formatPrice(selected.amount, selected.currency)}</strong>. Busca en el banco la referencia <strong>{selected.receipt_reference}</strong>.
                   {selected.raffles?.status === 'canceled' && ' El sorteo se canceló: no se emitirán boletos y se creará la devolución.'}
                   {selected.is_late && selected.raffles?.status !== 'canceled' && ' El comprobante llegó cuando esta compra ya no estaba disponible: al aprobar se confirma el dinero y se crea la devolución.'}
                 </p>
+                {amountField}
+                {received !== null && covers && !refundsAll && covers.full && covers.excess > 0 && <Notice tone="warning">Llegaron {money(covers.excess)} de más. Al aprobar se crea la devolución.</Notice>}
+                {short && !canSplit && <Notice tone="warning">{orderedTickets === null ? 'No alcanza para el plan, y un plan no se da en partes.' : 'No alcanza ni para un boleto.'} Se rechaza el pago y se devuelven {money(received!)}.</Notice>}
+                {canSplit && (
+                  <fieldset className="space-y-1">
+                    <legend className="text-sm font-semibold">Llegaron {money(toCents(selected.amount) - received!)} de menos. ¿Qué hacemos?</legend>
+                    <label className="flex min-h-11 items-center gap-3 text-sm"><input type="radio" name="shortage" checked={shortage === 'partial'} onChange={() => setShortage('partial')} className="size-4 shrink-0 accent-[color:var(--accent)]" /> Emitir {covers!.tickets === 1 ? 'el boleto que alcanza' : `los ${covers!.tickets} boletos que alcanzan`}{covers!.excess > 0 && ` y devolver ${money(covers!.excess)}`}</label>
+                    <label className="flex min-h-11 items-center gap-3 text-sm"><input type="radio" name="shortage" checked={shortage === 'refund'} onChange={() => setShortage('refund')} className="size-4 shrink-0 accent-[color:var(--accent)]" /> No emitir boletos y devolver {money(received!)}</label>
+                  </fieldset>
+                )}
+                </>
               ) : (
                 <>
                   <div className="flex flex-wrap gap-2">
@@ -302,6 +358,7 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
                       </label>
                     ))}
                   </fieldset>
+                  {moneyReceived && amountField}
                 </>
               )}
               <Field label={explain ? 'Por qué no es la misma transferencia (queda registrado)' : 'Comentario interno (opcional)'} htmlFor="review-comment" required={explain}>
@@ -310,9 +367,9 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
               {error && <p role="alert" className="text-sm font-medium text-[color:var(--danger)]">{error}</p>}
               <div className="flex gap-3">
                 <Button variant="secondary" onClick={closeReview} disabled={busy}>Volver</Button>
-                <Button variant={action === 'approve' ? 'primary' : 'danger'} className="flex-1" onClick={submitReview} disabled={busy}>
+                <Button variant={action === 'approve' && !returnAll ? 'primary' : 'danger'} className="flex-1" onClick={submitReview} disabled={busy}>
                   {busy && <Loader2 className="animate-spin" aria-hidden />}
-                  {action === 'approve' ? 'Confirmar aprobación' : 'Confirmar rechazo'}
+                  {returnAll ? 'Rechazar y devolver' : action === 'approve' ? 'Confirmar aprobación' : 'Confirmar rechazo'}
                 </Button>
               </div>
             </div>

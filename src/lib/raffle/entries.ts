@@ -10,7 +10,7 @@ type Tx = Prisma.TransactionClient;
 /** Boletos que la persona ya tiene más los de compras en curso: juntos ocupan su máximo */
 export async function ticketsHeldOrPending(tx: Tx | typeof prisma, raffleId: string, userId: string) {
   const [entries, pending] = await Promise.all([
-    tx.raffle_entries.count({ where: { raffle_id: raffleId, user_id: userId } }),
+    tx.raffle_entries.count({ where: { raffle_id: raffleId, user_id: userId, voided: false } }),
     tx.payment_transactions.findMany({
       where: { raffle_id: raffleId, user_id: userId, transaction_type: 'raffle_ticket', ...inProgress(new Date()) },
       select: { metadata: true },
@@ -56,7 +56,7 @@ export async function createRaffleEntrySafe(tx: Tx, params: CreateEntryParams) {
 
   if (raffle.max_entries_per_user) {
     const userEntries = await tx.raffle_entries.count({
-      where: { raffle_id: params.raffleId, user_id: params.userId },
+      where: { raffle_id: params.raffleId, user_id: params.userId, voided: false },
     });
     if (userEntries >= raffle.max_entries_per_user) {
       throw new Error(`Alcanzaste el máximo de ${raffle.max_entries_per_user} participaciones para este sorteo`);
@@ -164,7 +164,7 @@ export async function enrollPendingSubscribers(now: Date): Promise<void> {
       SELECT DISTINCT ON (s.user_id) s.user_id, s.id AS subscription_id,
         CASE WHEN period.found THEN period.max_concurrent_raffles ELSE p.max_concurrent_raffles END AS max_concurrent,
         (SELECT COUNT(*) FROM raffle_entries e JOIN raffles r ON r.id = e.raffle_id
-          WHERE e.user_id = s.user_id AND e.entry_source = 'subscription' AND r.status IN ('active', 'verifying')) AS taken
+          WHERE e.user_id = s.user_id AND e.entry_source = 'subscription' AND NOT e.voided AND r.status IN ('active', 'verifying')) AS taken
       FROM subscriptions s
       JOIN users u ON u.id = s.user_id AND u.suspended_at IS NULL
       JOIN profiles person ON person.id = s.user_id AND person.role = 'participant'
@@ -183,9 +183,9 @@ export async function enrollPendingSubscribers(now: Date): Promise<void> {
     WHERE r.status = 'active' AND r.entry_mode <> 'tickets_only' AND r.automation_paused_at IS NULL
       AND r.draw_date > ${now} AND (r.end_date IS NULL OR r.end_date > ${now})
       AND (COALESCE(s.max_concurrent, 0) <= 0 OR s.taken < s.max_concurrent)
-      AND NOT EXISTS (SELECT 1 FROM raffle_entries e WHERE e.raffle_id = r.id AND e.user_id = s.user_id AND (e.entry_source = 'subscription' OR e.excluded_at IS NOT NULL))
+      AND NOT EXISTS (SELECT 1 FROM raffle_entries e WHERE e.raffle_id = r.id AND e.user_id = s.user_id AND NOT e.voided AND (e.entry_source = 'subscription' OR e.excluded_at IS NOT NULL))
       AND (COALESCE(r.max_entries_per_user, 0) <= 0
-        OR (SELECT COUNT(*) FROM raffle_entries e WHERE e.raffle_id = r.id AND e.user_id = s.user_id) < r.max_entries_per_user)
+        OR (SELECT COUNT(*) FROM raffle_entries e WHERE e.raffle_id = r.id AND e.user_id = s.user_id AND NOT e.voided) < r.max_entries_per_user)
     ORDER BY r.draw_date, r.id, s.user_id
   `;
   // Cada inscripción vuelve a comprobar los límites dentro de su transacción
@@ -201,13 +201,13 @@ async function enrollUserInRaffle(raffleId: string, userId: string, subscription
       const person = await tx.profiles.findUnique({ where: { id: userId }, select: { role: true } });
       if (!can(person?.role, 'raffles.participate')) return false;
       const alreadyEnrolled = await tx.raffle_entries.count({
-        where: { raffle_id: raffleId, user_id: userId, entry_source: 'subscription' },
+        where: { raffle_id: raffleId, user_id: userId, entry_source: 'subscription', voided: false },
       });
       if (alreadyEnrolled > 0) return false;
 
       if (maxConcurrent && maxConcurrent > 0) {
         const concurrent = await tx.raffle_entries.count({
-          where: { user_id: userId, entry_source: 'subscription', raffles: { status: { in: ['active', 'verifying'] } } },
+          where: { user_id: userId, entry_source: 'subscription', voided: false, raffles: { status: { in: ['active', 'verifying'] } } },
         });
         if (concurrent >= maxConcurrent) return false;
       }

@@ -286,7 +286,7 @@ export async function deleteUser(userId: string): Promise<ActionResult> {
         (await tx.winners.count({ where: { user_id: userId } })) +
         (await tx.subscriptions.count({ where: { user_id: userId } }));
       if (records > 0) throw new ValidationError('Esta cuenta tiene pagos, boletos, premios o planes registrados. Suspéndela en lugar de eliminarla.');
-      if ((await tx.payment_transactions.count({ where: { reviewed_by: userId } })) > 0) {
+      if ((await tx.payment_transactions.count({ where: { reviewed_by: userId } })) + (await tx.payment_corrections.count({ where: { actor_id: userId } })) > 0) {
         throw new ValidationError('Esta persona revisó pagos y debe constar quién lo hizo. Suspende su cuenta en lugar de eliminarla.');
       }
       if (target.role === 'admin') await ensureAnotherAdmin(tx, userId);
