@@ -3191,3 +3191,719 @@ main > .scene.prize-page:first-child:first-child {
     transform: translateY(9rem) rotate(-5deg);
   }
 }
+
+/* ========================================================================================================
+ * AYUDA, SOBRE NOSOTROS, LEGALES Y ERRORES (components/help, components/legal, app/(public)/sobre-nosotros)
+ * ===================================================================================================== */
+
+/* Fila de un tema: el título grande a un lado y lo que contiene al otro, separadas por el troquel */
+.split-row {
+  display: grid;
+  gap: 1.25rem 4rem;
+  padding-block: clamp(2rem, 5svh, 3.5rem);
+  border-top: 3px dashed var(--border-strong);
+}
+.site .split-row > h2 {
+  font-size: clamp(2rem, 3.9vw, 3.25rem);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 900px) {
+  .split-row {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    align-items: start;
+  }
+}
+
+/* Ayuda. El buscador es un boleto: se escribe en el papel y el talón busca. */
+.help-opening .big-title {
+  --title-cap: 7.5rem;
+}
+.help-search {
+  --notch: 0.6rem;
+  display: grid;
+  margin-top: clamp(1.5rem, 5svh, 3rem);
+  color: var(--foreground);
+  filter: drop-shadow(0 0 1px rgba(5, 10, 31, 0.4)) drop-shadow(0 10px 22px rgba(5, 10, 31, 0.18));
+}
+/* De noche el papel del menú es casi del mismo azul que esta escena */
+[data-theme="dark"] .help-search {
+  --bar: #0a1230;
+}
+/* Sin JavaScript no puede buscar: quedan los temas y las preguntas */
+@media (scripting: none) {
+  .help-search {
+    display: none;
+  }
+}
+.help-search-body,
+.help-search-stub {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+}
+.help-search-body::before,
+.help-search-stub::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bar);
+  mask: radial-gradient(circle at var(--notch-a), transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at var(--notch-b), transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+.help-search-body {
+  --notch-a: 0 100%;
+  --notch-b: 100% 100%;
+}
+.help-search-body::before {
+  border-radius: 1.25rem 1.25rem 0 0;
+}
+.help-search input {
+  width: 100%;
+  min-height: 4.75rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 1.25rem;
+  background: transparent;
+  font-size: clamp(1.25rem, 2.6vw, 2rem);
+  font-weight: 700;
+}
+.help-search input::placeholder {
+  color: var(--foreground);
+  font-weight: 500;
+  opacity: 0.72;
+}
+.help-search input:focus-visible,
+.help-search-stub:focus-visible {
+  outline: 3px solid var(--foreground);
+  outline-offset: 2px;
+}
+.help-search-stub {
+  --notch-a: 0 0;
+  --notch-b: 100% 0;
+  justify-content: center;
+  min-height: 3.75rem;
+  border-radius: 1.25rem;
+  color: var(--on-cta);
+  font-size: 1.35rem;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+.help-search-stub::before {
+  border-radius: 0 0 1.25rem 1.25rem;
+  background: var(--cta);
+}
+.help-search-stub::after {
+  content: "";
+  position: absolute;
+  inset: 0 0.9rem auto;
+  border-top: 2px dashed color-mix(in srgb, var(--on-cta) 55%, var(--cta));
+}
+.help-search-stub:hover > span {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+@media (min-width: 640px) {
+  .help-search {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .help-search-body {
+    --notch-a: 100% 0;
+    --notch-b: 100% 100%;
+  }
+  .help-search-body::before {
+    border-radius: 1.5rem 0 0 1.5rem;
+  }
+  .help-search input {
+    min-height: clamp(4.75rem, 13svh, 6.5rem);
+    padding-inline: 2rem;
+  }
+  .help-search-stub {
+    --notch-a: 0 0;
+    --notch-b: 0 100%;
+    padding-inline: clamp(1.75rem, 4vw, 3.5rem);
+    font-size: 1.6rem;
+  }
+  .help-search-stub::before {
+    border-radius: 0 1.5rem 1.5rem 0;
+  }
+  .help-search-stub::after {
+    inset: 0.9rem auto 0.9rem 0;
+    border-top: 0;
+    border-left: 2px dashed color-mix(in srgb, var(--on-cta) 55%, var(--cta));
+  }
+}
+.help-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 2rem;
+  min-height: 2.75rem;
+  margin-top: 1.25rem;
+  font-size: 1.125rem;
+}
+.help-shortcuts > p {
+  font-weight: 700;
+}
+.help-shortcuts > p:empty {
+  display: none;
+}
+.help-shortcuts ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+}
+.help-shortcuts a,
+.help-documents a,
+.help-questions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.help-answers.help-answers {
+  padding-top: clamp(1.5rem, 4svh, 3rem);
+}
+.help-answers .split-row:first-child {
+  border-top: 0;
+}
+.help-questions > details + details {
+  border-top: 1.5px solid var(--border);
+}
+.help-questions summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  min-height: 3.5rem;
+  padding-block: 1rem;
+  font-size: clamp(1.1875rem, 1.8vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.25;
+  list-style: none;
+  cursor: pointer;
+}
+.help-questions > details:first-child > summary {
+  padding-top: 0.4rem;
+}
+.help-questions summary::-webkit-details-marker {
+  display: none;
+}
+.help-questions summary:hover > span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.help-questions summary > svg {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.help-questions details[open] > summary > svg {
+  transform: rotate(45deg);
+}
+.help-questions details > div {
+  max-width: 42rem;
+  padding-bottom: 1.5rem;
+  font-size: 1.125rem;
+  line-height: 1.65;
+}
+.help-questions details a {
+  margin-top: 0.5rem;
+}
+.help-documents {
+  display: grid;
+  gap: 0 2rem;
+  font-size: 1.125rem;
+}
+@media (min-width: 640px) {
+  .help-documents {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Contacto: el canal más directo es un boleto; los demás van debajo, en una línea cada uno */
+.contact .big-title {
+  --title-cap: 7rem;
+}
+.contact-ticket {
+  --notch: 0.7rem;
+  container-type: inline-size;
+  position: relative;
+  display: block;
+  margin-top: clamp(1.75rem, 5svh, 3rem);
+  border-radius: 1.5rem;
+  color: #0d1b45;
+  filter: drop-shadow(0 0 1px rgba(5, 10, 31, 0.4)) drop-shadow(0 12px 26px rgba(5, 10, 31, 0.24));
+}
+[data-theme="dark"] .contact-ticket {
+  color: #ffffff;
+}
+.contact-ticket-body,
+.contact-ticket-stub {
+  display: block;
+  mask: radial-gradient(circle at var(--notch-a), transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at var(--notch-b), transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+.contact-ticket-body {
+  --notch-a: 0 100%;
+  --notch-b: 100% 100%;
+  padding: 1.25rem 1.5rem 1.75rem;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--bar);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+/* Un correo largo se parte en dos líneas antes que quedar ilegible */
+.contact-ticket .ticket-number {
+  display: block;
+  margin-top: 0.4rem;
+  font-size: clamp(2.25rem, (100cqi - 3rem) / (var(--length) * 0.46), 9rem);
+  line-height: 0.95;
+  overflow-wrap: anywhere;
+}
+.contact-ticket-stub {
+  --notch-a: 0 0;
+  --notch-b: 100% 0;
+  padding: 1.1rem 1.5rem;
+  border-top: 2px dashed #8b93ad;
+  border-radius: 0 0 1.5rem 1.5rem;
+  background: #0d1b45;
+  color: #ffffff;
+  font-size: 1.5rem;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+.contact-ticket:hover .contact-ticket-stub {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+@media (min-width: 768px) {
+  .contact-ticket {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 17rem;
+  }
+  .contact-ticket-body {
+    --notch-a: 100% 0;
+    --notch-b: 100% 100%;
+    padding: 2rem 2.25rem 2.25rem;
+    border-radius: 1.5rem 0 0 1.5rem;
+  }
+  .contact-ticket .ticket-number {
+    font-size: clamp(2.5rem, (100cqi - 21.5rem) / (var(--length) * 0.46), 9rem);
+  }
+  .contact-ticket-stub {
+    --notch-a: 0 0;
+    --notch-b: 0 100%;
+    display: grid;
+    place-items: center;
+    border-top: 0;
+    border-left: 2px dashed #8b93ad;
+    border-radius: 0 1.5rem 1.5rem 0;
+    font-size: 1.75rem;
+  }
+}
+.contact-others {
+  margin-top: 2rem;
+}
+.contact-others a {
+  display: grid;
+  gap: 0 2rem;
+  align-items: baseline;
+  padding-block: 0.9rem;
+  border-top: 1.5px solid var(--border-strong);
+  font-size: 1.125rem;
+}
+.contact-others strong {
+  font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+  overflow-wrap: anywhere;
+}
+.contact-others a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.contact-more {
+  display: grid;
+  gap: 0.75rem 4rem;
+  margin-top: clamp(2.5rem, 8svh, 5rem);
+  padding-top: clamp(1.5rem, 4svh, 2.5rem);
+  border-top: 3px dashed var(--border-strong);
+  font-size: 1.25rem;
+  line-height: 1.55;
+}
+.contact-more h3 {
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-stretch: 118%;
+  font-weight: 800;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+@media (min-width: 768px) {
+  .contact-others a {
+    grid-template-columns: 10rem minmax(0, 1fr);
+  }
+  .contact-more {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  }
+}
+
+/* Sobre nosotros */
+.about-opening .big-title {
+  --title-cap: 8.5rem;
+}
+.about-lead {
+  display: grid;
+  gap: 2rem 4rem;
+  align-items: end;
+  margin-top: clamp(1.5rem, 5svh, 3rem);
+}
+.about-lead > p {
+  max-width: 40rem;
+  font-size: clamp(1.25rem, 1.9vw, 1.5rem);
+  line-height: 1.5;
+}
+/* Los datos del organizador, en un boleto con el troquel a los lados */
+.about-operator {
+  --notch: 0.6rem;
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.5rem 1.75rem;
+  border-radius: 1.25rem;
+  background: var(--bar);
+  color: #0d1b45;
+  mask: radial-gradient(circle at 0 50%, transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at 100% 50%, transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+[data-theme="dark"] .about-operator {
+  color: #ffffff;
+}
+.about-operator dd {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.about-operator .ticket-number {
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.about-stages.about-stages {
+  padding-block: clamp(1.5rem, 5svh, 4rem);
+}
+.about-stages .split-row:first-of-type {
+  border-top: 0;
+}
+.about-stages .big-title {
+  --title-cap: clamp(3.25rem, 7.2vw, 6.75rem);
+}
+.site .about-stages .big-title {
+  font-stretch: 118%;
+  letter-spacing: -0.035em;
+}
+.about-stages dl,
+.about-person dl {
+  display: grid;
+  gap: 1.75rem 2.5rem;
+}
+.about-stages dt,
+.about-person dt {
+  font-size: clamp(1.375rem, 2vw, 1.75rem);
+  font-stretch: 112%;
+  font-weight: 800;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.about-stages dd,
+.about-person dd {
+  margin-top: 0.6rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+.about-person {
+  display: grid;
+  gap: 2.5rem 5rem;
+}
+.about-person dl > div {
+  padding-top: 1.25rem;
+  border-top: 3px dashed var(--border-strong);
+}
+@media (min-width: 640px) {
+  .about-stages dl {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 900px) {
+  .about-lead:has(.about-operator) {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  .about-stages .split-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .about-person {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+    align-items: end;
+  }
+}
+
+/* Legales. Los cuatro documentos son pestañas: la abierta es del mismo papel que el texto. */
+.page-band:has(.legal-documents) {
+  padding-bottom: 0;
+}
+.page-band:has(.legal-documents) .big-title {
+  --title-cap: 4.25rem;
+}
+.legal-documents {
+  margin-top: 1.75rem;
+}
+.legal-documents ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-inline: -1rem;
+}
+.legal-documents a {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-height: 3.5rem;
+  padding: 0.6rem 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.legal-documents a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.legal-documents a:focus-visible {
+  outline-offset: -4px;
+}
+.legal-documents a[aria-current] {
+  background: var(--background);
+  color: var(--foreground);
+}
+@media (min-width: 768px) {
+  .legal-documents ul {
+    display: flex;
+    margin-inline: -1.25rem;
+  }
+  .legal-documents a {
+    padding-inline: 1.25rem;
+    border-radius: 1rem 1rem 0 0;
+  }
+}
+.legal {
+  display: grid;
+  gap: 1.5rem 4rem;
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding: 1rem 1rem 4.5rem;
+}
+.legal-index-side {
+  display: none;
+}
+.legal-index a {
+  display: block;
+  padding: 0.6rem 1rem;
+  border-radius: 0.6rem;
+  line-height: 1.35;
+}
+.legal-index a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.legal-index a[aria-current] {
+  background: var(--muted);
+  font-weight: 700;
+}
+.legal-index-bar details {
+  border: 1.5px solid var(--border-strong);
+  border-radius: 1.1rem;
+  background: var(--bar);
+}
+.legal-index-bar summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3rem;
+  padding: 0.4rem 1rem;
+  border-radius: 1.1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  list-style: none;
+  cursor: pointer;
+}
+.legal-index-bar summary::-webkit-details-marker {
+  display: none;
+}
+.legal-index-bar summary > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.legal-index-bar details[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.legal-index-bar ol {
+  padding: 0.5rem;
+  border-top: 2px dashed var(--border-strong);
+}
+.legal-index-bar li a {
+  min-height: 2.75rem;
+}
+/* En el celular la barra acompaña debajo del menú. Con la pantalla acostada quitaría demasiado alto. */
+@media (scripting: enabled) and (max-width: 1023px) and (min-height: 541px) {
+  .legal-index-bar {
+    position: sticky;
+    top: 4.75rem;
+    z-index: 30;
+  }
+  .legal-index-bar ol {
+    position: absolute;
+    inset: calc(100% + 0.4rem) 0 auto;
+    max-height: calc(100svh - 10rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 1.1rem;
+    background: var(--bar);
+    box-shadow: 0 16px 32px rgba(5, 10, 31, 0.28);
+  }
+  .site .prose-legal h2 {
+    scroll-margin-top: 3.5rem;
+  }
+}
+.prose-legal {
+  min-width: 0;
+  max-width: 44rem;
+}
+.site .prose-legal :is(p, li) {
+  color: var(--foreground);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.site .prose-legal .legal-intro {
+  margin-top: 1.75rem;
+  font-size: clamp(1.25rem, 1.9vw, 1.5rem);
+  line-height: 1.5;
+}
+.site .prose-legal h2 {
+  margin-block: 2.75rem 1rem;
+  padding-top: 2rem;
+  border-top: 3px dashed var(--border);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  line-height: 1.1;
+}
+.site .prose-legal > p + p {
+  margin-top: 1rem;
+}
+.site .prose-legal li + li {
+  margin-top: 0.75rem;
+}
+.site .prose-legal > :is(ul, ol) + p {
+  margin-top: 1rem;
+}
+.prose-legal li::marker {
+  font-weight: 700;
+}
+@media (min-width: 640px) {
+  .legal {
+    padding: 2rem 2rem 6rem;
+  }
+}
+@media (min-width: 1024px) {
+  .legal {
+    grid-template-columns: 18rem minmax(0, 1fr);
+    padding-top: 3.5rem;
+  }
+  .legal-index-bar {
+    display: none;
+  }
+  .legal-index-side {
+    position: sticky;
+    top: 6rem;
+    display: block;
+    align-self: start;
+    max-height: calc(100svh - 7rem);
+    overflow-y: auto;
+    /* El texto del índice se alinea con el título de la página, y el foco no se corta */
+    margin-left: -1rem;
+    padding-block: 0.25rem;
+  }
+  .legal-index-side > p {
+    padding: 0 1rem 0.5rem;
+    font-weight: 800;
+    font-stretch: 112%;
+  }
+  .legal-index-side a:focus-visible {
+    outline-offset: -2px;
+  }
+}
+/* Papel: solo el documento, en tinta oscura sobre blanco también con el tema oscuro */
+@media print {
+  .site:has(.legal) {
+    --background: #ffffff;
+    --foreground: #000000;
+    --field: #ffffff;
+    --on-field: #000000;
+    --border: #999999;
+    --header: 0rem;
+    background: #ffffff;
+    color: #000000;
+  }
+  .site:has(.legal) :is([data-announcement-bar], .site-header, .site-footer, .legal-index, .legal-documents) {
+    display: none;
+  }
+  /* El color de la franja se define con más peso que el de arriba */
+  .site:has(.legal) .page-band {
+    background: #ffffff;
+    color: #000000;
+  }
+  .site .legal {
+    display: block;
+    max-width: none;
+    padding: 0;
+  }
+  .site .prose-legal {
+    max-width: none;
+  }
+  .site .prose-legal :is(p, li) {
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+  .site .prose-legal h2 {
+    margin-block: 1.25rem 0.5rem;
+    padding-top: 0.75rem;
+    border-top-width: 1px;
+    font-size: 14pt;
+    break-after: avoid;
+  }
+  .prose-legal li {
+    break-inside: avoid;
+  }
+}
+
+/* El pie: el ícono verde y el borde con las páginas oscuras no se distinguían */
+.site-footer {
+  --success: #34d399;
+}
+/* Un correo largo se salía de su columna y ensanchaba la página */
+.site-footer a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+[data-theme="dark"] .site-footer {
+  border-top: 3px dashed var(--border);
+}

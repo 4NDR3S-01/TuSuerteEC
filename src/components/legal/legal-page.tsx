@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { LEGAL_NAV_ITEMS } from '../../config/navigation';
@@ -7,38 +7,42 @@ import { loadContact, loadOrganizer } from '../../lib/queries/site';
 import { formatDate } from '../../lib/raffle/labels';
 import { PageBand } from '../layout/page-band';
 import { Notice } from '../ui/kit';
+import { LegalIndex } from './legal-index';
 
-/** Plantilla común de los documentos legales */
+type Heading = ReactElement<{ children: string; id?: string }>;
+
+const isHeading = (node: ReactNode): node is Heading => isValidElement(node) && node.type === 'h2';
+
+/** «3. Participación y pagos» → «participacion-y-pagos»: el ancla no cambia si cambia el número */
+const anchor = (title: string) => title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^[\d.\s]+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Plantilla común de los documentos legales. Cada `<h2>` recibe su ancla y sale en el índice. */
 export function LegalPage({ title, intro, current, children }: { title: string; intro: string; current: string; children: ReactNode }) {
+  const nodes = Children.toArray(children);
+  const sections = nodes.filter(isHeading).map(({ props }) => ({ id: anchor(props.children), title: props.children }));
   return (
     <>
-    <PageBand title={title} description={`Última actualización: ${formatDate(SITE.legalUpdatedAt)}`} />
-    <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-x-14 gap-y-8 px-4 py-10 sm:px-8 sm:py-14 lg:grid-cols-[220px_minmax(0,1fr)]">
-      <nav aria-label="Documentos legales" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-        <ul className="flex gap-2 overflow-x-auto text-sm lg:flex-col">
-          {LEGAL_NAV_ITEMS.map((item) => (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                aria-current={item.href === current ? 'page' : undefined}
-                className="block whitespace-nowrap rounded-lg px-3 py-2 text-[color:var(--muted-foreground)] hover:bg-[color:var(--muted)] aria-[current=page]:bg-[color:var(--muted)] aria-[current=page]:font-semibold aria-[current=page]:text-[color:var(--foreground)]"
-              >
-                {item.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <article className="prose-legal min-w-0 max-w-3xl">
-        {!SITE.legalReviewed && (
-          <Notice tone="warning" icon={AlertTriangle} title="Documento en revisión">
-            Este texto está pendiente de revisión legal y puede cambiar. Ante cualquier duda, contáctanos antes de participar.
-          </Notice>
-        )}
-        <p className="mt-6">{intro}</p>
-        {children}
-      </article>
-    </div>
+      <PageBand title={title} description={`Última actualización: ${formatDate(SITE.legalUpdatedAt)}`}>
+        <nav aria-label="Documentos legales" className="legal-documents">
+          <ul>
+            {LEGAL_NAV_ITEMS.map((item) => (
+              <li key={item.href}><Link href={item.href} aria-current={item.href === current ? 'page' : undefined}>{item.label}</Link></li>
+            ))}
+          </ul>
+        </nav>
+      </PageBand>
+      <div className="legal">
+        <LegalIndex sections={sections} />
+        <article className="prose-legal">
+          {!SITE.legalReviewed && (
+            <Notice tone="warning" icon={AlertTriangle} title="Documento en revisión">
+              Este texto está pendiente de revisión legal y puede cambiar. Ante cualquier duda, contáctanos antes de participar.
+            </Notice>
+          )}
+          <p className="legal-intro">{intro}</p>
+          {nodes.map((node) => (isHeading(node) ? cloneElement(node, { id: anchor(node.props.children) }) : node))}
+        </article>
+      </div>
     </>
   );
 }

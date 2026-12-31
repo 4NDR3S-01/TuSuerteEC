@@ -1,0 +1,150 @@
+.screen {
+  --screen: #ff7a1a;
+  --ink: #0d1b45;
+  --paper: #ffffff;
+  --paper-ink: #0d1b45;
+  --stub: #0d1b45;
+  --stub-ink: #ffffff;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2rem;
+  min-height: 100svh;
+  padding: 6.5rem max(1rem, (100vw - 80rem) / 2 + 2rem) 3rem;
+  overflow: clip;
+  background: var(--screen);
+  color: var(--ink);
+}
+.screen[data-tone="sky"] {
+  --screen: #cddbff;
+}
+/* De noche el talón es naranja: sobre un fondo naranja se perdería */
+[data-theme="dark"] .screen {
+  --screen: #050a1f;
+  --ink: #ffffff;
+  --paper: #1e2e70;
+  --paper-ink: #ffffff;
+  --stub: #ff7a1a;
+  --stub-ink: #0d1b45;
+}
+.screen :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.ticket {
+  --notch: 0.7rem;
+  display: grid;
+  filter: drop-shadow(0 0 1px rgba(5, 10, 31, 0.4)) drop-shadow(0 14px 28px rgba(5, 10, 31, 0.22));
+}
+.body {
+  padding: 1.75rem 1.5rem 2.25rem;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--paper);
+  color: var(--paper-ink);
+  mask: radial-gradient(circle at 0 100%, transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at 100% 100%, transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+.code {
+  margin-bottom: 0.08em;
+  font-size: min(40vw, 34svh);
+  line-height: 0.8;
+}
+.title {
+  font-size: clamp(2rem, min(6.4vw, 13svh), 5.5rem);
+  font-stretch: 118%;
+  font-weight: 850;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+.message {
+  max-width: 34rem;
+  margin-top: 1.25rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+/* El talón se separa por un lado, como si alguien hubiera empezado a arrancarlo */
+.stub {
+  position: relative;
+  display: grid;
+  transform: rotate(1.6deg);
+  transform-origin: 0 0;
+}
+.stub > * {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4.75rem;
+  padding: 1rem 1.5rem;
+  border-radius: 0 0 1.5rem 1.5rem;
+  color: var(--stub-ink);
+  font-size: 1.5rem;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+/* El troquel va en un fondo aparte: así no recorta el contorno del foco */
+.stub::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-top: 3px dashed color-mix(in srgb, var(--stub-ink) 55%, var(--stub));
+  border-radius: 0 0 1.5rem 1.5rem;
+  background: var(--stub);
+  mask: radial-gradient(circle at 0 0, transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at 100% 0, transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+.stub > *:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 2rem;
+  font-size: 1.125rem;
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (min-width: 768px) {
+  .ticket {
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 19rem);
+  }
+  .body {
+    padding: clamp(2rem, 6svh, 3.5rem) clamp(2rem, 4vw, 3.5rem);
+    border-radius: 2rem 0 0 2rem;
+    mask: radial-gradient(circle at 100% 0, transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+      radial-gradient(circle at 100% 100%, transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+    mask-composite: intersect;
+  }
+  .stub {
+    transform: rotate(2.2deg);
+    transform-origin: 0 100%;
+  }
+  .stub > * {
+    border-radius: 0 2rem 2rem 0;
+    font-size: 1.75rem;
+    text-align: center;
+  }
+  .stub::before {
+    border-top: 0;
+    border-left: 3px dashed color-mix(in srgb, var(--stub-ink) 55%, var(--stub));
+    border-radius: 0 2rem 2rem 0;
+    mask: radial-gradient(circle at 0 0, transparent var(--notch), #000 calc(var(--notch) + 0.5px)),
+      radial-gradient(circle at 0 100%, transparent var(--notch), #000 calc(var(--notch) + 0.5px));
+    mask-composite: intersect;
+  }
+}

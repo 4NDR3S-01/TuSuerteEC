@@ -1,45 +1,34 @@
-'use client';
-
-import Link from 'next/link';
-import { AlertTriangle, ArrowLeft } from 'lucide-react';
+import type { ReactNode } from 'react';
+import styles from './error-page.module.css';
 
 type ErrorPageProps = {
-  title?: string;
+  title: string;
   message: string;
-  action?: {
-    label: string;
-    href: string;
-  };
+  /** Número grande sobre el título, como el de un boleto */
+  code?: string;
+  tone: 'orange' | 'sky';
+  /** La salida principal: un enlace o un botón, que es el talón del boleto */
+  action: ReactNode;
+  /** Otras salidas */
+  children?: ReactNode;
 };
 
-export function ErrorPage({ 
-  title = 'Algo salió mal', 
-  message,
-  action 
-}: Readonly<ErrorPageProps>) {
+/**
+ * Pantalla de error o de página no encontrada: un boleto con el talón a medio arrancar, y el talón es la salida.
+ * No consulta nada ni depende de site.css: también se ve fuera del sitio público y con la base caída.
+ */
+export function ErrorPage({ title, message, code, tone, action, children }: Readonly<ErrorPageProps>) {
   return (
-    <div className="min-h-screen bg-[color:var(--background)] flex items-center justify-center p-4">
-      <div className="max-w-md w-full text-center space-y-6">
-        <span className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-[color:var(--warning-soft)] text-[color:var(--warning)]"><AlertTriangle className="size-8" aria-hidden /></span>
-        <div className="space-y-2">
-          <h1 className="text-2xl font-black text-[color:var(--foreground)]">{title}</h1>
-          <p className="text-[color:var(--muted-foreground)]">{message}</p>
+    <section className={styles.screen} data-tone={tone}>
+      <div className={styles.ticket}>
+        <div className={styles.body}>
+          {code && <p className={`ticket-number ${styles.code}`} aria-hidden>{code}</p>}
+          <h1 className={styles.title}>{title}</h1>
+          <p className={styles.message}>{message}</p>
         </div>
-        {action && (
-          <Link
-            href={action.href}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-[color:var(--accent)] text-[color:var(--accent-foreground)] rounded-xl font-bold hover:shadow-lg transition-all"
-          >
-            {action.label}
-          </Link>
-        )}
-        <Link
-          href="/app"
-          className="block text-sm text-[color:var(--muted-foreground)] hover:text-[color:var(--accent-text)] transition-colors"
-        >
-          <span className="inline-flex items-center gap-1"><ArrowLeft className="size-4" aria-hidden /> Volver a mi cuenta</span>
-        </Link>
+        <div className={styles.stub}>{action}</div>
       </div>
-    </div>
+      {children && <div className={styles.links}>{children}</div>}
+    </section>
   );
 }
