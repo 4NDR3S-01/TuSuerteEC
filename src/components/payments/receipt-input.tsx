@@ -7,6 +7,7 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf';
 const MAX_BYTES = 10 * 1024 * 1024;
 
 type Props = {
+  id?: string;
   file: File | null;
   onChange: (file: File | null) => void;
   required?: boolean;
@@ -14,7 +15,7 @@ type Props = {
 };
 
 /** Selector del comprobante con vista previa (imagen o PDF, máximo 10 MB) */
-export function ReceiptInput({ file, onChange, required, error }: Props) {
+export function ReceiptInput({ id, file, onChange, required, error }: Props) {
   const [preview, setPreview] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -77,7 +78,7 @@ export function ReceiptInput({ file, onChange, required, error }: Props) {
           <ImageUp className="size-7 text-[color:var(--accent-text)]" aria-hidden />
           <span className="text-sm font-semibold">Toca para subir la foto o el PDF del comprobante</span>
           <span className="text-xs text-[color:var(--muted-foreground)]">JPG, PNG, WEBP o PDF · máximo 10 MB</span>
-          <input type="file" accept={ACCEPT} className="sr-only" onChange={(event) => select(event.target.files?.[0])} />
+          <input id={id} type="file" accept={ACCEPT} aria-invalid={Boolean(message)} className="sr-only" onChange={(event) => select(event.target.files?.[0])} />
         </label>
       )}
       {message && <p role="alert" className="text-xs font-medium text-[color:var(--danger)]">{message}</p>}

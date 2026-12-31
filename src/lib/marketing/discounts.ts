@@ -36,6 +36,15 @@ export function computeDiscountCents(code: Pick<DiscountCodeRow, 'discount_type'
   return Math.max(0, Math.min(raw, subtotalCents - 1));
 }
 
+/** ¿Queda un uso de este código para esta persona? Lo bloquea para que dos compras no tomen el mismo. */
+export async function discountStillFree(tx: Tx, codeId: string, userId: string): Promise<boolean> {
+  await tx.$queryRaw`SELECT id FROM discount_codes WHERE id = ${codeId}::uuid FOR UPDATE`;
+  const code = await tx.discount_codes.findUniqueOrThrow({ where: { id: codeId }, select: { max_uses: true, max_uses_per_user: true } });
+  const activeUse = { code_id: codeId, status: { in: ['pending', 'confirmed'] } };
+  const [total, own] = [await tx.discount_redemptions.count({ where: activeUse }), await tx.discount_redemptions.count({ where: { ...activeUse, user_id: userId } })];
+  return (code.max_uses === null || total < code.max_uses) && own < code.max_uses_per_user;
+}
+
 /**
  * Valida un código para un usuario y una compra. Con `lock: true` bloquea la fila del código
  * para que dos pagos simultáneos no superen su límite de usos.

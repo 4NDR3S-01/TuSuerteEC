@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextResponse } from 'next/server';
-import { getCurrentUser } from '../../../lib/auth/get-user';
+import { getAccountHolder } from '../../../lib/auth/get-user';
 import { prisma } from '../../../lib/db';
 import { ImageError, MIN_PRIZE_SIDE, PHOTO_FOLDERS, prepareVariants, processImage } from '../../../lib/images';
 import { checkRateLimit } from '../../../lib/security/rate-limit';
@@ -19,9 +19,9 @@ import {
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
+  const user = await getAccountHolder();
   if (!user) {
-    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    return NextResponse.json({ error: 'Tu sesión se cerró. Vuelve a entrar para continuar.' }, { status: 401 });
   }
 
   if (!checkRateLimit(`upload:${user.id}`, { limit: 30, windowMs: 60 * 60 * 1000 }).allowed) {
@@ -46,6 +46,11 @@ export async function POST(request: Request) {
 
   if (!isUploadFolder(folder)) {
     return NextResponse.json({ error: 'Carpeta no válida' }, { status: 400 });
+  }
+
+  // Una cuenta suspendida solo puede subir el comprobante de lo que ya pagó
+  if (user.suspension && folder !== 'payment-receipts') {
+    return NextResponse.json({ error: 'Tu cuenta está suspendida' }, { status: 403 });
   }
 
   const allowedRoles: readonly string[] = UPLOAD_FOLDERS[folder];

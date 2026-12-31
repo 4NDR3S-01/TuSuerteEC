@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { startRafflePurchaseAction } from '../../src/lib/actions/purchases';
+import { buyTickets } from './purchases';
 import { approveManualPayment, rejectManualPayment } from '../../src/lib/payments/approve-manual-payment';
-import { createPlanManualPayment } from '../../src/lib/actions/subscriptions';
+import { buyPlan } from './purchases';
 import { createDiscountCode } from '../../src/lib/actions/admin-marketing';
 
 beforeEach(resetDatabase);
@@ -14,10 +15,10 @@ describe('solicitudes de pago de boletos', () => {
     const raffle = await createRaffle({ ticket_price: 2.5 });
     actAs(user);
 
-    const tampered = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 4, amount: 0.01 });
+    const tampered = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 4, amount: 0.01 });
     expect(tampered.success).toBe(false);
 
-    const ok = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 4 });
+    const ok = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 4 });
     expect(ok).toMatchObject({ success: true, amount: 10, tickets: 4 });
   });
 
@@ -31,7 +32,7 @@ describe('solicitudes de pago de boletos', () => {
     const expired = await createRaffle({ end_date: new Date(Date.now() - 1000) });
 
     for (const raffle of [subscribersOnly, closed, expired]) {
-      const result = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+      const result = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
       expect(result.success).toBe(false);
     }
   });
@@ -47,8 +48,8 @@ describe('solicitudes de pago de boletos', () => {
     await prisma.uploads.create({ data: { owner_id: other.id, folder: 'payment-receipts', file_name: foreignFile, mime_type: 'image/png', size: 10 } });
 
     actAs(user);
-    expect((await createManualTransferPayment(raffle.id, { paymentMethodId: plansOnly.id, reference: uniqueReference(), tickets: 1 })).success).toBe(false);
-    const stolenReceipt = await createManualTransferPayment(raffle.id, {
+    expect((await buyTickets(raffle.id, { paymentMethodId: plansOnly.id, reference: uniqueReference(), tickets: 1 })).success).toBe(false);
+    const stolenReceipt = await buyTickets(raffle.id, {
       paymentMethodId: method.id,
       reference: uniqueReference(),
       tickets: 1,
@@ -64,10 +65,10 @@ describe('solicitudes de pago de boletos', () => {
     const raffle = await createRaffle({ max_entries_per_user: 3 });
     actAs(user);
 
-    expect((await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 2 })).success).toBe(true);
-    const exceeded = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 2 });
+    expect((await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 2 })).success).toBe(true);
+    const exceeded = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 2 });
     expect(exceeded.success).toBe(false);
-    expect((await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 })).success).toBe(true);
+    expect((await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 })).success).toBe(true);
   });
 
   it('no permite reutilizar el mismo número de comprobante, aunque se envíe en paralelo', async () => {
@@ -78,13 +79,13 @@ describe('solicitudes de pago de boletos', () => {
 
     actAs(a);
     const results = await Promise.all([
-      createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference, tickets: 1 }),
-      createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: reference.toLowerCase(), tickets: 1 }),
+      buyTickets(raffle.id, { paymentMethodId: method.id, reference, tickets: 1 }),
+      buyTickets(raffle.id, { paymentMethodId: method.id, reference: reference.toLowerCase(), tickets: 1 }),
     ]);
     expect(results.filter((r) => r.success)).toHaveLength(1);
 
     actAs(b);
-    expect((await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference, tickets: 1 })).success).toBe(false);
+    expect((await buyTickets(raffle.id, { paymentMethodId: method.id, reference, tickets: 1 })).success).toBe(false);
   });
 });
 
@@ -94,7 +95,7 @@ describe('revisión de pagos', () => {
     const method = await createPaymentMethod();
     const raffle = await createRaffle();
     actAs(buyer);
-    const request = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets });
+    const request = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets });
     return { buyer, raffle, transactionId: request.transactionId as string };
   }
 
@@ -129,7 +130,7 @@ describe('revisión de pagos', () => {
     const method = await createPaymentMethod();
     const raffle = await createRaffle();
     actAs(member);
-    const request = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    const request = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     await prisma.profiles.update({ where: { id: member.id }, data: { role: 'admin' } });
     const result = await approveManualPayment({ transactionId: request.transactionId as string });
     expect(result).toMatchObject({ success: false });
@@ -145,7 +146,7 @@ describe('revisión de pagos', () => {
     const method = await createPaymentMethod();
     const raffle = await createRaffle({ ticket_price: 10 });
     actAs(buyer);
-    const request = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1, discountCode: 'promo10' });
+    const request = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1, discountCode: 'promo10' });
     expect(request).toMatchObject({ success: true, amount: 9 });
 
     actAs(admin);
@@ -154,7 +155,7 @@ describe('revisión de pagos', () => {
     expect(await prisma.discount_redemptions.findFirst()).toMatchObject({ status: 'released' });
 
     actAs(buyer);
-    const retry = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1, discountCode: 'PROMO10' });
+    const retry = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1, discountCode: 'PROMO10' });
     expect(retry).toMatchObject({ success: true, amount: 9 });
   });
 });
@@ -172,7 +173,7 @@ describe('códigos de descuento', () => {
     const results = await Promise.all(
       buyers.map(async (buyer) => {
         actAs(buyer);
-        return createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1, discountCode: 'UNICO' });
+        return startRafflePurchaseAction(raffle.id, { paymentMethodId: method.id, tickets: 1, discountCode: 'UNICO' });
       }),
     );
     // Cada llamada captura su sesión antes del primer await, así que son tres usuarios distintos
@@ -194,7 +195,7 @@ describe('códigos de descuento', () => {
     const raffle = await createRaffle();
     actAs(buyer);
     for (const code of ['PLANES', 'VENCIDO', 'REF-PERSONAL', 'NOEXISTE']) {
-      const result = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1, discountCode: code });
+      const result = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1, discountCode: code });
       expect(result.success, code).toBe(false);
     }
   });
@@ -210,9 +211,9 @@ describe('suscripciones y referidos', () => {
     const raffle = await createRaffle({ entry_mode: 'hybrid' });
 
     actAs(referred);
-    const request = await createPlanManualPayment(plan.id, { paymentMethodId: method.id, reference: uniqueReference() });
+    const request = await buyPlan(plan.id, { paymentMethodId: method.id, reference: uniqueReference() });
     expect(request.success).toBe(true);
-    expect((await createPlanManualPayment(plan.id, { paymentMethodId: method.id, reference: uniqueReference() })).success).toBe(false);
+    expect((await buyPlan(plan.id, { paymentMethodId: method.id, reference: uniqueReference() })).success).toBe(false);
 
     const transaction = await prisma.payment_transactions.findFirstOrThrow({ where: { user_id: referred.id } });
     actAs(staff);
@@ -226,7 +227,7 @@ describe('suscripciones y referidos', () => {
 
     // Segundo pago aprobado del referido: no hay una segunda recompensa
     actAs(referred);
-    await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     const second = await prisma.payment_transactions.findFirstOrThrow({ where: { user_id: referred.id, status: 'pending' } });
     actAs(staff);
     await approveManualPayment({ transactionId: second.id });

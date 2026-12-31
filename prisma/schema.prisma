@@ -425,7 +425,14 @@ model payment_transactions {
   receipt_url       String?
   /// SHA-256 del archivo: descubre el mismo comprobante enviado con otra referencia
   receipt_hash      String?
+  /// awaiting (falta el comprobante) | pending (en revisión) | approved | rejected | expired | canceled
   status            String    @default("pending")
+  /// Hasta cuándo se espera el comprobante
+  expires_at        DateTime? @db.Timestamptz(6)
+  /// Último envío del comprobante
+  submitted_at      DateTime? @db.Timestamptz(6)
+  /// Llegó cuando ya no se podía participar: no da boletos, se devuelve
+  is_late           Boolean   @default(false)
   metadata          Json?
   admin_comment     String?
   rejection_reason  String?

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
-import { createPlanManualPayment } from '../../src/lib/actions/subscriptions';
+import { buyTickets } from './purchases';
+import { buyPlan } from './purchases';
 import { approveManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { enrollActiveSubscribersInRaffle, enrollPendingSubscribers, enrollSubscriptionInActiveRaffles } from '../../src/lib/raffle/entries';
 
@@ -14,8 +14,8 @@ it('nadie del equipo compra boletos ni planes', async () => {
   const [method, raffle, { id: planId }] = [await createPaymentMethod(), await createRaffle(), await plan()];
   for (const role of ['staff', 'admin'] as const) {
     actAs(await createUser(role));
-    expect((await createManualTransferPayment(raffle.id, { ...proof(method.id), tickets: 1 })).error).toMatch(/equipo/);
-    expect((await createPlanManualPayment(planId, proof(method.id))).error).toMatch(/equipo/);
+    expect((await buyTickets(raffle.id, { ...proof(method.id), tickets: 1 })).error).toMatch(/equipo/);
+    expect((await buyPlan(planId, proof(method.id))).error).toMatch(/equipo/);
   }
   expect(await prisma.payment_transactions.count()).toBe(0);
 });
@@ -36,8 +36,8 @@ it('el plan de alguien del equipo no lo inscribe en sorteos nuevos, por ninguna 
 it('lo pagado antes de entrar al equipo se respeta: boletos sí; un plan sin uso se devuelve', async () => {
   const [buyer, reviewer, method, raffle, { id: planId }] = [await createUser(), await createUser('staff'), await createPaymentMethod(), await createRaffle(), await plan()];
   actAs(buyer);
-  const tickets = await createManualTransferPayment(raffle.id, { ...proof(method.id), tickets: 2 });
-  expect((await createPlanManualPayment(planId, proof(method.id))).success).toBe(true);
+  const tickets = await buyTickets(raffle.id, { ...proof(method.id), tickets: 2 });
+  expect((await buyPlan(planId, proof(method.id))).success).toBe(true);
   await prisma.profiles.update({ where: { id: buyer.id }, data: { role: 'staff' } });
   actAs(reviewer);
   expect((await approveManualPayment({ transactionId: tickets.transactionId! })).success).toBe(true);

@@ -4,10 +4,12 @@ import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { prisma } from '../../../../../lib/db';
 import { requirePageUser } from '../../../../../lib/auth/get-user';
 import { PAYMENT_STATUS, formatDateTime, formatPrice } from '../../../../../lib/raffle/labels';
+import { acceptsProof, toPurchase } from '../../../../../lib/payments/purchase';
+import { PurchaseSteps } from '../../../../../components/payments/purchase-steps';
 import { ownRefund } from '../../../../../lib/refunds/own';
 import { RefundCard } from '../../../../../components/payments/refund-card';
 import { PrintButton } from '../../../../../components/payments/print-button';
-import { ButtonLink, Badge, Card, Notice } from '../../../../../components/ui/kit';
+import { Badge, Card, Notice } from '../../../../../components/ui/kit';
 import { SITE } from '../../../../../config/site';
 import { loadOrganizer } from '../../../../../lib/queries/site';
 
@@ -24,7 +26,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
     include: {
       raffles: { select: { id: true, title: true, draw_date: true, status: true, end_date: true, automation_paused_at: true } },
       raffle_entries: { select: { ticket_number: true }, orderBy: { ticket_number: 'asc' } },
-      payment_methods: { select: { name: true } },
+      payment_methods: { select: { name: true, type: true, instructions: true, config: true } },
       refund: true,
       subscriptions: { select: { current_period_start: true, current_period_end: true, plans: { select: { name: true } } } },
     },
@@ -36,13 +38,15 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   // Dónde repetir un pago rechazado; si el sorteo ya cerró o el dinero se devuelve, no se ofrece
   const again = payment.refund ? null : !raffle ? '/app/planes' : selling ? `/app/sorteos/${raffle.id}` : null;
 
+  const fixable = !payment.refund && acceptsProof(payment);
   const status = PAYMENT_STATUS[payment.status] ?? PAYMENT_STATUS.pending;
   const metadata = (payment.metadata ?? {}) as { tickets_requested?: number; plan_name?: string; discount_code?: string | null };
   const rows: Array<[string, string]> = [
     ['Código del pago', payment.id],
     ['Titular', user.fullName],
     ['Cédula', user.idNumber],
-    ['Fecha de solicitud', formatDateTime(payment.created_at)],
+    ['Fecha de la compra', formatDateTime(payment.created_at)],
+    ...(metadata.tickets_requested && !payment.subscription_id ? [['Boletos pedidos', String(metadata.tickets_requested)] as [string, string]] : []),
     ['Método', payment.payment_methods.name],
     ['Referencia del comprobante', payment.receipt_reference ?? '—'],
   ];
@@ -50,7 +54,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
     rows.push(['Subtotal', formatPrice(payment.subtotal, payment.currency)]);
     rows.push([`Descuento${metadata.discount_code ? ` (${metadata.discount_code})` : ''}`, `−${formatPrice(payment.discount_amount, payment.currency)}`]);
   }
-  rows.push(['Total pagado', formatPrice(payment.amount, payment.currency)]);
+  rows.push([['approved', 'completed'].includes(payment.status) ? 'Total pagado' : 'Total a pagar', formatPrice(payment.amount, payment.currency)]);
   if (payment.reviewed_at) rows.push(['Fecha de verificación', formatDateTime(payment.reviewed_at)]);
 
   return (
@@ -107,13 +111,16 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
           />
         )}
 
-        {payment.status === 'pending' && <Notice tone="warning">Tu pago está en revisión. Te avisaremos cuando lo verifiquemos.</Notice>}
+        {payment.status === 'pending' && <Notice tone="warning">{payment.is_late ? 'Recibimos tu comprobante cuando esta compra ya no estaba disponible. Si confirmamos que recibimos el dinero, te lo devolvemos.' : 'Tu pago está en revisión. Te avisaremos cuando lo verifiquemos.'}</Notice>}
+        {payment.status === 'expired' && <Notice tone="warning" title="Tu compra venció sin comprobante">Si ya transferiste, envía el comprobante aquí. Si no, no tienes que hacer nada.</Notice>}
+        {payment.status === 'canceled' && <Notice tone="info" title="Cambiaste esta compra">Si llegaste a transferir por ella, envía el comprobante aquí.</Notice>}
         {payment.status === 'rejected' && (
           <Notice tone="danger" title="Pago no verificado">
             {payment.rejection_reason}. Si crees que es un error, <Link href="/ayuda#contacto" className="underline">contáctanos</Link>.
-            {again && <span className="mt-3 block"><ButtonLink href={again}>Enviar otro pago</ButtonLink></span>}
-          </Notice>
+            </Notice>
         )}
+        {fixable && <div className="border-t border-[color:var(--border)] pt-6"><PurchaseSteps key={payment.status} purchase={toPurchase(payment)} /></div>}
+        {again && payment.status === 'rejected' && <p className="text-sm">¿No llegaste a pagar? <Link href={again} className="font-semibold underline">Haz una compra nueva</Link>.</p>}
 
         {payment.status === 'approved' && !payment.refund && (
           <p className="flex items-start gap-2 text-xs text-[color:var(--muted-foreground)]">

@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import type { Todo } from '../../lib/queries/participations';
 import { ButtonLink } from '../ui/kit';
 
-const ACTIONS: Record<Todo['kind'], string> = { prize: 'Aceptar', refund: 'Dar mi cuenta', payment: 'Ver y corregir' };
+const ACTIONS: Record<Todo['kind'], string> = { prize: 'Aceptar', purchase: 'Continuar', refund: 'Dar mi cuenta', payment: 'Ver y corregir' };
 
 /** Tareas pendientes, en filas con su botón */
 export function TodoList({ todos }: { todos: Todo[] }) {

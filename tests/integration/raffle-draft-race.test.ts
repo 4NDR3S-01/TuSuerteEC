@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { buyTickets } from './purchases';
 import { deleteRaffle, setRaffleStatus } from '../../src/lib/actions/admin';
 
 beforeEach(resetDatabase);
@@ -13,7 +13,7 @@ describe('volver a borrador mientras alguien compra', () => {
     for (let i = 0; i < 60; i += 1) {
       const [buyer, raffle] = [await createUser(), await createRaffle({ min_tickets: 5 })];
       actAs(buyer);
-      const purchase = createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+      const purchase = buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
       await wait(i % 20);
       actAs(admin);
       const [payment, change] = await Promise.all([purchase, setRaffleStatus(raffle.id, 'draft')]);
@@ -34,7 +34,7 @@ describe('volver a borrador mientras alguien compra', () => {
     });
     await ready;
     actAs(buyer);
-    const [result] = await Promise.all([createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 }), edit]);
+    const [result] = await Promise.all([buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 }), edit]);
     expect(result).toMatchObject({ success: true, amount: 7 });
   });
 

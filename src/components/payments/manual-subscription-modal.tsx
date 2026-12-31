@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Loader2, Tag, X } from 'lucide-react';
+import { Loader2, Tag, X } from 'lucide-react';
 import type { PaymentMethod } from '../../lib/payments/types';
-import { createPlanManualPayment, previewPlanDiscount } from '../../lib/actions/subscriptions';
-import { uploadFile } from '../../lib/upload-client';
+import { startPlanPurchaseAction, type PurchaseResult } from '../../lib/actions/purchases';
+import { previewPlanDiscount } from '../../lib/actions/subscriptions';
+import type { Purchase } from '../../lib/payments/purchase';
 import { formatDate, formatPrice } from '../../lib/raffle/labels';
-import { PaymentMethodDetails } from './payment-method-details';
-import { ReceiptInput } from './receipt-input';
-import { Button, Field, Input, Notice } from '../ui/kit';
+import { PurchaseSteps } from './purchase-steps';
+import { Button, Input, Notice } from '../ui/kit';
 import { cn } from '../../lib/utils';
 
 type PlanLite = {
@@ -26,32 +26,25 @@ type ManualSubscriptionModalProps = {
   isRenewal?: boolean;
   /** Cuándo empezaría, si ya hay un plan pagado */
   startsAt?: string | null;
+  /** Compra de este plan sin terminar */
+  current?: Purchase | null;
   onClose: () => void;
   onSuccess?: () => void;
 };
 
-/** Pago manual de un plan: datos de pago con el monto exacto, comprobante y código de descuento opcional */
-export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewal, startsAt = null, onClose, onSuccess }: ManualSubscriptionModalProps) {
+/** Compra de un plan: código y método. Al continuar, la compra queda registrada y siguen sus pasos. */
+export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewal, startsAt = null, current = null, onClose, onSuccess }: ManualSubscriptionModalProps) {
   const [methodId, setMethodId] = useState(paymentMethods[0]?.id ?? '');
-  const [reference, setReference] = useState('');
-  const [notes, setNotes] = useState('');
-  const [receipt, setReceipt] = useState<File | null>(null);
   const [codeInput, setCodeInput] = useState('');
   const [discount, setDiscount] = useState<{ code: string; total: number; discount: number; label: string } | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [checkingCode, setCheckingCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ purchase: Purchase; existing: boolean } | null>(current ? { purchase: current, existing: true } : null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  const method = paymentMethods.find((item) => item.id === methodId) ?? null;
   const total = discount?.total ?? plan.price;
-  const requiresProof = method
-    ? method.type === 'manual_transfer'
-      ? method.config?.manual?.requiresProof ?? true
-      : method.config?.qr?.requiresProof ?? true
-    : true;
 
   // Cerrar con Escape y mover el foco al diálogo
   useEffect(() => {
@@ -74,29 +67,14 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
     setDiscount({ code: codeInput.trim().toUpperCase(), total: result.total, discount: result.discount ?? 0, label: result.label ?? '' });
   };
 
-  const submit = async () => {
+  const start = async () => {
     setError(null);
-    if (!method) return setError('Elige un método de pago.');
-    if (reference.trim().length < 3) return setError('Ingresa el número de comprobante o de transacción.');
-    if (requiresProof && !receipt) return setError('Adjunta la foto o el PDF del comprobante.');
-
     setSubmitting(true);
-    try {
-      const receiptUrl = receipt ? await uploadFile(receipt, 'payment-receipts') : undefined;
-      const result = await createPlanManualPayment(plan.id, {
-        paymentMethodId: method.id,
-        reference: reference.trim(),
-        receiptUrl,
-        notes: notes.trim() || undefined,
-        discountCode: discount?.code,
-      });
-      if (!result.success) return setError(result.error ?? 'No se pudo registrar la solicitud.');
-      setSuccess(result.message ?? 'Solicitud registrada.');
-    } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'No pudimos subir el comprobante.');
-    } finally {
-      setSubmitting(false);
-    }
+    const result = await startPlanPurchaseAction(plan.id, { paymentMethodId: methodId, amount: total, discountCode: discount?.code })
+      .catch(() => ({ success: false, error: 'No hay conexión. Vuelve a intentarlo.' }) as PurchaseResult);
+    setSubmitting(false);
+    if (!result.success || !result.purchase) return setError(result.error ?? 'No pudimos registrar tu compra.');
+    setOpen({ purchase: result.purchase, existing: Boolean(result.existing) });
   };
 
   return (
@@ -122,11 +100,9 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
           </button>
         </div>
 
-        {success ? (
-          <div className="mt-6 space-y-4 text-center">
-            <CheckCircle2 className="mx-auto size-12 text-[color:var(--success)]" aria-hidden />
-            <p className="text-sm">{success}</p>
-            <Button onClick={() => (onSuccess ? onSuccess() : onClose())}>Entendido</Button>
+        {open ? (
+          <div className="mt-6">
+            <PurchaseSteps key={open.purchase.id} purchase={open.purchase} existing={open.existing} onChange={() => setOpen(null)} onDone={() => (onSuccess ? onSuccess() : onClose())} />
           </div>
         ) : paymentMethods.length === 0 ? (
           <Notice tone="warning" className="mt-6">Aún no hay métodos de pago habilitados para planes. Intenta más tarde.</Notice>
@@ -164,20 +140,10 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
               </fieldset>
             )}
 
-            {method && <PaymentMethodDetails method={method} amount={total} currency={plan.currency} />}
-
-            {error && <Notice tone="danger">{error}</Notice>}
-            <Field label="Número de comprobante o transacción" htmlFor="plan-reference" required>
-              <Input id="plan-reference" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={60} autoComplete="off" />
-            </Field>
-            <ReceiptInput file={receipt} onChange={setReceipt} required={requiresProof} />
-            <Field label="Nota para el equipo" htmlFor="plan-notes" hint="Opcional">
-              <textarea id="plan-notes" value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} maxLength={500} className="w-full rounded-xl border border-[color:var(--border-strong)] bg-[color:var(--card)] px-4 py-3 text-sm" />
-            </Field>
-            <Button size="lg" block onClick={submit} disabled={submitting}>
-              {submitting && <Loader2 className="animate-spin" aria-hidden />}
-              {submitting ? 'Enviando…' : `Enviar pago de ${formatPrice(total, plan.currency)} para verificación`}
-            </Button>
+            <dl className="flex justify-between rounded-xl bg-[color:var(--muted)]/50 p-4 font-bold"><dt>Total a pagar</dt><dd className="tabular-nums">{formatPrice(total, plan.currency)}</dd></dl>
+            {error && <p role="alert" className="text-sm font-medium text-[color:var(--danger)]">{error}</p>}
+            <Button size="lg" block onClick={start} disabled={submitting}>{submitting && <Loader2 className="animate-spin" aria-hidden />} Continuar al pago</Button>
+            <p className="text-xs text-[color:var(--muted-foreground)]">Guardamos tu compra y te mostramos la cuenta para transferir.</p>
           </div>
         )}
       </div>

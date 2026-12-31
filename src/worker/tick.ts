@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/db';
+import { expirePurchases } from '../lib/payments/purchase';
 import { advanceAllRaffles } from '../lib/raffle/lifecycle';
 import { processPrizeDeadlines } from '../lib/raffle/winners';
 import { processSubscriptions } from '../lib/subscriptions/lifecycle';
@@ -11,6 +12,7 @@ export type WorkerTask = { name: string; run: (now: Date) => Promise<void> };
 
 /** Tareas de cada ciclo, en orden. Cada una decide qué hacer según los datos guardados. */
 export const lifecycleTasks: WorkerTask[] = [
+  { name: 'compras', run: (now) => expirePurchases(now) },
   { name: 'sorteos', run: advanceAllRaffles },
   { name: 'premios', run: processPrizeDeadlines },
   { name: 'devoluciones', run: remindMissingAccounts },

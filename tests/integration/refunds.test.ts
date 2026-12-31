@@ -4,7 +4,7 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
 import { GET } from '../../src/app/api/files/[...path]/route';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { buyTickets } from './purchases';
 import { dismissRefund, markRefundPaid, revealRefundAccount, submitRefundAccount } from '../../src/lib/actions/refunds';
 import { approveManualPayment, rejectManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { loadMonthlyReport } from '../../src/lib/queries/reports';
@@ -31,7 +31,7 @@ async function setup(raffleOverrides: Parameters<typeof createRaffle>[0] = {}) {
 
 async function pay(raffleId: string, methodId: string, buyer: Person, tickets = 1) {
   actAs(buyer);
-  const result = await createManualTransferPayment(raffleId, { paymentMethodId: methodId, reference: uniqueReference(), tickets });
+  const result = await buyTickets(raffleId, { paymentMethodId: methodId, reference: uniqueReference(), tickets });
   if (!result.success) throw new Error(result.error);
   return result.transactionId as string;
 }
@@ -157,7 +157,7 @@ describe('datos bancarios', () => {
     await prisma.users.update({ where: { id: buyer.id }, data: { suspended_at: new Date() } });
     actAs(buyer);
     expect((await submitRefundAccount(refund.id, ACCOUNT)).success).toBe(true);
-    await expect(pay(raffle.id, method.id, buyer)).rejects.toThrow(/iniciar sesión/);
+    await expect(pay(raffle.id, method.id, buyer)).rejects.toThrow(/sesión se cerró/);
   });
 
   it('la cuenta se guarda cifrada; staff no la ve; cada consulta del admin se audita', async () => {

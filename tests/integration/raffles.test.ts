@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
 import { createRaffle as createRaffleAction, deleteRaffle, setRaffleStatus, updateRaffle, type RaffleInput } from '../../src/lib/actions/admin';
 import { executeRaffleDrawAction } from '../../src/app/(sorteo-live)/sorteo/[id]/ejecutar/actions';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { buyTickets } from './purchases';
 import { approveManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { verifyDraw } from '../../src/lib/raffle/draw-algorithm';
 import { createRaffleEntries } from '../../src/lib/raffle/entries';
@@ -130,7 +130,7 @@ describe('cierre y ejecución verificable', () => {
     const method = await createPaymentMethod();
     const raffle = await createRaffle();
     actAs(buyer);
-    const request = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    const request = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     actAs(await createUser('admin'));
     await closeForTest(raffle.id);
 

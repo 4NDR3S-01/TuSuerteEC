@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink, FileText, Loader2, Receipt, XCircle } from 'lucide-react';
 import { approveManualPayment, rejectManualPayment } from '../../lib/payments/approve-manual-payment';
+import type { PaymentAccount } from '../../lib/payments/purchase';
 import { useToast } from '../../hooks/use-toast';
 import { timeAgo } from '../../lib/format';
 import type { PaymentRow, PaymentsPage } from '../../lib/queries/operations';
@@ -106,10 +107,11 @@ export function PaymentReview({ data, currentUserId, status, params, requested, 
                     <span className="min-w-0">
                       <span className="block font-semibold [overflow-wrap:anywhere]">{payment.profiles?.full_name ?? 'Usuario'}</span>
                       <span className="block text-sm text-[color:var(--muted-foreground)] [overflow-wrap:anywhere]">{concept(payment)}</span>
-                      <span className="block text-xs text-[color:var(--muted-foreground)] [overflow-wrap:anywhere]">Ref. {payment.receipt_reference ?? 'sin referencia'} · {timeAgo(payment.created_at, new Date(now))}</span>
+                      <span className="block text-xs text-[color:var(--muted-foreground)] [overflow-wrap:anywhere]">Ref. {payment.receipt_reference ?? 'sin referencia'} · {timeAgo(payment.submitted_at ?? payment.created_at, new Date(now))}</span>
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1.5">
                       <span className="font-bold tabular-nums">{formatPrice(payment.amount, payment.currency)}</span>
+                      {payment.is_late && payment.status === 'pending' && <Badge tone="warning">Para devolver</Badge>}
                       {payment.duplicate && <Badge tone="danger"><AlertTriangle aria-hidden /> Repetida</Badge>}
                       {payment.user_id === currentUserId && <Badge>Pago propio</Badge>}
                       {status === 'all' && <Badge tone={PAYMENT_STATUS[payment.status]?.tone}>{PAYMENT_STATUS[payment.status]?.label}</Badge>}
@@ -183,6 +185,8 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
     }
   };
 
+  const shown = (metadata.payment_account as PaymentAccount | undefined)?.config;
+  const account = shown?.manual ? [shown.manual.bankName, shown.manual.accountNumber].filter(Boolean).join(' · ') : [shown?.qr?.provider, shown?.qr?.accountId].filter(Boolean).join(' · ');
   const status = PAYMENT_STATUS[selected.status] ?? PAYMENT_STATUS.pending;
   return (
     <section aria-labelledby="payment-detail-title" className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1">
@@ -216,6 +220,7 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
           ['Correo', selected.profiles?.email ?? '—'],
           ['Concepto', concept(selected)],
           ['Método', selected.payment_methods?.name ?? '—'],
+          ...(account ? [['Cuenta que vio al pagar', account]] : []),
           ['Referencia', selected.receipt_reference ?? '—'],
           ...(selected.discount_amount > 0
             ? [
@@ -223,7 +228,7 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
                 [`Descuento ${selected.discount_codes?.code ?? ''}`, `−${formatPrice(selected.discount_amount, selected.currency)}`],
               ]
             : []),
-                ['Solicitado', formatDateTime(selected.created_at)],
+                ['Enviado', formatDateTime(selected.submitted_at ?? selected.created_at)],
           ...(selected.raffles ? [['Estado del sorteo', RAFFLE_STATUS[selected.raffles.status]?.label ?? selected.raffles.status]] : []),
           ...(selected.reviewed_at ? [['Revisado', `${formatDateTime(selected.reviewed_at)} por ${selected.reviewer?.full_name ?? '—'}`]] : []),
           ...(selected.rejection_reason ? [['Motivo del rechazo', selected.rejection_reason]] : []),
@@ -271,6 +276,7 @@ function PaymentDetail({ selected, currentUserId, onResolved }: { selected: Paym
                 <p className="text-sm">
                   Confirmo que recibí <strong>{formatPrice(selected.amount, selected.currency)}</strong> con la referencia <strong>{selected.receipt_reference}</strong>.
                   {selected.raffles?.status === 'canceled' && ' El sorteo se canceló: no se emitirán boletos y se creará la devolución.'}
+                  {selected.is_late && selected.raffles?.status !== 'canceled' && ' El comprobante llegó cuando esta compra ya no estaba disponible: al aprobar se confirma el dinero y se crea la devolución.'}
                 </p>
               ) : (
                 <>

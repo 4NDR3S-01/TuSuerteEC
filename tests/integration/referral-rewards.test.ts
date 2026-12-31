@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { buyTickets } from './purchases';
 import { getMyReferralSummary } from '../../src/lib/actions/marketing';
 import { approveManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { saveReferralSettings } from '../../src/lib/settings';
@@ -14,7 +14,7 @@ beforeEach(async () => { methodId = (await createPaymentMethod()).id; });
 
 async function pay(buyer: Person, raffleId: string) {
   actAs(buyer);
-  const result = await createManualTransferPayment(raffleId, { paymentMethodId: methodId, reference: uniqueReference(), tickets: 1 });
+  const result = await buyTickets(raffleId, { paymentMethodId: methodId, reference: uniqueReference(), tickets: 1 });
   if (!result.success) throw new Error(result.error);
   return result.transactionId as string;
 }

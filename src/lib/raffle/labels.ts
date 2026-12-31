@@ -53,7 +53,9 @@ export function prizeCategory(category: string | null | undefined) {
 }
 
 export const PAYMENT_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' | 'info' }> = {
+  awaiting: { label: 'Falta el comprobante', tone: 'info' },
   pending: { label: 'En revisión', tone: 'warning' },
+  expired: { label: 'Venció sin comprobante', tone: 'neutral' },
   approved: { label: 'Aprobado', tone: 'success' },
   completed: { label: 'Aprobado', tone: 'success' },
   rejected: { label: 'Rechazado', tone: 'danger' },

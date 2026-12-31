@@ -21,6 +21,7 @@ import { ExclusionError, excludeEntries } from '../raffle/exclude';
 import { CONTACT_RESULTS, OWN_PRIZE, type ContactResult } from '../raffle/contact';
 import { formatDateTime } from '../format';
 import { toCents } from '../payments/money';
+import { inProgress } from '../payments/purchase';
 import { notify, notifyMany } from '../notify';
 import { getRaffleSettings, type RaffleSettings } from '../settings';
 import { imageInfo } from '../images';
@@ -432,7 +433,7 @@ export async function deletePlan(planId: string): Promise<MutationResult> {
       // Espera a quien lo esté pagando en este momento, y entonces ve su pago
       await tx.$queryRaw`SELECT id FROM plans WHERE id = ${String(planId)}::uuid FOR UPDATE`;
       const subscriptions = await tx.subscriptions.count({ where: { plan_id: planId } });
-      const pendingPayments = await tx.payment_transactions.count({ where: { transaction_type: 'subscription', status: 'pending', metadata: { path: ['plan_id'], equals: planId } } });
+      const pendingPayments = await tx.payment_transactions.count({ where: { transaction_type: 'subscription', status: { in: ['awaiting', 'pending'] }, metadata: { path: ['plan_id'], equals: planId } } });
       if (subscriptions > 0 || pendingPayments > 0) {
         throw new ValidationError('Este plan tiene suscripciones o pagos registrados. Desactívalo en lugar de eliminarlo.');
       }
@@ -750,7 +751,7 @@ function revalidateRaffles(raffleId?: string) {
 async function raffleHasParticipants(raffleId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {
   const [entries, payments] = await Promise.all([
     db.raffle_entries.count({ where: { raffle_id: raffleId } }),
-    db.payment_transactions.count({ where: { raffle_id: raffleId, status: { in: ['pending', 'approved', 'completed'] } } }),
+    db.payment_transactions.count({ where: { raffle_id: raffleId, OR: [{ status: { in: ['approved', 'completed'] } }, ...inProgress(new Date()).OR] } }),
   ]);
   return entries + payments > 0;
 }

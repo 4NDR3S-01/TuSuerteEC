@@ -110,7 +110,7 @@ async function main() {
 
   // 4. El participante ve sus boletos
   await page.goto(`${BASE}/app/participaciones`);
-  // La página se transmite por partes (loading.tsx): esperar a que aparezca la lista
+  // La página se transmite por partes: esperar a que aparezca la lista
   // y contar solo lo visible (la parte recién llegada pasa un instante oculta en el documento)
   const numbers = page.locator('[aria-label="Números de boleto"] li:visible');
   await numbers.first().waitFor({ timeout: 15000 });

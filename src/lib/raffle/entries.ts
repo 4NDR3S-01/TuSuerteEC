@@ -1,17 +1,18 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { can } from '../auth/roles';
+import { inProgress } from '../payments/purchase';
 import { isExcluded } from './exclude';
 import { concurrentLimit, currentPeriod, inForce } from '../subscriptions/terms';
 
 type Tx = Prisma.TransactionClient;
 
-/** Boletos que la persona ya tiene más los que esperan aprobación: juntos ocupan su máximo */
+/** Boletos que la persona ya tiene más los de compras en curso: juntos ocupan su máximo */
 export async function ticketsHeldOrPending(tx: Tx | typeof prisma, raffleId: string, userId: string) {
   const [entries, pending] = await Promise.all([
     tx.raffle_entries.count({ where: { raffle_id: raffleId, user_id: userId } }),
     tx.payment_transactions.findMany({
-      where: { raffle_id: raffleId, user_id: userId, status: 'pending', transaction_type: 'raffle_ticket' },
+      where: { raffle_id: raffleId, user_id: userId, transaction_type: 'raffle_ticket', ...inProgress(new Date()) },
       select: { metadata: true },
     }),
   ]);

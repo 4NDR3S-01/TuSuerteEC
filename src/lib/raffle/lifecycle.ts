@@ -3,6 +3,7 @@ import { SYSTEM_ACTOR, recordAudit } from '../audit';
 import { prisma } from '../db';
 import { formatDateTime, plural } from '../format';
 import { notifyMany, notifyTeam } from '../notify';
+import { awaitingProof } from '../payments/purchase';
 import { getRaffleSettings } from '../settings';
 import { cancelRaffle, raffleAudience } from './cancel';
 import { goalReached } from './goal';
@@ -58,7 +59,11 @@ async function endSale(tx: Tx, raffle: raffles): Promise<AdvanceOutcome> {
 async function settleSale(tx: Tx, raffle: raffles, now: Date): Promise<AdvanceOutcome> {
   const settings = await getRaffleSettings();
   const reviewHours = raffle.review_hours ?? settings.reviewHours;
-  const pending = await tx.payment_transactions.count({ where: { raffle_id: raffle.id, status: 'pending' } });
+  // Los que llegaron fuera de plazo no dan boletos: no detienen el sorteo
+  const [pending, unfinished] = await Promise.all([
+    tx.payment_transactions.count({ where: { raffle_id: raffle.id, status: 'pending', is_late: false } }),
+    tx.payment_transactions.count({ where: { raffle_id: raffle.id, ...awaitingProof(now) } }),
+  ]);
 
   if (pending > 0) {
     if (now.getTime() > raffle.end_date!.getTime() + reviewHours * HOUR_MS) {
@@ -71,6 +76,8 @@ async function settleSale(tx: Tx, raffle: raffles, now: Date): Promise<AdvanceOu
     }
     return 'waiting_review';
   }
+  // Alguien empezó su compra justo antes del cierre: tiene unos minutos para enviar el comprobante
+  if (unfinished > 0) return 'waiting_review';
 
   const [sales, valid] = await Promise.all([
     raffleSales(tx, [raffle.id]).then((found) => found.get(raffle.id)!),

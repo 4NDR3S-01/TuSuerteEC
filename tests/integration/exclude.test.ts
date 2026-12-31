@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { buyTickets } from './purchases';
 import { excludeFromRaffle } from '../../src/lib/actions/admin';
 import { SYSTEM_ACTOR } from '../../src/lib/audit';
 import { approveManualPayment } from '../../src/lib/payments/approve-manual-payment';
@@ -18,7 +18,7 @@ async function setup() {
   const raffle = await createRaffle({ entry_mode: 'tickets_only', ticket_price: 5, min_tickets: 3 });
   const request = async (user: typeof buyer, tickets: number) => {
     actAs(user);
-    return createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets });
+    return buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets });
   };
   const approve = (transactionId: string) => {
     actAs(staff);

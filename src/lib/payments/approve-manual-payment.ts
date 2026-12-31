@@ -50,6 +50,9 @@ class ReviewError extends Error {
   }
 }
 
+const LATE_REASON = 'Tu compra ya no estaba disponible cuando enviaste el comprobante.';
+const LATE_MESSAGE = 'Pago confirmado. La compra ya no estaba disponible: creamos la devolución.';
+
 const RESOLVED_AS: Record<string, string> = { approved: 'aprobó', completed: 'aprobó', rejected: 'rechazó' };
 
 type Tx = Prisma.TransactionClient;
@@ -148,6 +151,18 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'confirmed' } });
       }
 
+      /** Confirma que el dinero llegó, pero no da nada a cambio: se devuelve */
+      const refundInstead = async (reason: string, detail: Record<string, unknown>, message: string) => {
+        await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });
+        await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'released' } });
+        await createRefund(tx, { transactionId: transaction.id, reason, actor: reviewer });
+        await recordAudit(
+          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: [], amount: transaction.amount, ...detail, ...repeated } },
+          tx,
+        );
+        return { kind: 'refund' as const, transaction, message };
+      };
+
       if (transaction.transaction_type === 'raffle_ticket' && transaction.raffle_id) {
         const requested = Number(metadata.tickets_requested ?? 1);
         const tickets = Number.isInteger(requested) && requested > 0 ? requested : 1;
@@ -155,17 +170,8 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         // Bloqueado: el proceso automático no puede cambiar el estado mientras se decide
         await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${transaction.raffle_id}::uuid FOR UPDATE`;
         const raffle = await tx.raffles.findUnique({ where: { id: transaction.raffle_id }, select: { status: true, entry_mode: true, title: true } });
-        if (raffle?.status === 'canceled') {
-          // Confirma que el dinero llegó: no hay boletos, se devuelve
-          await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });
-          await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'released' } });
-          await createRefund(tx, { transactionId: transaction.id, reason: `Se canceló el sorteo "${raffle.title}".`, actor: reviewer });
-          await recordAudit(
-            { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: [], amount: transaction.amount, raffle_canceled: true, ...repeated } },
-            tx,
-          );
-          return { kind: 'refund' as const, transaction, message: 'Pago confirmado. Como el sorteo se canceló, creamos la devolución.' };
-        }
+        if (raffle?.status === 'canceled') return refundInstead(`Se canceló el sorteo "${raffle.title}".`, { raffle_canceled: true }, 'Pago confirmado. Como el sorteo se canceló, creamos la devolución.');
+        if (transaction.is_late) return refundInstead(LATE_REASON, { late: true }, LATE_MESSAGE);
         if (!raffle || !['active', 'verifying'].includes(raffle.status)) {
           throw new ReviewError('El sorteo ya no está activo, así que no se pueden emitir boletos. Rechaza el pago e indica si el dinero llegó para crear la devolución.');
         }
@@ -217,6 +223,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
       }
 
       if (transaction.transaction_type === 'subscription') {
+        if (transaction.is_late) return refundInstead(LATE_REASON, { late: true }, LATE_MESSAGE);
         const planId = typeof metadata.plan_id === 'string' ? metadata.plan_id : null;
         const plan = planId ? await tx.plans.findUnique({ where: { id: planId } }) : null;
         if (!plan) throw new ReviewError('El plan asociado a este pago ya no existe');
@@ -331,7 +338,7 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
       type: 'error',
       actionUrl: `/app/pagos/${transaction.id}`,
       email: 'essential',
-      dedupeKey: `payment-rejected:${transaction.id}`,
+      dedupeKey: `payment-rejected:${transaction.id}:${transaction.submitted_at?.toISOString() ?? ''}`,
     });
 
     await recordAudit(

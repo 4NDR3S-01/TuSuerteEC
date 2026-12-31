@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { recordAudit, type Actor } from '../audit';
 import { notifyMany } from '../notify';
+import { inProgress } from '../payments/purchase';
 import { NOT_EXCLUDED } from './exclude';
 import { createRefund } from '../refunds/service';
 
@@ -16,7 +17,7 @@ export async function raffleAudience(tx: Tx, raffleId: string): Promise<string[]
   const [entries, payments] = await Promise.all([
     tx.raffle_entries.findMany({ where: { raffle_id: raffleId, excluded_at: null }, distinct: ['user_id'], select: { user_id: true } }),
     tx.payment_transactions.findMany({
-      where: { raffle_id: raffleId, status: { in: ['pending', 'approved', 'completed'] }, ...NOT_EXCLUDED },
+      where: { raffle_id: raffleId, OR: [{ status: { in: ['approved', 'completed'] } }, ...inProgress(new Date()).OR], ...NOT_EXCLUDED },
       distinct: ['user_id'],
       select: { user_id: true },
     }),

@@ -59,7 +59,7 @@ export async function loadRaffleHeader(id: string, role: string, now: Date): Pro
   const payments = await prisma.payment_transactions.groupBy({ by: ['status'], where: { raffle_id: id }, _count: true });
   const countOf = (...statuses: string[]) => payments.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row._count, 0);
   const pending = countOf('pending');
-  const untouched = raffle._count.raffle_entries === 0 && countOf('pending', 'approved', 'completed') === 0;
+  const untouched = raffle._count.raffle_entries === 0 && countOf('awaiting', 'pending', 'approved', 'completed') === 0;
 
   const tabs: RaffleHeader['tabs'] = [{ key: 'resumen', label: 'Resumen' }];
   if (can(role, 'payments.review')) tabs.push({ key: 'pagos', label: 'Pagos', ...(pending > 0 ? { count: pending } : {}) });

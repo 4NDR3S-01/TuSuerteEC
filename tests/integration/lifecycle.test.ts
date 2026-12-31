@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
 import { createRaffle as createRaffleAction, setRaffleStatus, updateRaffle, type RaffleInput } from '../../src/lib/actions/admin';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { buyTickets } from './purchases';
 import { approveManualPayment, rejectManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { computeEntriesHash } from '../../src/lib/raffle/draw-algorithm';
 import { createRaffleEntries, type EntrySource } from '../../src/lib/raffle/entries';
@@ -41,7 +41,7 @@ describe('fin de la venta y revisión de pagos', () => {
     const method = await createPaymentMethod();
     expect(await advanceRaffle(raffle.id, closing)).toBe('verifying');
     actAs(buyer);
-    const result = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    const result = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     expect(result.success).toBe(false);
     expect(await prisma.payment_transactions.count()).toBe(0);
   });
@@ -50,7 +50,7 @@ describe('fin de la venta y revisión de pagos', () => {
     const { raffle, buyer, closing } = await readyRaffle({ min_tickets: 3 }, 2);
     const method = await createPaymentMethod();
     actAs(buyer);
-    const request = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    const request = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     await advanceRaffle(raffle.id, closing);
     expect(await advanceRaffle(raffle.id, closing)).toBe('waiting_review');
     actAs(await createUser('staff'));
@@ -65,7 +65,7 @@ describe('fin de la venta y revisión de pagos', () => {
     const { raffle, buyer, closing } = await readyRaffle();
     const method = await createPaymentMethod();
     actAs(buyer);
-    await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     await advanceAllRaffles(closing);
     const teamNotices = () => prisma.notifications.count({ where: { user_id: { in: [admin.id, staff.id] }, dedupe_key: { startsWith: 'review-late' } } });
     expect(await teamNotices()).toBe(0);
@@ -85,7 +85,7 @@ describe('fin de la venta y revisión de pagos', () => {
       await sell(raffle.id, buyer.id, 1);
       const [purchase] = await Promise.all([
         wait(Math.max(0, raffle.end_date!.getTime() - Date.now() - i * 2)).then(() =>
-          createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 })),
+          buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 })),
         wait(Math.max(0, raffle.end_date!.getTime() - Date.now())).then(async () => {
           // El temporizador puede despertar una fracción antes de la hora
           while ((await advanceRaffle(raffle.id, new Date())) === 'none') await wait(1);
@@ -336,7 +336,7 @@ describe('publicación y cambios', () => {
     const { raffle, buyer, closing } = await readyRaffle();
     const method = await createPaymentMethod();
     actAs(buyer);
-    const request = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    const request = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     await advanceAllRaffles(closing);
     actAs(await createUser('staff'));
     await rejectManualPayment({ transactionId: request.transactionId as string, rejectionReason: 'No llegó', moneyReceived: false });

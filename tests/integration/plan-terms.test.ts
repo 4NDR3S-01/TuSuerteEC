@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
 import { updatePlan, type PlanInput } from '../../src/lib/actions/admin';
-import { createPlanManualPayment } from '../../src/lib/actions/subscriptions';
+import { buyPlan } from './purchases';
 import { approveManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { enrollActiveSubscribersInRaffle } from '../../src/lib/raffle/entries';
 import { processSubscriptions } from '../../src/lib/subscriptions/lifecycle';
@@ -16,7 +16,7 @@ async function setup() {
   const plan = await prisma.plans.create({ data: { ...BASE, benefits: BASE.benefits! } });
   const request = async () => {
     actAs(buyer);
-    expect((await createPlanManualPayment(plan.id, { paymentMethodId: method.id, reference: uniqueReference() })).success).toBe(true);
+    expect((await buyPlan(plan.id, { paymentMethodId: method.id, reference: uniqueReference() })).success).toBe(true);
     return prisma.payment_transactions.findFirstOrThrow({ where: { status: 'pending' } });
   };
   const edit = async (changes: Partial<PlanInput>) => {

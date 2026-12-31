@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SignOutButton } from "../../../components/auth/sign-out-button";
 import { ContactLine } from "../../../components/legal/legal-page";
+import { PurchaseSteps } from "../../../components/payments/purchase-steps";
 import { RefundCard } from "../../../components/payments/refund-card";
 import { PrizeClaim } from "../../../components/raffles/prize-claim";
 import { Card, Notice } from "../../../components/ui/kit";
@@ -10,6 +11,7 @@ import { getRedirectPath } from "../../../lib/auth/roles";
 import { suspensionReason } from "../../../lib/auth/suspension";
 import { prisma } from "../../../lib/db";
 import { formatDateTime, formatPrice, plural } from "../../../lib/format";
+import { PURCHASE_SELECT, toPurchase } from "../../../lib/payments/purchase";
 import { loadOpenPrizes } from "../../../lib/queries/participations";
 import { ownRefund } from "../../../lib/refunds/own";
 
@@ -23,7 +25,7 @@ export default async function SuspendedAccountPage() {
   if (!user.suspension) redirect(getRedirectPath(user.role));
 
   const mine = { user_id: user.id };
-  const [prizes, refunds, entries, pending] = await Promise.all([
+  const [prizes, refunds, entries, pending, unfinished] = await Promise.all([
     loadOpenPrizes(user.id, new Date()),
     prisma.refunds.findMany({ where: { ...mine, status: { in: ["requested", "ready"] } }, orderBy: { created_at: "asc" } }),
     prisma.raffle_entries.findMany({
@@ -35,6 +37,12 @@ export default async function SuspendedAccountPage() {
       where: { ...mine, status: "pending" },
       orderBy: { created_at: "asc" },
       select: { id: true, amount: true, currency: true, raffles: { select: { title: true } } },
+    }),
+    // También las vencidas hace poco: pudo transferir antes de la suspensión
+    prisma.payment_transactions.findMany({
+      where: { ...mine, status: { in: ["awaiting", "expired"] }, expires_at: { gt: new Date(Date.now() - 30 * 86_400_000) } },
+      orderBy: { created_at: "asc" },
+      select: PURCHASE_SELECT,
     }),
   ]);
   const raffles = Array.from(new Map(entries.map((entry) => [entry.raffles.id, entry.raffles])).values()).map((raffle) => ({
@@ -73,6 +81,13 @@ export default async function SuspendedAccountPage() {
           </ul>
         )}
       </Card>
+
+      {unfinished.length > 0 && (
+        <Card className="space-y-8 p-5 sm:p-6">
+          <h2 className="text-lg font-bold">¿Ya habías transferido?</h2>
+          {unfinished.map((row) => <PurchaseSteps key={row.id} purchase={toPurchase(row)} proofOnly />)}
+        </Card>
+      )}
 
       {pending.length > 0 && (
         <Notice tone="warning" title="Pagos en revisión">

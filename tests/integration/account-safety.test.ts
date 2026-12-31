@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { buyTickets } from './purchases';
 import { deletePlan, deleteUser, suspendUser, updateUserRole } from '../../src/lib/actions/admin';
-import { createPlanManualPayment } from '../../src/lib/actions/subscriptions';
+import { buyPlan } from './purchases';
+import { startPlanPurchaseAction, startRafflePurchaseAction } from '../../src/lib/actions/purchases';
 import { approveManualPayment } from '../../src/lib/payments/approve-manual-payment';
 
 beforeEach(resetDatabase);
@@ -16,7 +17,7 @@ describe('eliminar una cuenta mientras envía un pago', () => {
     for (let i = 0; i < 60; i += 1) {
       const buyer = await createUser();
       actAs(buyer);
-      const purchase = createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+      const purchase = startRafflePurchaseAction(raffle.id, { paymentMethodId: method.id, tickets: 1 });
       await wait(i % 20);
       actAs(admin);
       const [payment, deletion] = await Promise.all([purchase, deleteUser(buyer.id)]);
@@ -32,7 +33,7 @@ describe('eliminar una cuenta mientras envía un pago', () => {
     for (let i = 0; i < 30; i += 1) {
       const buyer = await createUser();
       actAs(buyer);
-      const purchase = createPlanManualPayment(plan.id, { paymentMethodId: method.id, reference: uniqueReference() });
+      const purchase = startPlanPurchaseAction(plan.id, { paymentMethodId: method.id });
       await wait(i % 15);
       actAs(admin);
       const [payment, deletion] = await Promise.all([purchase, deleteUser(buyer.id)]);
@@ -90,7 +91,7 @@ describe('registros de dinero y de sorteos', () => {
   it('no elimina a quien revisó un pago y lo explica; se conserva quién lo revisó', async () => {
     const [admin, staff, buyer, method, raffle] = [await createUser('admin'), await createUser('staff'), await createUser(), await createPaymentMethod(), await createRaffle()];
     actAs(buyer);
-    const { transactionId } = await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    const { transactionId } = await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     actAs(staff);
     expect((await approveManualPayment({ transactionId: transactionId as string })).success).toBe(true);
     actAs(admin);
@@ -110,7 +111,7 @@ describe('registros de dinero y de sorteos', () => {
     for (let i = 0; i < 20; i += 1) {
       const [buyer, plan] = [await createUser(), await prisma.plans.create({ data: { name: 'Básico', price: 5 } })];
       actAs(buyer);
-      const purchase = createPlanManualPayment(plan.id, { paymentMethodId: method.id, reference: uniqueReference() });
+      const purchase = buyPlan(plan.id, { paymentMethodId: method.id, reference: uniqueReference() });
       await wait(i % 15);
       actAs(admin);
       const [payment, deletion] = await Promise.all([purchase, deletePlan(plan.id)]);

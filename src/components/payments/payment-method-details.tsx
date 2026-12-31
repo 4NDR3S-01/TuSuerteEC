@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Copy, Landmark, QrCode } from 'lucide-react';
-import type { PaymentMethod } from '../../lib/payments/types';
+import type { PaymentAccount } from '../../lib/payments/purchase';
 import { formatPrice } from '../../lib/raffle/labels';
 
 function CopyValue({ label, value }: { label: string; value?: string | null }) {
@@ -35,7 +35,7 @@ function CopyValue({ label, value }: { label: string; value?: string | null }) {
 }
 
 /** Datos para transferir o escanear, con el monto exacto a pagar */
-export function PaymentMethodDetails({ method, amount, currency = 'USD' }: { method: PaymentMethod; amount: number; currency?: string }) {
+export function PaymentMethodDetails({ method, amount, currency = 'USD' }: { method: PaymentAccount; amount: number; currency?: string }) {
   const manual = method.config?.manual;
   const qr = method.config?.qr;
 

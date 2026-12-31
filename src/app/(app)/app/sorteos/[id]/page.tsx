@@ -5,6 +5,9 @@ import { ArrowLeft, Clock, Sparkles, Trophy } from 'lucide-react';
 import { prisma } from '../../../../../lib/db';
 import { requirePageUser } from '../../../../../lib/auth/get-user';
 import { can } from '../../../../../lib/auth/roles';
+import { PURCHASE_SELECT, awaitingProof, toPurchase } from '../../../../../lib/payments/purchase';
+import { ticketsHeldOrPending } from '../../../../../lib/raffle/entries';
+import { PurchaseSteps } from '../../../../../components/payments/purchase-steps';
 import { TEAM_CANNOT_BUY } from '../../../../../lib/payments/requests';
 import { fetchActivePaymentMethods } from '../../../../../lib/payments/server';
 import { getPublicRaffle } from '../../../../../lib/queries/public';
@@ -28,7 +31,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
   const raffle = await getPublicRaffle(id);
   if (!raffle) notFound();
 
-  const [entries, pending, favorite, subscription, paymentMethods, referral] = await Promise.all([
+  const [entries, pending, favorite, subscription, paymentMethods, referral, unfinished, held] = await Promise.all([
     prisma.raffle_entries.findMany({
       where: { raffle_id: raffle.id, user_id: user.id },
       orderBy: { ticket_number: 'asc' },
@@ -47,12 +50,11 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
     }),
     fetchActivePaymentMethods('raffles'),
     prisma.profiles.findUnique({ where: { id: user.id }, select: { referral_code: true } }),
+    prisma.payment_transactions.findFirst({ where: { raffle_id: raffle.id, user_id: user.id, ...awaitingProof(new Date()) }, select: PURCHASE_SELECT }),
+    ticketsHeldOrPending(prisma, raffle.id, user.id),
   ]);
 
-  const pendingTickets = pending
-    .filter((payment) => payment.status === 'pending')
-    .reduce((sum, payment) => sum + (Number((payment.metadata as { tickets_requested?: number } | null)?.tickets_requested) || 1), 0);
-  const remainingAllowance = raffle.max_entries_per_user ? Math.max(0, raffle.max_entries_per_user - entries.length - pendingTickets) : null;
+  const remainingAllowance = raffle.max_entries_per_user ? Math.max(0, raffle.max_entries_per_user - held.entries - held.pendingTickets) : null;
 
   const category = prizeCategory(raffle.prize_category);
   const state = publicState(raffle, new Date());
@@ -101,7 +103,9 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
 
             <GoalProgress percent={raffle.goal_percent} rule={{ postponeDays: raffle.postpone_days, postponed: raffle.postponed_count > 0 }} />
 
-            {isOpen && !can(user.role, 'raffles.participate') ? (
+            {!isOpen && unfinished ? (
+              <PurchaseSteps purchase={toPurchase(unfinished)} existing />
+            ) : isOpen && !can(user.role, 'raffles.participate') ? (
               <Notice tone="info">{TEAM_CANNOT_BUY}</Notice>
             ) : isOpen ? (
               <>
@@ -118,10 +122,10 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
                 {sellsTickets ? (
                   <RafflePurchasePanel
                     raffleId={raffle.id}
-                    raffleTitle={raffle.title}
                     ticketPrice={raffle.ticket_price ?? 0}
                     remainingAllowance={remainingAllowance}
                     paymentMethods={paymentMethods}
+                    current={unfinished && toPurchase(unfinished)}
                   />
                 ) : (
                   !subscription && <ButtonLink href="/app/planes" block>Elegir un plan</ButtonLink>

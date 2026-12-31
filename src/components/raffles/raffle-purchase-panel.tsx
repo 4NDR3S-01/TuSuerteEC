@@ -1,26 +1,25 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { CheckCircle2, Loader2, Minus, Plus, Tag, X } from 'lucide-react';
-import { createManualTransferPayment, previewRaffleDiscount } from '../../app/(app)/app/sorteos/[id]/actions';
-import { uploadFile } from '../../lib/upload-client';
+import { Loader2, Minus, Plus, Tag, X } from 'lucide-react';
+import { previewRaffleDiscount } from '../../app/(app)/app/sorteos/[id]/actions';
+import { startRafflePurchaseAction, type PurchaseResult } from '../../lib/actions/purchases';
+import type { Purchase } from '../../lib/payments/purchase';
 import type { PaymentMethod } from '../../lib/payments/types';
 import { formatPrice } from '../../lib/raffle/labels';
-import { PaymentMethodDetails } from '../payments/payment-method-details';
-import { ReceiptInput } from '../payments/receipt-input';
-import { Button, ButtonLink, Field, Input, Notice } from '../ui/kit';
+import { PurchaseSteps } from '../payments/purchase-steps';
+import { Button, Input, Notice } from '../ui/kit';
 import { cn } from '../../lib/utils';
 import { plural } from '@/lib/format';
 
 type Props = {
   raffleId: string;
-  raffleTitle: string;
   ticketPrice: number;
   /** Boletos que todavía puede pedir (null = sin límite) */
   remainingAllowance: number | null;
   paymentMethods: PaymentMethod[];
+  /** Compra sin terminar en este sorteo */
+  current?: Purchase | null;
 };
 
 const MAX_PER_REQUEST = 100;
@@ -31,39 +30,28 @@ function cents(value: number) {
 }
 
 /**
- * Compra de boletos en tres pasos: cantidad (con descuento), pago y comprobante.
- * El total que ve la persona lo recalcula el servidor; si no coincide, la solicitud se rechaza.
+ * Compra de boletos: cantidad, descuento y método. Al continuar, la compra queda registrada y siguen sus pasos.
+ * El total que ve la persona lo recalcula el servidor; si no coincide, no se registra.
  */
-export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remainingAllowance, paymentMethods }: Props) {
-  const router = useRouter();
+export function RafflePurchasePanel({ raffleId, ticketPrice, remainingAllowance, paymentMethods, current = null }: Props) {
   const maxTickets = Math.max(0, Math.min(MAX_PER_REQUEST, remainingAllowance ?? MAX_PER_REQUEST));
-  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [tickets, setTickets] = useState(Math.min(1, maxTickets));
   const [codeInput, setCodeInput] = useState('');
   const [discount, setDiscount] = useState<{ code: string; discount: number; total: number; label: string; tickets: number } | null>(null);
   const [discountError, setDiscountError] = useState<string | null>(null);
   const [checkingCode, setCheckingCode] = useState(false);
   const [methodId, setMethodId] = useState(paymentMethods[0]?.id ?? '');
-  const [reference, setReference] = useState('');
-  const [notes, setNotes] = useState('');
-  const [receipt, setReceipt] = useState<File | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ amount: number; tickets: number } | null>(null);
+  const [open, setOpen] = useState<{ purchase: Purchase; existing: boolean } | null>(current ? { purchase: current, existing: true } : null);
 
-  const method = paymentMethods.find((item) => item.id === methodId) ?? null;
-  const subtotal = (cents(ticketPrice) * tickets) / 100;
+    const subtotal = (cents(ticketPrice) * tickets) / 100;
   // Un descuento calculado para otra cantidad de boletos ya no es válido
   const activeDiscount = discount && discount.tickets === tickets ? discount : null;
   const total = activeDiscount ? activeDiscount.total : subtotal;
-  const requiresProof = method
-    ? method.type === 'manual_transfer'
-      ? method.config?.manual?.requiresProof ?? true
-      : method.config?.qr?.requiresProof ?? true
-    : true;
-
   const quickPicks = useMemo(() => QUICK_PICKS.filter((value) => value <= maxTickets), [maxTickets]);
+
+  if (open) return <PurchaseSteps key={open.purchase.id} purchase={open.purchase} existing={open.existing} onChange={() => setOpen(null)} />;
 
   if (maxTickets === 0) {
     return (
@@ -75,21 +63,6 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
 
   if (paymentMethods.length === 0) {
     return <Notice tone="warning">Por ahora no hay métodos de pago disponibles para sorteos. Vuelve a intentarlo más tarde.</Notice>;
-  }
-
-  if (done) {
-    return (
-      <div className="space-y-4 text-center">
-        <CheckCircle2 className="mx-auto size-12 text-[color:var(--success)]" aria-hidden />
-        <div>
-          <p className="text-lg font-bold">Recibimos tu solicitud</p>
-          <p className="mt-1 text-sm text-[color:var(--muted-foreground)]">
-            {plural(done.tickets, 'boleto')} por {formatPrice(done.amount)}. Te avisaremos cuando verifiquemos el pago; tus números aparecerán en &quot;Mis boletos&quot;.
-          </p>
-        </div>
-        <ButtonLink href="/app/participaciones" block>Ver mis boletos y pagos</ButtonLink>
-      </div>
-    );
   }
 
   const applyCode = async () => {
@@ -106,60 +79,19 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
     setDiscount({ code: result.code, discount: result.discount, total: result.total, label: result.label, tickets });
   };
 
-  const submit = async () => {
+  /** Registra la compra: solo después se muestran los datos de la cuenta */
+  const start = async () => {
     setError(null);
-    if (!method) return setError('Elige un método de pago.');
-    if (reference.trim().length < 3) return setError('Ingresa el número de comprobante o de transacción.');
-    if (requiresProof && !receipt) return setError('Adjunta la foto o el PDF del comprobante.');
-    if (!confirmed) return setError(`Confirma que pagaste exactamente ${formatPrice(total)}.`);
-
     setSubmitting(true);
-    try {
-      const receiptUrl = receipt ? await uploadFile(receipt, 'payment-receipts') : undefined;
-      const result = await createManualTransferPayment(raffleId, {
-        paymentMethodId: method.id,
-        reference: reference.trim(),
-        notes: notes.trim() || undefined,
-        receiptUrl,
-        tickets,
-        amount: total,
-        discountCode: activeDiscount?.code,
-      });
-      if (!result.success) {
-        setError(result.error ?? 'No pudimos registrar tu pago.');
-        return;
-      }
-      setDone({ amount: result.amount ?? total, tickets });
-      router.refresh();
-    } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'No pudimos subir el comprobante.');
-    } finally {
-      setSubmitting(false);
-    }
+    const result = await startRafflePurchaseAction(raffleId, { paymentMethodId: methodId, tickets, amount: total, discountCode: activeDiscount?.code })
+      .catch(() => ({ success: false, error: 'No hay conexión. Vuelve a intentarlo.' }) as PurchaseResult);
+    setSubmitting(false);
+    if (!result.success || !result.purchase) return setError(result.error ?? 'No pudimos registrar tu compra.');
+    setOpen({ purchase: result.purchase, existing: Boolean(result.existing) });
   };
 
   return (
-    <div className="space-y-5">
-      <ol className="grid grid-cols-3 gap-2 text-xs font-semibold" aria-label="Pasos de la compra">
-        {['Boletos', 'Pago', 'Comprobante'].map((label, index) => (
-          <li
-            key={label}
-            aria-current={step === index + 1 ? 'step' : undefined}
-            className={cn(
-              'rounded-lg border px-2 py-2 text-center',
-              step === index + 1
-                ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] text-[color:var(--accent-text)]'
-                : step > index + 1
-                  ? 'border-[color:var(--success)]/30 text-[color:var(--success)]'
-                  : 'border-[color:var(--border)] text-[color:var(--muted-foreground)]',
-            )}
-          >
-            {index + 1}. {label}
-          </li>
-        ))}
-      </ol>
-
-      {step === 1 && (
+    <div>
         <div className="space-y-5">
           <div>
             <p id="tickets-label" className="text-sm font-semibold">¿Cuántos boletos quieres?</p>
@@ -234,12 +166,6 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
             <div className="flex justify-between border-t border-[color:var(--border)] pt-2 text-base font-bold"><dt>Total a pagar</dt><dd className="tabular-nums">{formatPrice(total)}</dd></div>
           </dl>
 
-          <Button size="lg" block onClick={() => setStep(2)}>Continuar al pago</Button>
-        </div>
-      )}
-
-      {step === 2 && method && (
-        <div className="space-y-5">
           {paymentMethods.length > 1 && (
             <fieldset className="space-y-2">
               <legend className="text-sm font-semibold">Método de pago</legend>
@@ -262,42 +188,10 @@ export function RafflePurchasePanel({ raffleId, raffleTitle, ticketPrice, remain
               </div>
             </fieldset>
           )}
-          <PaymentMethodDetails method={method} amount={total} currency={method.config?.currency ?? 'USD'} />
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setStep(1)}>Atrás</Button>
-            <Button className="flex-1" onClick={() => setStep(3)}>Ya pagué, subir comprobante</Button>
-          </div>
+          {error && <p role="alert" className="text-sm font-medium text-[color:var(--danger)]">{error}</p>}
+          <Button size="lg" block onClick={start} disabled={submitting}>{submitting && <Loader2 className="animate-spin" aria-hidden />} Continuar al pago</Button>
+          <p className="text-xs text-[color:var(--muted-foreground)]">Guardamos tu compra y te mostramos la cuenta para transferir.</p>
         </div>
-      )}
-
-      {step === 3 && method && (
-        <div className="space-y-4">
-          {error && <Notice tone="danger">{error}</Notice>}
-          <Field label="Número de comprobante o transacción" htmlFor="payment-reference" hint="Aparece en el comprobante de tu banco o app" required>
-            <Input id="payment-reference" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={60} autoComplete="off" />
-          </Field>
-          <ReceiptInput file={receipt} onChange={setReceipt} required={requiresProof} />
-          <Field label="Nota para el equipo" htmlFor="payment-notes" hint="Opcional, por ejemplo: pagué desde la cuenta de un familiar">
-            <textarea id="payment-notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={500} rows={2} className="w-full rounded-xl border border-[color:var(--border-strong)] bg-[color:var(--card)] px-4 py-3 text-sm" />
-          </Field>
-          <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5 size-4 accent-[color:var(--accent)]" />
-            <span>
-              Confirmo que pagué exactamente <strong>{formatPrice(total)}</strong> por {plural(tickets, 'boleto')} de &quot;{raffleTitle}&quot;.
-            </span>
-          </label>
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setStep(2)} disabled={submitting}>Atrás</Button>
-            <Button className="flex-1" onClick={submit} disabled={submitting}>
-              {submitting && <Loader2 className="animate-spin" aria-hidden />}
-              {submitting ? 'Enviando…' : 'Enviar para verificación'}
-            </Button>
-          </div>
-          <p className="text-xs text-[color:var(--muted-foreground)]">
-            Al enviar aceptas las <Link href="/bases" target="_blank" className="underline">bases</Link>. Si el sorteo cierra antes de verificar tu pago, te devolvemos el dinero.
-          </p>
-        </div>
-      )}
     </div>
   );
 }

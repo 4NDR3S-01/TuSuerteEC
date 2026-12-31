@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { buyTickets } from './purchases';
 import { cancelRaffleAction, pauseRaffle, resumeRaffle } from '../../src/lib/actions/raffle-control';
 import { getPublicRaffle, listPublicRaffles } from '../../src/lib/queries/public';
 import { formatDateTime } from '../../src/lib/format';
@@ -57,7 +57,7 @@ describe('pausar', () => {
 
     const later = new Date(raffle.end_date!.getTime() + 1000);
     expect(await advanceRaffle(raffle.id, later)).toBe('none');
-    const buy = () => createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
+    const buy = () => buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 });
     actAs(buyer);
     expect((await buy()).error).toMatch(/pausa/);
 

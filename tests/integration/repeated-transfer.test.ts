@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase } from './helpers';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
+import { buyTickets } from './purchases';
 import { approveManualPayment, rejectManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { loadPayments } from '../../src/lib/queries/operations';
 
@@ -11,7 +11,7 @@ async function setup() {
   const [staff, buyer, method, raffle] = [await createUser('staff'), await createUser(), await createPaymentMethod(), await createRaffle()];
   const buy = (reference: string, options: { methodId?: string; receiptUrl?: string } = {}) => {
     actAs(buyer);
-    return createManualTransferPayment(raffle.id, { paymentMethodId: options.methodId ?? method.id, reference, receiptUrl: options.receiptUrl, tickets: 1 });
+    return buyTickets(raffle.id, { paymentMethodId: options.methodId ?? method.id, reference, receiptUrl: options.receiptUrl, tickets: 1 });
   };
   const receipt = async (sha256: string) => {
     const name = `${randomUUID()}.png`;

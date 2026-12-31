@@ -5,6 +5,7 @@ import { requirePagePermission } from '@/lib/auth/get-user';
 import { prisma, toPlain } from '@/lib/db';
 import { isUuid } from '@/lib/queries/page';
 import { toRaffleForm } from '@/lib/raffle/form';
+import { inProgress } from '@/lib/payments/purchase';
 import { getRaffleSettings } from '@/lib/settings';
 import { RaffleEditForm } from '@/components/admin/raffle-form/edit-form';
 
@@ -20,7 +21,7 @@ export default async function EditRafflePage({ params }: { params: Promise<{ id:
     getRaffleSettings(),
     prisma.raffle_entries.count({ where: { raffle_id: id } }),
     prisma.raffle_entries.count({ where: { raffle_id: id, entry_source: 'manual_purchase' } }),
-    prisma.payment_transactions.count({ where: { raffle_id: id, status: { in: ['pending', 'approved', 'completed'] } } }),
+    prisma.payment_transactions.count({ where: { raffle_id: id, OR: [{ status: { in: ['approved', 'completed'] } }, ...inProgress(new Date()).OR] } }),
   ]);
   return (
     <div className="space-y-6">

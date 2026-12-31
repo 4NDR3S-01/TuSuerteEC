@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createPaymentMethod, createRaffle, createUser, prisma, resetDatabase, uniqueReference } from './helpers';
-import { createManualTransferPayment } from '../../src/app/(app)/app/sorteos/[id]/actions';
-import { createPlanManualPayment } from '../../src/lib/actions/subscriptions';
+import { buyTickets } from './purchases';
+import { buyPlan } from './purchases';
 import { processFavoriteReminders } from '../../src/lib/marketing/favorites';
 import { approveManualPayment, rejectManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { enrollActiveSubscribersInRaffle } from '../../src/lib/raffle/entries';
@@ -65,7 +65,7 @@ describe('vencimiento de planes', () => {
     expect(await titles(user.id)).toHaveLength(1);
     const method = await createPaymentMethod();
     actAs(user);
-    await createPlanManualPayment(plan.id, { paymentMethodId: method.id, reference: uniqueReference() });
+    await buyPlan(plan.id, { paymentMethodId: method.id, reference: uniqueReference() });
     actAs(await createUser('staff'));
     const payment = await prisma.payment_transactions.findFirstOrThrow();
     expect((await approveManualPayment({ transactionId: payment.id })).success).toBe(true);
@@ -80,7 +80,7 @@ describe('vencimiento de planes', () => {
     const { user, plan } = await subscribe({ end: at(5 * DAY) });
     const method = await createPaymentMethod();
     actAs(user);
-    await createPlanManualPayment(plan.id, { paymentMethodId: method.id, reference: uniqueReference() });
+    await buyPlan(plan.id, { paymentMethodId: method.id, reference: uniqueReference() });
     await processSubscriptions(NOW);
     expect(await titles(user.id)).toEqual(['Pago recibido']);
   });
@@ -129,7 +129,7 @@ describe('cambio de plan', () => {
   const buy = async (user: { id: string; role: string }, planId: string) => {
     const method = (await prisma.payment_methods.findFirst()) ?? (await createPaymentMethod());
     actAs(user);
-    expect((await createPlanManualPayment(planId, { paymentMethodId: method.id, reference: uniqueReference() })).error).toBeUndefined();
+    expect((await buyPlan(planId, { paymentMethodId: method.id, reference: uniqueReference() })).error).toBeUndefined();
     const { id } = await prisma.payment_transactions.findFirstOrThrow({ where: { status: 'pending' } });
     actAs(await createUser('staff'));
     return approveManualPayment({ transactionId: id });
@@ -206,7 +206,7 @@ describe('avisos', () => {
     const raffle = await createRaffle();
     for (const review of ['approve', 'reject']) {
       actAs(user);
-      expect((await createManualTransferPayment(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 })).success).toBe(true);
+      expect((await buyTickets(raffle.id, { paymentMethodId: method.id, reference: uniqueReference(), tickets: 1 })).success).toBe(true);
       const { id } = await prisma.payment_transactions.findFirstOrThrow({ where: { status: 'pending' } });
       actAs(staff);
       const result = review === 'approve'

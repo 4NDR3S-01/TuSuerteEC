@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 
-const INACTIVITY_TIMEOUT = 30 * 60 * 1000; // 30 minutos en milisegundos
+/** Dos horas: para pagar, la persona sale a la app de su banco. */
+const INACTIVITY_TIMEOUT = 2 * 60 * 60 * 1000;
 
 export function useSessionTimeout() {
   const router = useRouter();

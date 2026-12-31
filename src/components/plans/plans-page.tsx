@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CalendarCheck2, Check, Clock, Sparkles } from 'lucide-react';
 import ManualSubscriptionModal from '../payments/manual-subscription-modal';
 import type { PaymentMethod } from '../../lib/payments/types';
-import { formatDate, formatPrice } from '../../lib/raffle/labels';
+import type { Purchase } from '../../lib/payments/purchase';
+import { formatDate, formatDateTime, formatPrice } from '../../lib/raffle/labels';
 import { Badge, Button, Card, Notice, SectionHeader } from '../ui/kit';
 
 type Plan = {
@@ -26,11 +28,13 @@ type Props = {
   /** Cuándo empieza lo que se compre ahora, si ya hay un plan pagado */
   startsAt: string | null;
   upcoming: Array<{ id: string; name: string; start: string; end: string }>;
+  /** Compra de un plan sin terminar */
+  unfinished: { planId: string; purchase: Purchase } | null;
   hasPendingRequest: boolean;
   paymentMethods: PaymentMethod[];
 };
 
-export function PlansPage({ plans, activeSubscription, startsAt, upcoming, hasPendingRequest, paymentMethods }: Props) {
+export function PlansPage({ plans, activeSubscription, startsAt, upcoming, unfinished, hasPendingRequest, paymentMethods }: Props) {
   const router = useRouter();
   const [selected, setSelected] = useState<Plan | null>(null);
 
@@ -46,6 +50,11 @@ export function PlansPage({ plans, activeSubscription, startsAt, upcoming, hasPe
       {upcoming.map((plan) => (
         <Notice key={plan.id} tone="info" icon={CalendarCheck2} title={`Tu plan ${plan.name} empieza el ${formatDate(plan.start)}`}>Ya está pagado. Termina el {formatDate(plan.end)}.</Notice>
       ))}
+      {unfinished && (
+        <Notice tone="warning" icon={Clock} title={`Termina tu compra: ${unfinished.purchase.concept}`}>
+          Sube el comprobante hasta el {formatDateTime(unfinished.purchase.expiresAt)}. <Link href={`/app/pagos/${unfinished.purchase.id}`} className="font-semibold underline">Continuar</Link>
+        </Notice>
+      )}
       {hasPendingRequest && (
         <Notice tone="warning" icon={Clock} title="Tienes una solicitud en revisión">
           Te avisaremos cuando verifiquemos tu pago. Mientras tanto no puedes enviar otra solicitud de plan.
@@ -98,6 +107,7 @@ export function PlansPage({ plans, activeSubscription, startsAt, upcoming, hasPe
           plan={selected}
           isRenewal={activeSubscription?.planId === selected.id}
           startsAt={startsAt}
+          current={unfinished?.planId === selected.id ? unfinished.purchase : null}
           paymentMethods={paymentMethods}
           onClose={() => setSelected(null)}
           onSuccess={() => {

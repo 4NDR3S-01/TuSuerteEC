@@ -28,7 +28,7 @@ const PAYMENT_FILTERS: Record<PaymentStatusFilter, Prisma.payment_transactionsWh
   pending: { status: 'pending' },
   approved: { status: { in: ['approved', 'completed'] } },
   rejected: { status: 'rejected' },
-  all: {},
+  all: { status: { in: ['pending', 'approved', 'completed', 'rejected'] } },
 };
 
 async function paymentRows(where: Prisma.payment_transactionsWhereInput, extra: Omit<Prisma.payment_transactionsFindManyArgs, 'where' | 'include' | 'select'> = {}) {
@@ -57,7 +57,7 @@ export async function loadPayments(params: { raffleId?: string; status?: Payment
   const { page, pages, skip, take } = pageRange(total, params.page);
   // El identificador desempata: sin él, una fila puede repetirse entre páginas
   const orderBy: Prisma.payment_transactionsOrderByWithRelationInput[] =
-    status === 'pending' ? [{ created_at: 'asc' }, { id: 'asc' }] : status === 'all' ? [{ created_at: 'desc' }, { id: 'asc' }] : [{ reviewed_at: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }];
+    status === 'pending' ? [{ submitted_at: { sort: 'asc', nulls: 'first' } }, { created_at: 'asc' }, { id: 'asc' }] : status === 'all' ? [{ created_at: 'desc' }, { id: 'asc' }] : [{ reviewed_at: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }];
   const [rows, selected] = await Promise.all([
     paymentRows(where, { orderBy, skip, take }),
     isUuid(params.selected) ? paymentRows({ id: params.selected }) : [],
@@ -65,7 +65,7 @@ export async function loadPayments(params: { raffleId?: string; status?: Payment
   const count = (...statuses: string[]) => grouped.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row._count, 0);
   return {
     rows, total, page, pages, selected: selected[0] ?? null,
-    counts: { pending: count('pending'), approved: count('approved', 'completed'), rejected: count('rejected'), all: grouped.reduce((sum, row) => sum + row._count, 0) },
+    counts: { pending: count('pending'), approved: count('approved', 'completed'), rejected: count('rejected'), all: count('pending', 'approved', 'completed', 'rejected') },
   };
 }
 
