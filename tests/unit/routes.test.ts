@@ -12,7 +12,7 @@ describe('direcciones de los paneles', () => {
     expect(new Set(sources).size).toBe(sources.length);
     for (const { source, destination, permanent } of REDIRECTS) {
       expect(permanent).toBe(false);
-      expect(pages, `${source} → ${destination}`).toContain(destination);
+      expect(pages, `${source} → ${destination}`).toContain(destination.split('?')[0]);
       expect(sources).not.toContain(destination);
       expect(pages, `${source} todavía es una página`).not.toContain(source);
     }

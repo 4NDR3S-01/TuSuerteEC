@@ -8,7 +8,9 @@ const MOVED: Record<string, string> = {
   '/administrador/pagos/metodos': '/administrador/ajustes/cobros',
   '/administrador/devoluciones': '/administrador/dinero/devoluciones',
   '/administrador/reportes': '/administrador/dinero/ingresos',
-  '/administrador/usuarios': '/administrador/personas/participantes',
+  '/administrador/usuarios': '/administrador/personas',
+  '/administrador/personas/participantes': '/administrador/personas?estado=participantes',
+  '/administrador/personas/equipo': '/administrador/personas?estado=equipo',
   '/administrador/ganadores': '/administrador/personas/ganadores',
   '/administrador/marketing': '/administrador/promocion/descuentos',
   '/administrador/planes': '/administrador/promocion/planes',
@@ -18,7 +20,6 @@ const MOVED: Record<string, string> = {
   '/administrador/cuenta': '/administrador/ajustes/cuenta',
   // Entrada de cada sección: su primera pestaña
   '/administrador/dinero': '/administrador/dinero/pagos',
-  '/administrador/personas': '/administrador/personas/participantes',
   '/administrador/promocion': '/administrador/promocion/descuentos',
   '/administrador/ajustes': '/administrador/ajustes/plazos',
   '/staff/eventos-vivo': '/staff/sorteos/transmisiones',

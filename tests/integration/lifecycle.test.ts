@@ -287,7 +287,7 @@ describe('publicación y cambios', () => {
     const raffle = await prisma.raffles.findFirstOrThrow();
     const buyer = await createUser();
     await sell(raffle.id, buyer.id, 1);
-    const notices = () => prisma.notifications.count({ where: { user_id: buyer.id, title: 'Cambio de fecha del sorteo' } });
+    const notices = () => prisma.notifications.count({ where: { user_id: buyer.id, title: 'Cambió un sorteo en el que participas' } });
     expect((await updateRaffle(raffle.id, input({ title: 'Otro título' }))).error).toBeNull();
     expect(await notices()).toBe(0);
     expect((await updateRaffle(raffle.id, input({ draw_date: new Date(start + 9 * DAY).toISOString() }))).error).toBeNull();

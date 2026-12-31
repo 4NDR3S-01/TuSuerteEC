@@ -97,7 +97,7 @@ async function main() {
   await staff.getByRole('heading', { name: 'Hoy', exact: true }).waitFor();
   assert((await staff.getByRole('link', { name: new RegExp(`Revisar: .*${TITLE}`) }).count()) === 0, 'El pago resuelto sale de la bandeja');
   await beto.reload();
-  await beto.locator('main').getByText('Tus boletos (1)').first().waitFor();
+  await beto.locator('main .panel-ticket').first().waitFor();
   console.log('✔ comprar y resolver el pago desde Hoy');
 
   // 3. Lo que el staff no debe recibir, ni siquiera dentro del HTML
@@ -193,7 +193,7 @@ async function main() {
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(`${BASE}/app/boletos?estado=terminados`);
   assert(new URL(guest.url()).searchParams.get('redirectTo') === '/app/boletos?estado=terminados', 'El enlace recuerda los filtros');
-  for (const path of ['/administrador/personas/participantes', '/administrador/dinero/pagos', '/administrador/sorteos', '/sorteos']) {
+  for (const path of ['/administrador/personas', '/administrador/dinero/pagos', '/administrador/sorteos', '/sorteos']) {
     const response = await admin.request.get(`${BASE}${path}?q=%00`);
     assert(response.status() === 200 && !(await response.text()).includes('No se pudo cargar'), `La búsqueda rara no rompe ${path}`);
   }

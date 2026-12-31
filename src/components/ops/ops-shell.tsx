@@ -65,7 +65,7 @@ export function OpsShell({ basePath, title, nav, counters, mainHrefs, children, 
   const mainItems = mainHrefs.map((href) => nav.find((item) => item.href === href)!);
 
   const sidebar = (
-    <nav aria-label={title} data-theme="dark" className="panel-side flex h-full flex-col gap-5 p-4">
+    <nav aria-label={title} data-theme="dark" className="panel-side flex h-full flex-col gap-5 p-4 text-[color:var(--foreground)]">
       <div className="flex items-center justify-between px-2">
         <Logo href={basePath} size="sm" />
         <button type="button" className="flex size-11 items-center justify-center rounded-lg lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú">

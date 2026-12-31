@@ -39,14 +39,14 @@ describe('descarga de ingresos', () => {
     expect((await download('ingresos')).status).toBe(401);
     actAs(await createUser('staff'));
     expect((await download('ingresos')).status).toBe(403);
-    expect((await download('participantes')).status).toBe(403);
+    expect((await download('personas')).status).toBe(403);
     actAs(await createUser('admin'));
     const response = await download('ingresos');
     expect(response.status).toBe(200);
     expect((await response.text()).split('\r\n')).toHaveLength(7);
     await prisma.profiles.updateMany({ where: { role: 'staff' }, data: { full_name: '+1' } });
-    const team = await (await download('equipo')).text();
+    const team = await (await download('personas')).text();
     expect(team).toContain(`"'+1"`);
-    expect(await (await download('participantes')).text()).not.toContain('@test.local');
+    expect(await (await download('personas', '?estado=participantes')).text()).not.toContain('@test.local');
   });
 });

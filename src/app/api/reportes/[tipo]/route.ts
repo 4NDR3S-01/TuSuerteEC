@@ -13,20 +13,19 @@ export const runtime = 'nodejs';
 
 type Report = { permission: Permission; build: (query: URLSearchParams) => Promise<string> };
 
-const people = (team: boolean): Report => ({
+const people: Report = {
   permission: 'users.manage',
   build: async (query) => {
-    const rows = await loadPeopleForExport({ team, state: oneOf(query.get('estado') ?? undefined, PEOPLE_STATES), q: query.get('q') ?? undefined });
+    const rows = await loadPeopleForExport({ state: oneOf(query.get('estado') ?? undefined, PEOPLE_STATES), q: query.get('q') ?? undefined });
     return toCsv(
       ['Nombre', 'Correo', 'Cédula', 'Rol', 'Teléfono', 'Ciudad', 'Dirección', 'Registro', 'Estado'],
       rows.map((row) => [row.full_name, row.email, row.id_number, ROLE_LABELS[row.role] ?? row.role, row.phone_number, row.city, row.address, formatDate(row.created_at), row.suspended_at ? 'Suspendida' : 'Activa']),
     );
   },
-});
+};
 
 const REPORTS: Record<string, Report> = {
-  participantes: people(false),
-  equipo: people(true),
+  personas: people,
   ingresos: { permission: 'reports.view', build: async () => monthlyCsv(await loadMonthlyReport()) },
   ganadores: {
     permission: 'winners.manage',

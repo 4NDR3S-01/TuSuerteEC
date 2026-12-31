@@ -7,17 +7,17 @@ import { ListFilters } from '../../ops/list-filters';
 import { Pager } from '../../ops/pager';
 import { Badge, EmptyState, buttonStyles } from '../../ui/kit';
 
-const LABELS: Record<PeopleState, string> = { todas: 'Todas', activas: 'Activas', suspendidas: 'Suspendidas' };
+const LABELS: Record<PeopleState, string> = { todas: 'Todas', participantes: 'Participantes', equipo: 'Equipo', suspendidas: 'Suspendidas' };
 
 /** Cuentas: cada fila abre la ficha, donde están las acciones */
-export async function PeopleListView({ team, query, currentUserId }: { team: boolean; query: Record<string, string | undefined>; currentUserId: string }) {
+export async function PeopleListView({ query, currentUserId }: { query: Record<string, string | undefined>; currentUserId: string }) {
   const state = oneOf(query.estado, PEOPLE_STATES);
-  const data = await loadPeople({ team, state, q: query.q, page: pageParam(query.pagina) });
+  const data = await loadPeople({ state, q: query.q, page: pageParam(query.pagina) });
   const exportQuery = new URLSearchParams({ estado: state, ...(query.q ? { q: query.q } : {}) });
 
   return (
     <div className="space-y-5">
-      <ListFilters label="Estado de la cuenta" options={PEOPLE_STATES.map((value) => ({ value, label: LABELS[value], count: data.counts[value] }))} value={state} params={{ q: query.q }} search="Nombre, cédula, correo o teléfono" />
+      <ListFilters label="Tipo de cuenta" options={PEOPLE_STATES.map((value) => ({ value, label: LABELS[value], count: data.counts[value] }))} value={state} params={{ q: query.q }} search="Nombre, cédula, correo o teléfono" />
       {data.rows.length === 0 ? (
         <EmptyState icon={Users} title={query.q ? 'Ninguna cuenta coincide' : 'No hay cuentas aquí'} description={query.q ? 'Prueba con la cédula o el correo completos.' : undefined} />
       ) : (
@@ -32,8 +32,8 @@ export async function PeopleListView({ team, query, currentUserId }: { team: boo
                   </span>
                   <span className="text-xs text-[color:var(--muted-foreground)]">Cédula {person.id_number} · {person.phone_number}<span className="block">Desde el {formatDate(person.created_at)}</span></span>
                   <span className="flex flex-wrap gap-2 sm:justify-end">
-                    {team && <Badge tone="info">{ROLE_LABELS[person.role] ?? person.role}</Badge>}
-                    <Badge tone={person.suspended_at ? 'danger' : 'success'}>{person.suspended_at ? 'Suspendida' : 'Activa'}</Badge>
+                    <Badge tone={person.role === 'participant' ? 'neutral' : 'info'}>{ROLE_LABELS[person.role] ?? person.role}</Badge>
+                    {person.suspended_at && <Badge tone="danger">Suspendida</Badge>}
                   </span>
                 </Link>
               </li>
@@ -41,7 +41,7 @@ export async function PeopleListView({ team, query, currentUserId }: { team: boo
           </ul>
           <Pager page={data.page} pages={data.pages} total={data.total} params={{ estado: state, q: query.q }} noun={['cuenta', 'cuentas']} />
           {/* Descarga: un enlace normal, no una navegación de la aplicación */}
-          <a href={`/api/reportes/${team ? 'equipo' : 'participantes'}?${exportQuery}`} download className={buttonStyles({ variant: 'secondary' })}><Download aria-hidden /> Descargar en CSV</a>
+          <a href={`/api/reportes/personas?${exportQuery}`} download className={buttonStyles({ variant: 'secondary' })}><Download aria-hidden /> Descargar en CSV</a>
         </>
       )}
     </div>

@@ -12,10 +12,9 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const admin = await requirePagePermission('users.manage', `/administrador/personas/${id}`);
   const person = await loadPerson(id);
   if (!person) notFound();
-  const [href, label] = person.role === 'participant' ? ['/administrador/personas/participantes', 'Participantes'] : ['/administrador/personas/equipo', 'Equipo'];
   return (
     <div className="space-y-6">
-      <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"><ArrowLeft className="size-4" aria-hidden /> {label}</Link>
+      <Link href="/administrador/personas" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"><ArrowLeft className="size-4" aria-hidden /> Personas</Link>
       <PersonView person={person} isSelf={person.id === admin.id} />
     </div>
   );

@@ -13,10 +13,12 @@ import { prisma, toPlain } from '../db';
 import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
 import { isUserRole } from '../auth/roles';
 import { SUSPENDED_PATH, isSuspensionCode, suspensionReason } from '../auth/suspension';
+import { PasswordConfirmationError, confirmPassword } from '../auth/confirm-password';
 import { recordAudit } from '../audit';
 import { enrollActiveSubscribersInRaffle } from '../raffle/entries';
 import { MIN_COMMITMENT_MS } from '../raffle/lifecycle';
 import { raffleAudience } from '../raffle/cancel';
+import { conditionChanges, conditionsNotice } from '../raffle/conditions';
 import { ExclusionError, excludeEntries } from '../raffle/exclude';
 import { CONTACT_RESULTS, OWN_PRIZE, type ContactResult } from '../raffle/contact';
 import { formatDateTime } from '../format';
@@ -59,7 +61,7 @@ function errorMessage(error: unknown, fallback: string) {
     if (error.code === 'P2002') return 'Ya existe un registro con ese valor.';
   }
   // Solo los errores propios se muestran tal cual; los demás pueden contener detalles internos
-  if (error instanceof ValidationError || error instanceof AuthorizationError) return error.message;
+  if (error instanceof ValidationError || error instanceof AuthorizationError || error instanceof PasswordConfirmationError) return error.message;
   return fallback;
 }
 
@@ -88,6 +90,8 @@ export type TeamMemberInput = {
   idNumber: string;
   phoneNumber: string;
   role: 'staff' | 'admin';
+  /** De quien crea la cuenta; obligatoria para dar administración */
+  password?: string;
 };
 
 /** Contraseña temporal legible (sin caracteres ambiguos) con letras, números y un símbolo */
@@ -119,6 +123,8 @@ export async function createTeamMember(input: TeamMemberInput): Promise<Mutation
 
     if (await prisma.users.count({ where: { email } })) throw new ValidationError('Ya existe una cuenta con ese correo. Cámbiale el rol desde la lista.');
     if (await prisma.profiles.count({ where: { id_number: idNumber } })) throw new ValidationError('Ya existe una cuenta con esa cédula. Cámbiale el rol desde la lista.');
+
+    if (input.role === 'admin') await confirmPassword(admin.id, input.password);
 
     const password = temporaryPassword();
     const created = await prisma.users.create({
@@ -169,10 +175,11 @@ async function ensureAnotherAdmin(tx: Tx, excludingUserId: string) {
   if (admins === 0) throw new ValidationError('Debe quedar al menos un administrador activo.');
 }
 
-export async function updateUserRole(userId: string, role: string): Promise<ActionResult> {
+export async function updateUserRole(userId: string, role: string, password?: string): Promise<ActionResult> {
   const result = await guarded('users.manage', 'No se pudo actualizar el rol.', async (admin) => {
     if (!isUserRole(role)) throw new ValidationError('Rol no válido');
     if (userId === admin.id) throw new ValidationError('No puedes cambiar tu propio rol.');
+    if (role === 'admin') await confirmPassword(admin.id, password);
 
     await prisma.$transaction(async (tx) => {
       const target = await lockAccounts(tx, admin, userId);
@@ -811,13 +818,14 @@ export async function updateRaffle(raffleId: string, input: RaffleInput): Promis
           .map((key) => [key, { from: before[key], to: data[key] }]),
       );
       if (photosChanged) changes.photos = { from: beforePhotos, to: afterPhotos };
-      if (datesChanged && hasParticipants && ['active', 'verifying', 'closed'].includes(before.status)) {
+      const conditions = hasParticipants && ['active', 'verifying', 'closed'].includes(before.status) ? conditionChanges(before, updated) : [];
+      if (conditions.length > 0) {
         await notifyMany(tx, await raffleAudience(tx, raffleId), {
-          title: 'Cambio de fecha del sorteo',
-          message: `Cambiamos las fechas de "${updated.title}". ${before.status === 'active' ? `Las participaciones cierran el ${formatDateTime(data.end_date)} y el` : 'El'} sorteo será el ${formatDateTime(data.draw_date)}. Tus boletos siguen valiendo.`,
+          title: 'Cambió un sorteo en el que participas',
+          message: `Cambiamos "${updated.title}". ${conditionsNotice(conditions)} Tus boletos siguen valiendo.`,
           actionUrl: `/sorteos/${raffleId}`,
           email: 'raffles',
-          dedupeKey: `raffle-rescheduled:${raffleId}:${data.end_date.toISOString()}:${data.draw_date.toISOString()}`,
+          dedupeKey: `raffle-changed:${raffleId}:${updated.updated_at.toISOString()}`,
           expiresAt: data.draw_date,
         });
       }
@@ -1068,9 +1076,12 @@ function revalidatePaymentMethods() {
   revalidatePath('/app', 'layout');
 }
 
-export async function createPaymentMethod(input: PaymentMethodInput) {
+/** Cambiar dónde se cobra pide la contraseña otra vez */
+export async function createPaymentMethod(input: PaymentMethodInput, password?: string) {
   const result = await guarded('payment_methods.manage', 'No se pudo guardar el método de pago.', async (actor) => {
-    const method = await prisma.payment_methods.create({ data: paymentMethodData(input) });
+    const data = paymentMethodData(input);
+    await confirmPassword(actor.id, password);
+    const method = await prisma.payment_methods.create({ data });
     await audit(actor, 'payment_method.create', 'payment_method', method.id, { name: method.name });
     return toPlain(method);
   });
@@ -1078,9 +1089,10 @@ export async function createPaymentMethod(input: PaymentMethodInput) {
   return result;
 }
 
-export async function updatePaymentMethod(methodId: string, input: PaymentMethodInput) {
+export async function updatePaymentMethod(methodId: string, input: PaymentMethodInput, password?: string) {
   const result = await guarded('payment_methods.manage', 'No se pudo guardar el método de pago.', async (actor) => {
     const data = paymentMethodData(input);
+    await confirmPassword(actor.id, password);
     const method = await prisma.payment_methods.update({ where: { id: String(methodId) }, data });
     // Cambiar los datos de la cuenta bancaria es una operación sensible: se audita completa
     await audit(actor, 'payment_method.update', 'payment_method', methodId, { config: data.config as Record<string, unknown> });
@@ -1090,8 +1102,9 @@ export async function updatePaymentMethod(methodId: string, input: PaymentMethod
   return result;
 }
 
-export async function setPaymentMethodActive(methodId: string, isActive: boolean): Promise<MutationResult> {
+export async function setPaymentMethodActive(methodId: string, isActive: boolean, password?: string): Promise<MutationResult> {
   const result = await guarded('payment_methods.manage', 'No se pudo actualizar el estado del método.', async (actor) => {
+    await confirmPassword(actor.id, password);
     await prisma.payment_methods.update({ where: { id: String(methodId) }, data: { is_active: Boolean(isActive) } });
     await audit(actor, isActive ? 'payment_method.activate' : 'payment_method.deactivate', 'payment_method', methodId);
   });
@@ -1099,12 +1112,13 @@ export async function setPaymentMethodActive(methodId: string, isActive: boolean
   return result;
 }
 
-export async function deletePaymentMethod(methodId: string): Promise<MutationResult> {
+export async function deletePaymentMethod(methodId: string, password?: string): Promise<MutationResult> {
   const result = await guarded('payment_methods.manage', 'No se pudo eliminar el método.', async (actor) => {
     const transactions = await prisma.payment_transactions.count({ where: { payment_method_id: String(methodId) } });
     if (transactions > 0) {
       throw new ValidationError('Este método tiene pagos registrados. Desactívalo en lugar de eliminarlo.');
     }
+    await confirmPassword(actor.id, password);
     await prisma.payment_methods.delete({ where: { id: methodId } });
     await audit(actor, 'payment_method.delete', 'payment_method', methodId);
   });

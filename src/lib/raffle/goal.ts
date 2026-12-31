@@ -25,3 +25,9 @@ export function goalPercent(sales: RaffleSales, { min_tickets, min_amount_cents 
     .map(([current, min]) => Math.max(0, Math.min(100, Math.floor((current * 100) / min!))));
   return advances.length > 0 ? Math.min(...advances) : null;
 }
+
+/** Qué pasa al terminar la venta. Lo usan el proceso automático y la ficha («si cerrara hoy»). */
+export function closingOutcome({ entryMode, sales, goal, entries, postponedCount }: { entryMode: string; sales: RaffleSales; goal: RaffleGoal; /** Boletos que participan según la modalidad */ entries: number; postponedCount: number }): { outcome: 'draw' | 'postpone' | 'cancel'; reached: boolean } {
+  const reached = entryMode === 'subscribers_only' || goalReached(sales, goal);
+  return { outcome: entries > 0 && reached ? 'draw' : postponedCount === 0 ? 'postpone' : 'cancel', reached };
+}

@@ -129,7 +129,7 @@ const badgeStyles = cva('inline-flex items-center gap-1.5 rounded-full px-2.5 py
 export type BadgeTone = NonNullable<VariantProps<typeof badgeStyles>['tone']>;
 
 export function Badge({ tone, className, ...props }: React.HTMLAttributes<HTMLSpanElement> & { tone?: BadgeTone }) {
-  return <span className={cn(badgeStyles({ tone }), className)} {...props} />;
+  return <span className={cn(badgeStyles({ tone }), 'shrink-0', className)} {...props} />;
 }
 
 /* -------------------------------------------------------------------------- */

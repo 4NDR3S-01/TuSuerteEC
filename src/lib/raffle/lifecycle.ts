@@ -6,7 +6,7 @@ import { notifyMany, notifyTeam } from '../notify';
 import { awaitingProof } from '../payments/purchase';
 import { getRaffleSettings } from '../settings';
 import { cancelRaffle, raffleAudience } from './cancel';
-import { goalReached } from './goal';
+import { closingOutcome } from './goal';
 import { raffleSales } from './sales';
 import { DrawIntegrityError, closeRaffle, executeRaffleDraw } from './raffle-algorithm';
 
@@ -90,10 +90,10 @@ async function settleSale(tx: Tx, raffle: raffles, now: Date): Promise<AdvanceOu
       },
     }),
   ]);
-  const reached = raffle.entry_mode === 'subscribers_only' || goalReached(sales, raffle);
+  const { outcome, reached } = closingOutcome({ entryMode: raffle.entry_mode, sales, goal: raffle, entries: valid, postponedCount: raffle.postponed_count });
 
-  if (valid > 0 && reached) return closeSale(tx, raffle, now);
-  if (raffle.postponed_count === 0) return postpone(tx, raffle, now, reviewHours, raffle.postpone_days ?? settings.postponeDays);
+  if (outcome === 'draw') return closeSale(tx, raffle, now);
+  if (outcome === 'postpone') return postpone(tx, raffle, now, reviewHours, raffle.postpone_days ?? settings.postponeDays);
 
   await cancelRaffle(tx, {
     raffleId: raffle.id,

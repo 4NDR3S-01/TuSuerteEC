@@ -7,13 +7,14 @@ import { isUuid, pageRange, searchTerm, type Page } from './page';
 
 /** Personas: solo para quien tiene `users.manage` */
 
-export const PEOPLE_STATES = ['todas', 'activas', 'suspendidas'] as const;
+export const PEOPLE_STATES = ['todas', 'participantes', 'equipo', 'suspendidas'] as const;
 export type PeopleState = (typeof PEOPLE_STATES)[number];
-type PeopleParams = { team: boolean; q?: string; state?: PeopleState };
+type PeopleParams = { q?: string; state?: PeopleState };
 
 const STATE_FILTERS: Record<PeopleState, Prisma.profilesWhereInput> = {
   todas: {},
-  activas: { user: { suspended_at: null } },
+  participantes: { role: 'participant' },
+  equipo: { role: { not: 'participant' } },
   suspendidas: { user: { suspended_at: { not: null } } },
 };
 const PERSON_SELECT = {
@@ -22,12 +23,10 @@ const PERSON_SELECT = {
   cities: { select: { name: true } },
 } as const;
 
-const scopeOf = (team: boolean): Prisma.profilesWhereInput => ({ role: team ? { not: 'participant' } : 'participant' });
-
-function whereOf({ team, q, state = 'todas' }: PeopleParams): Prisma.profilesWhereInput {
+function whereOf({ q, state = 'todas' }: PeopleParams): Prisma.profilesWhereInput {
   const term = searchTerm(q);
   const contains = { contains: term, mode: 'insensitive' as const };
-  return { ...scopeOf(team), ...STATE_FILTERS[state], ...(term ? { OR: [{ full_name: contains }, { id_number: contains }, { email: contains }, { phone_number: contains }] } : {}) };
+  return { ...STATE_FILTERS[state], ...(term ? { OR: [{ full_name: contains }, { id_number: contains }, { email: contains }, { phone_number: contains }] } : {}) };
 }
 
 async function peopleRows(where: Prisma.profilesWhereInput, extra: { skip?: number; take: number }) {
@@ -39,14 +38,9 @@ export type PersonRow = Awaited<ReturnType<typeof peopleRows>>[number];
 
 export async function loadPeople(params: PeopleParams & { page: number }): Promise<Page<PersonRow> & { counts: Record<PeopleState, number> }> {
   const where = whereOf(params);
-  const scope = scopeOf(params.team);
-  const [total, todas, suspendidas] = await Promise.all([
-    prisma.profiles.count({ where }),
-    prisma.profiles.count({ where: scope }),
-    prisma.profiles.count({ where: { ...scope, ...STATE_FILTERS.suspendidas } }),
-  ]);
+  const [total, ...found] = await Promise.all([prisma.profiles.count({ where }), ...PEOPLE_STATES.map((state) => prisma.profiles.count({ where: STATE_FILTERS[state] }))]);
   const { page, pages, skip, take } = pageRange(total, params.page);
-  return { rows: await peopleRows(where, { skip, take }), total, page, pages, counts: { todas, activas: todas - suspendidas, suspendidas } };
+  return { rows: await peopleRows(where, { skip, take }), total, page, pages, counts: Object.fromEntries(PEOPLE_STATES.map((state, index) => [state, found[index]])) as Record<PeopleState, number> };
 }
 
 export const loadPeopleForExport = (params: PeopleParams) => peopleRows(whereOf(params), { take: 50_000 });
@@ -75,6 +69,13 @@ export async function loadPerson(id: string) {
     prisma.subscriptions.findFirst({ where: { ...mine, ...inForce(new Date()) }, orderBy: { current_period_end: 'desc' }, select: { current_period_end: true, plans: { select: { name: true } } } }),
   ]);
 
+  // Del equipo interesa su trabajo; de quien participa, lo que compró
+  const work = person.role === 'participant' ? null : await Promise.all([
+    prisma.payment_transactions.count({ where: { reviewed_by: id } }),
+    prisma.winner_contacts.count({ where: { actor_id: id } }),
+    prisma.audit_logs.findFirst({ where: { actor_id: id }, orderBy: { created_at: 'desc' }, select: { created_at: true } }),
+  ]).then(([reviewed, contacts, last]) => ({ reviewed, contacts, lastAt: last?.created_at.toISOString() ?? null }));
+
   const shown = entryCounts.slice(0, RECENT);
   const ids = shown.map((row) => row.raffle_id);
   const [titles, tickets] = ids.length === 0 ? [[], []] : await Promise.all([
@@ -88,7 +89,7 @@ export async function loadPerson(id: string) {
   const entries = entryCounts.reduce((sum, row) => sum + row._count, 0);
 
   return {
-    ...person,
+    ...person, work,
     raffles, rafflesTotal: entryCounts.length, entries,
     paymentsTotal, ...toPlain({ payments, prizes, refunds }), prizesTotal,
     plan: subscription ? toPlain({ name: subscription.plans?.name ?? 'Plan', until: subscription.current_period_end }) : null,

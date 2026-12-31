@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
 import { findMatches } from '../payments/duplicates';
 import { AWAITING_STATUSES } from '../raffle/winners';
+import { getRaffleSettings } from '../settings';
 import { isUuid, pageRange, type Page, searchTerm } from './page';
 
 /** Consultas compartidas por los paneles de staff y administración. Siempre por páginas. */
@@ -42,7 +43,26 @@ async function paymentRows(where: Prisma.payment_transactionsWhereInput, extra: 
 }
 
 export type PaymentRow = Awaited<ReturnType<typeof paymentRows>>[number];
-export type PaymentsPage = Page<PaymentRow> & { selected: PaymentRow | null; counts: Record<PaymentStatusFilter, number> };
+
+/**
+ * Hasta cuándo conviene revisar cada pago pendiente. El de un sorteo lo detiene si pasa su plazo de revisión;
+ * los demás (planes y pagos fuera de plazo) cuentan desde que se enviaron.
+ */
+async function pendingByDeadline(where: Prisma.payment_transactionsWhereInput) {
+  const [rows, { reviewHours }] = await Promise.all([
+    prisma.payment_transactions.findMany({ where, select: { id: true, is_late: true, submitted_at: true, created_at: true, raffles: { select: { status: true, end_date: true, review_hours: true } } } }),
+    getRaffleSettings(),
+  ]);
+  return rows
+    .map(({ id, is_late, submitted_at, created_at, raffles: raffle }) => {
+      const sent = submitted_at ?? created_at;
+      const stops = !is_late && raffle?.end_date && ['active', 'verifying'].includes(raffle.status);
+      const from = stops ? raffle.end_date! : sent;
+      return { id, sent: sent.getTime(), due: new Date(from.getTime() + (raffle?.review_hours ?? reviewHours) * 3_600_000) };
+    })
+    .sort((a, b) => a.due.getTime() - b.due.getTime() || a.sent - b.sent || a.id.localeCompare(b.id));
+}
+export type PaymentsPage = Page<PaymentRow & { /** Solo en los pendientes */ due?: string }> & { selected: PaymentRow | null; counts: Record<PaymentStatusFilter, number> };
 
 export async function loadPayments(params: { raffleId?: string; status?: PaymentStatusFilter; q?: string; page: number; selected?: string }): Promise<PaymentsPage> {
   const status = params.status ?? 'pending';
@@ -60,9 +80,15 @@ export async function loadPayments(params: { raffleId?: string; status?: Payment
   const { page, pages, skip, take } = pageRange(total, params.page);
   // El identificador desempata: sin él, una fila puede repetirse entre páginas
   const orderBy: Prisma.payment_transactionsOrderByWithRelationInput[] =
-    status === 'pending' ? [{ submitted_at: { sort: 'asc', nulls: 'first' } }, { created_at: 'asc' }, { id: 'asc' }] : status === 'all' ? [{ created_at: 'desc' }, { id: 'asc' }] : [{ reviewed_at: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }];
+    status === 'all' ? [{ created_at: 'desc' }, { id: 'asc' }] : [{ reviewed_at: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }];
+  // Los pendientes se ordenan aquí: su plazo depende del sorteo y de los ajustes
+  const pendingPage = async () => {
+    const order = (await pendingByDeadline(where)).slice(skip, skip + take);
+    const found = await paymentRows({ id: { in: order.map((item) => item.id) } });
+    return order.flatMap(({ id, due }) => found.filter((row) => row.id === id).map((row) => ({ ...row, due: due.toISOString() })));
+  };
   const [rows, selected] = await Promise.all([
-    paymentRows(where, { orderBy, skip, take }),
+    status === 'pending' ? pendingPage() : paymentRows(where, { orderBy, skip, take }),
     isUuid(params.selected) ? paymentRows({ id: params.selected }) : [],
   ]);
   const count = (...statuses: string[]) => grouped.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row._count, 0);
@@ -95,7 +121,9 @@ const WINNER_ORDER: Prisma.winnersOrderByWithRelationInput[] = [{ created_at: 'd
 
 /** Dentro de un sorteo se listan por puesto; entre sorteos, primero lo más reciente */
 async function winnerRows(where: Prisma.winnersWhereInput, range: { skip?: number; take?: number } = {}) {
-  const orderBy: Prisma.winnersOrderByWithRelationInput[] = where.raffle_id ? [{ prize_position: 'asc' }, { created_at: 'asc' }, { id: 'asc' }] : WINNER_ORDER;
+  const orderBy: Prisma.winnersOrderByWithRelationInput[] = where.raffle_id ? [{ prize_position: 'asc' }, { created_at: 'asc' }, { id: 'asc' }]
+    // Por resolver: primero quien falta contactar, después quien debe aceptar y al final las entregas; en cada grupo, lo que vence antes
+    : where.status === WINNER_FILTERS.open.status ? [{ status: 'desc' }, { claim_deadline: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }] : WINNER_ORDER;
   return toPlain(await prisma.winners.findMany({ where, include: WINNER_INCLUDE, orderBy, ...range }));
 }
 export type WinnerRow = Awaited<ReturnType<typeof winnerRows>>[number];

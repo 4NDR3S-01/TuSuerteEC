@@ -41,7 +41,7 @@ export function RafflePageHeader({ raffle, listHref, canDraw }: { raffle: Raffle
           {canDraw && raffle.status === 'closed' && <ButtonLink href={`/sorteo/${raffle.id}/ejecutar`} variant="secondary">Pantalla del sorteo</ButtonLink>}
           {raffle.actions.includes('edit') && <ButtonLink href={`/administrador/sorteos/${raffle.id}/editar`} variant="secondary">Editar</ButtonLink>}
           {raffle.status !== 'draft' && <ButtonLink href={publicHref} variant="secondary">Ver página pública</ButtonLink>}
-          <MoreMenu raffle={{ id: raffle.id, title: raffle.title }} actions={raffle.actions} />
+          <MoreMenu raffle={{ id: raffle.id, title: raffle.title, status: raffle.status, ...raffle.dates }} actions={raffle.actions} />
         </div>
       </div>
       <StageLine info={raffle.stage} />

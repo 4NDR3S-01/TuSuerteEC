@@ -105,7 +105,7 @@ const PAGES = {
   '/staff/cuenta': ['staff', 'admin'],
   '/administrador/ajustes/cuenta': ['admin'],
   '/administrador': ['admin'],
-  '/administrador/personas/participantes': ['admin'],
+  '/administrador/personas': ['admin'],
   '/administrador/sorteos': ['admin'],
   '/administrador/dinero/pagos': ['admin'],
   '/administrador/ajustes/cobros': ['admin'],
@@ -116,7 +116,6 @@ const PAGES = {
   '/administrador/sorteos/calendario': ['admin'],
   '/administrador/sorteos/transmisiones': ['admin'],
   '/administrador/personas/ganadores': ['admin'],
-  '/administrador/personas/equipo': ['admin'],
   '/administrador/promocion/referidos': ['admin'],
   '/administrador/promocion/planes': ['admin'],
   '/administrador/ajustes/negocio': ['admin'],
@@ -153,7 +152,7 @@ async function main() {
   }
 
   console.log('Descargas');
-  for (const [report, allowed] of Object.entries({ ingresos: ['admin'], participantes: ['admin'], equipo: ['admin'], ganadores: ['staff', 'admin'] })) {
+  for (const [report, allowed] of Object.entries({ ingresos: ['admin'], personas: ['admin'], ganadores: ['staff', 'admin'] })) {
     for (const [role, client] of Object.entries(clients)) {
       const { status } = await client.get(`/api/reportes/${report}`);
       check((status === 200) === allowed.includes(role), `${role} descarga ${report} → ${status}`);
@@ -161,7 +160,7 @@ async function main() {
   }
 
   console.log('Direcciones anteriores (correos y avisos ya enviados)');
-  for (const [old, current] of [['/administrador/devoluciones?x=1', '/administrador/dinero/devoluciones?x=1'], ['/staff/eventos-vivo', '/staff/sorteos/transmisiones'], ['/app/boletos?vista=pagos', '/app/boletos?vista=pagos']]) {
+  for (const [old, current] of [['/administrador/devoluciones?x=1', '/administrador/dinero/devoluciones?x=1'], ['/staff/eventos-vivo', '/staff/sorteos/transmisiones'], ['/app/participaciones?estado=terminados', '/app/boletos?estado=terminados']]) {
     const response = await clients.admin.get(old);
     check(response.status === 307 && response.headers.get('location')?.endsWith(current), `${old} → ${response.status} ${response.headers.get('location')}`);
   }

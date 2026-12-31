@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { deleteUser, excludeFromRaffle, reactivateUser, suspendUser, updateUserRole } from '../../../lib/actions/admin';
 import { SUSPENSION_REASONS, type SuspensionCode } from '../../../lib/auth/suspension';
 import { ROLE_LABELS } from '../../../lib/raffle/labels';
+import { ConfirmPassword } from '../confirm-password';
 import { useToast } from '../../../hooks/use-toast';
 import { Dialog } from '../../ui/dialog';
 import { Button, Field, inputStyles } from '../../ui/kit';
@@ -32,6 +33,7 @@ export function PersonActions({ person, raffles }: Props) {
   const [detail, setDetail] = useState('');
   const [raffleId, setRaffleId] = useState('');
   const [refund, setRefund] = useState<boolean | null>(null);
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,6 +43,7 @@ export function PersonActions({ person, raffles }: Props) {
     setDetail('');
     setRaffleId(raffles.length === 1 ? raffles[0].id : '');
     setRefund(null);
+    setPassword('');
     setError(null);
     setAction(next);
   };
@@ -50,7 +53,7 @@ export function PersonActions({ person, raffles }: Props) {
     setBusy(true);
     setError(null);
     const run = {
-      role: () => updateUserRole(person.id, role),
+      role: () => updateUserRole(person.id, role, password),
       suspend: () => suspendUser(person.id, code, detail || null),
       exclude: async () => {
         const { error } = await excludeFromRaffle(person.id, raffleId, detail, refund!);
@@ -64,7 +67,7 @@ export function PersonActions({ person, raffles }: Props) {
     if (!result.success) return setError(result.error ?? 'No se pudo completar.');
     showToast({ type: 'success', description: TEXT[action].done });
     setAction(null);
-    if (action === 'delete') router.push(person.role === 'participant' ? '/administrador/personas/participantes' : '/administrador/personas/equipo');
+    if (action === 'delete') router.push('/administrador/personas');
     else router.refresh();
   };
 
@@ -85,6 +88,7 @@ export function PersonActions({ person, raffles }: Props) {
               </select>
             </Field>
           )}
+          {action === 'role' && role === 'admin' && person.role !== 'admin' && <ConfirmPassword id="person-password" value={password} onChange={setPassword} />}
           {action === 'exclude' && (
             <>
               <Field label="Sorteo" htmlFor="person-raffle" required>

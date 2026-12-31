@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { actAs, createUser, prisma, resetDatabase } from './helpers';
+import { PASSWORD, actAs, createUser, prisma, resetDatabase } from './helpers';
 import { getAccountHolder, getCurrentUser } from '../../src/lib/auth/get-user';
 import { createTeamMember, deleteUser, reactivateUser, suspendUser, updateUserRole } from '../../src/lib/actions/admin';
 import { changePassword } from '../../src/lib/actions/auth';
@@ -157,7 +157,7 @@ describe('aislamiento de datos', () => {
     actAs(user);
     const result = await updateMyProfile({ email: 'nuevo@test.local', full_name: 'Nuevo', phone_number: '0999999999', address: 'Quito' });
     expect(result).toMatchObject({ success: false, field: 'currentPassword' });
-    const ok = await updateMyProfile({ email: 'nuevo@test.local', full_name: 'Nuevo', phone_number: '0999999999', address: 'Quito', current_password: 'x' });
+    const ok = await updateMyProfile({ email: 'nuevo@test.local', full_name: 'Nuevo', phone_number: '0999999999', address: 'Quito', current_password: PASSWORD });
     expect(ok.success).toBe(true);
   });
 });

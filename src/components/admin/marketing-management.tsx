@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Plus, Power, Tag, Trash2 } from 'lucide-react';
 import { createDiscountCode, deleteDiscountCode, setDiscountCodeActive, updateReferralSettings, type DiscountCodeInput } from '../../lib/actions/admin-marketing';
 import { fromLocalInput } from '../../lib/datetime-input';
+import { ConfirmPassword } from './confirm-password';
 import { useToast } from '../../hooks/use-toast';
 import { formatDate, formatPrice } from '../../lib/raffle/labels';
 import { Badge, Button, Card, EmptyState, Field, Input, inputStyles } from '../ui/kit';
@@ -185,6 +186,7 @@ type ReferralProps = {
 export function ReferralProgram({ settings, stats }: ReferralProps) {
   const { busy, run } = useAction();
   const [referral, setReferral] = useState(settings);
+  const [password, setPassword] = useState('');
 
   return (
     <Card className="max-w-xl space-y-4 p-5">
@@ -211,7 +213,8 @@ export function ReferralProgram({ settings, stats }: ReferralProps) {
       <p className="text-xs text-[color:var(--muted-foreground)]">
         Quien invita recibe un código personal de un solo uso cuando se aprueba el primer pago de la persona invitada. Los cambios aplican a las recompensas futuras.
       </p>
-      <Button block disabled={busy === 'referral'} onClick={() => run('referral', () => updateReferralSettings(referral), 'Configuración guardada.')}>
+      <ConfirmPassword id="ref-password" value={password} onChange={setPassword} />
+      <Button block disabled={busy === 'referral'} onClick={() => run('referral', () => updateReferralSettings(referral, password), 'Configuración guardada.', () => setPassword(''))}>
         {busy === 'referral' && <Loader2 className="animate-spin" aria-hidden />} Guardar
       </Button>
     </Card>

@@ -180,8 +180,7 @@ export function LiveEventsTableWrapper({ initialEvents, availableRaffles }: Prop
       )}
 
       {confirmDelete && (
-        <Dialog title={` e.stopPropagation()}>
-            <h2 id="ev-delete-title" className="text-lg font-bold">Eliminar ${confirmDelete.title}`} cta="Eliminar la transmisión" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(null)} onSubmit={async () => { if (await run('delete', () => deleteLiveEvent(confirmDelete.id), 'Evento eliminado.')) setConfirmDelete(null); }}>
+        <Dialog title={`Eliminar ${confirmDelete.title}`} cta="Eliminar la transmisión" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(null)} onSubmit={async () => { if (await run('delete', () => deleteLiveEvent(confirmDelete.id), 'Evento eliminado.')) setConfirmDelete(null); }}>
           <p className="text-sm text-[color:var(--muted-foreground)]">El evento desaparecerá del sitio. Esta acción no se puede deshacer.</p>
         </Dialog>
       )}

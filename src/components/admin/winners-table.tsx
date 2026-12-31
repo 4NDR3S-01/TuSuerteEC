@@ -9,7 +9,7 @@ import { disqualifyWinner, registerAcceptance } from '../../lib/actions/prizes';
 import { uploadFile } from '../../lib/upload-client';
 import { useToast } from '../../hooks/use-toast';
 import { CONTACT_RESULTS, OWN_PRIZE, type ContactResult } from '../../lib/raffle/contact';
-import { FORFEIT_REASONS, formatDateTime, winnerStage } from '../../lib/raffle/labels';
+import { FORFEIT_REASONS, formatDateTime, winnerNextStep, winnerStage } from '../../lib/raffle/labels';
 import type { WinnersPage, WinnerRow } from '../../lib/queries/operations';
 import { ListFilters } from '../ops/list-filters';
 import { Pager } from '../ops/pager';
@@ -154,6 +154,7 @@ export function WinnersTable({ data, currentUserId, state, params, exportRaffleI
                   </div>
                   <Badge tone={status.tone}>{status.label}</Badge>
                 </div>
+                {winnerNextStep(winner) && !own && <p className="font-semibold">{winnerNextStep(winner)}</p>}
                 <div className="flex flex-col gap-1 text-sm">
                   {winner.profiles.phone_number && (
                     <a href={`tel:${winner.profiles.phone_number.replace(/\s/g, '')}`} className="inline-flex items-center gap-2 hover:text-[color:var(--accent-text)]"><Phone className="size-4" aria-hidden /> {winner.profiles.phone_number}</a>
@@ -186,8 +187,8 @@ export function WinnersTable({ data, currentUserId, state, params, exportRaffleI
                   <img src={winner.delivery_photo_url} alt={`Entrega del premio a ${winner.profiles.full_name}`} className="h-40 w-full rounded-xl object-cover" />
                 )}
                 {own && winner.status !== 'forfeited' ? <p className="mt-auto border-t border-[color:var(--border)] pt-3 text-sm">{OWN_PRIZE}</p> : <div className="mt-auto flex flex-wrap gap-1 border-t border-[color:var(--border)] pt-3">
-                  {open && <Button variant="ghost" className="px-3" onClick={() => openAction(winner, 'contacted')}><PhoneCall aria-hidden /> Registrar contacto</Button>}
-                  {awaiting && <Button variant="ghost" className="px-3" onClick={() => openAction(winner, 'accepted')}><CheckCircle2 aria-hidden /> Registrar que aceptó</Button>}
+                  {open && <Button variant={winner.status === 'pending_contact' ? 'primary' : 'ghost'} onClick={() => openAction(winner, 'contacted')}><PhoneCall aria-hidden /> Registrar contacto</Button>}
+                  {awaiting && <Button variant={winner.status === 'contacted' ? 'primary' : 'ghost'} onClick={() => openAction(winner, 'accepted')}><CheckCircle2 aria-hidden /> Registrar que aceptó</Button>}
                   {winner.status === 'accepted' && <Button onClick={() => openAction(winner, 'delivered')}><CheckCircle2 aria-hidden /> Marcar entregado</Button>}
                   {winner.status === 'prize_delivered' && <Button variant="ghost" className="px-3" onClick={() => openAction(winner, 'testimonial')}><MessageSquare aria-hidden /> Testimonio</Button>}
                   {open && canDisqualify && <Button variant="ghost" className="px-3" onClick={() => openAction(winner, 'disqualify')}><Ban aria-hidden /> Descalificar</Button>}

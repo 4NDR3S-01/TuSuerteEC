@@ -10,7 +10,7 @@ const ADMIN_NAV: OpsNavItem[] = [
   { href: '/administrador', label: 'Hoy', icon: Inbox, exact: true },
   { href: '/administrador/sorteos', label: 'Sorteos', icon: Gift },
   { href: '/administrador/dinero/pagos', label: 'Dinero', icon: Wallet, section: '/administrador/dinero', counts: ['payments', 'refunds'] },
-  { href: '/administrador/personas/participantes', label: 'Personas', icon: Users, section: '/administrador/personas', counts: ['winners'] },
+  { href: '/administrador/personas', label: 'Personas', icon: Users, section: '/administrador/personas', counts: ['winners'] },
   { href: '/administrador/promocion/descuentos', label: 'Promoción', icon: Megaphone, section: '/administrador/promocion' },
   { href: '/administrador/ajustes/plazos', label: 'Ajustes', icon: Settings, section: '/administrador/ajustes' },
 ];
@@ -66,7 +66,7 @@ export function ParticipantPanel({ children, subscription }: { children: ReactNo
 
 export function AdminPanel({ children, mustChangePassword }: PanelProps) {
   return (
-    <OpsShell basePath="/administrador" title="Administración" nav={ADMIN_NAV} mainHrefs={['/administrador', '/administrador/sorteos', '/administrador/dinero/pagos', '/administrador/personas/participantes']} accountHref="/administrador/ajustes/cuenta" mustChangePassword={mustChangePassword}>
+    <OpsShell basePath="/administrador" title="Administración" nav={ADMIN_NAV} mainHrefs={['/administrador', '/administrador/sorteos', '/administrador/dinero/pagos', '/administrador/personas']} accountHref="/administrador/ajustes/cuenta" mustChangePassword={mustChangePassword}>
       {children}
     </OpsShell>
   );

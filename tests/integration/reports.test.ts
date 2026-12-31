@@ -19,4 +19,14 @@ describe('ingresos por mes', () => {
     expect(rows[5].month).toBe(local.toISOString().slice(0, 7));
     expect(monthlyCsv(rows)).toContain(`${rows[5].month}`);
   });
+
+  it('separa lo vendido de lo que entró: un rechazo con dinero y un pago de más no son ventas', async () => {
+    const [user, method] = [await createUser(), await createPaymentMethod()];
+    const pay = (data: { status: string; amount: number; received_cents?: number; money_received?: boolean }) =>
+      prisma.payment_transactions.create({ data: { user_id: user.id, payment_method_id: method.id, transaction_type: 'subscription', reviewed_at: new Date(), ...data } });
+    await pay({ status: 'approved', amount: 10, received_cents: 1200 });
+    await pay({ status: 'approved', amount: 10, received_cents: 600 });
+    await pay({ status: 'rejected', amount: 5, received_cents: 500, money_received: true });
+    expect((await loadMonthlyReport()).at(-1)).toMatchObject({ sold: 16, received: 23 });
+  });
 });

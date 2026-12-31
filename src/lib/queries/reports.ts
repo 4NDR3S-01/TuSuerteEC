@@ -5,18 +5,19 @@ import { prisma } from '../db';
 import { fromCents, toCents } from '../payments/money';
 import { MONEY_ARRIVED, RECEIVED_CENTS, REFUND_CENTS, sumReceived } from '../payments/totals';
 
-export type MonthReport = { /** AAAA-MM */ month: string; received: number; refunded: number; net: number; approved: number; tickets: number; signups: number };
+export type MonthReport = { /** AAAA-MM */ month: string; /** Boletos y planes aprobados, con sus descuentos */ sold: number; /** Todo lo que llegó al banco, también lo que se va a devolver */ received: number; refunded: number; net: number; approved: number; tickets: number; signups: number };
 
 /**
  * Últimos seis meses. "Recibido" incluye los pagos rechazados cuyo dinero sí llegó:
  * así, al devolverlos, el neto queda en cero. Los meses empiezan a la medianoche de Ecuador.
  */
 export async function loadMonthlyReport(): Promise<MonthReport[]> {
-  const rows = await prisma.$queryRaw<Array<{ month: string } & Record<'received' | 'refunded' | 'approved' | 'tickets' | 'signups', number | bigint | null>>>`
+  const rows = await prisma.$queryRaw<Array<{ month: string } & Record<'sold' | 'received' | 'refunded' | 'approved' | 'tickets' | 'signups', number | bigint | null>>>`
     WITH months AS (
       SELECT generate_series(date_trunc('month', now() AT TIME ZONE 'America/Guayaquil') - interval '5 months', date_trunc('month', now() AT TIME ZONE 'America/Guayaquil'), interval '1 month') AS month
     )
     SELECT to_char(m.month, 'YYYY-MM') AS month,
+      (SELECT SUM(LEAST(ROUND(p.amount * 100)::int, ${RECEIVED_CENTS})) FROM payment_transactions p WHERE p.status IN ('approved','completed') AND date_trunc('month', p.reviewed_at AT TIME ZONE 'America/Guayaquil') = m.month) AS sold,
       (SELECT SUM(${RECEIVED_CENTS}) FROM payment_transactions p WHERE ${MONEY_ARRIVED} AND date_trunc('month', p.reviewed_at AT TIME ZONE 'America/Guayaquil') = m.month) AS received,
       (SELECT SUM(${REFUND_CENTS}) FROM refunds r WHERE r.status = 'paid' AND date_trunc('month', r.paid_at AT TIME ZONE 'America/Guayaquil') = m.month) AS refunded,
       (SELECT COUNT(*) FROM payment_transactions p WHERE p.status IN ('approved','completed') AND date_trunc('month', p.reviewed_at AT TIME ZONE 'America/Guayaquil') = m.month) AS approved,
@@ -26,14 +27,14 @@ export async function loadMonthlyReport(): Promise<MonthReport[]> {
   return rows.map((row) => {
     const received = Number(row.received ?? 0) / 100;
     const refunded = Number(row.refunded ?? 0) / 100;
-    return { month: row.month, received, refunded, net: fromCents(toCents(received) - toCents(refunded)), approved: Number(row.approved), tickets: Number(row.tickets), signups: Number(row.signups) };
+    return { month: row.month, sold: Number(row.sold ?? 0) / 100, received, refunded, net: fromCents(toCents(received) - toCents(refunded)), approved: Number(row.approved), tickets: Number(row.tickets), signups: Number(row.signups) };
   });
 }
 
 export function monthlyCsv(rows: MonthReport[]): string {
   return toCsv(
-    ['Mes', 'Recibido', 'Devuelto', 'Neto', 'Pagos aprobados', 'Boletos emitidos', 'Registros'],
-    rows.map((row) => [row.month, row.received.toFixed(2), row.refunded.toFixed(2), row.net.toFixed(2), row.approved, row.tickets, row.signups]),
+    ['Mes', 'Vendido', 'Recibido', 'Devuelto', 'Neto', 'Pagos aprobados', 'Boletos emitidos', 'Registros'],
+    rows.map((row) => [row.month, row.sold.toFixed(2), row.received.toFixed(2), row.refunded.toFixed(2), row.net.toFixed(2), row.approved, row.tickets, row.signups]),
   );
 }
 

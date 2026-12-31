@@ -2,7 +2,9 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { RaffleSummary } from '../../../lib/queries/raffle-detail';
 import { ENTRY_MODES, formatDateTime, formatPrice } from '../../../lib/raffle/labels';
+import { cn } from '../../../lib/utils';
 import { GoalProgress } from '../../raffles/goal-progress';
+import { Notice } from '../../ui/kit';
 
 const EVENT_STATUS: Record<string, string> = { scheduled: 'Programada', live: 'En vivo', completed: 'Terminada', canceled: 'Cancelada' };
 
@@ -19,6 +21,42 @@ function Rows({ title, rows }: { title: string; rows: Array<[string, ReactNode]>
         ))}
       </dl>
     </section>
+  );
+}
+
+const OUTCOME = {
+  draw: () => 'Se cumple lo necesario: el sorteo se realizaría.',
+  postpone: (days: number) => `No alcanza: se postergaría ${days} ${days === 1 ? 'día' : 'días'}, una sola vez.`,
+  cancel: () => 'No alcanza y ya se postergó una vez: se cancelaría y habría que devolver el dinero.',
+};
+
+function Closing({ outcome, pending, postponeDays }: NonNullable<RaffleSummary['closing']>) {
+  return (
+    <Notice tone={outcome === 'draw' ? 'success' : outcome === 'postpone' ? 'warning' : 'danger'} title="Si la venta cerrara ahora">
+      {OUTCOME[outcome](postponeDays)}{pending > 0 && ` Sin contar ${pending === 1 ? '1 pago' : `${pending} pagos`} en revisión.`}
+    </Notice>
+  );
+}
+
+/** Las dos metas por separado. Las cantidades solo las ve administración. */
+function Goals({ finance, percent }: { finance: NonNullable<RaffleSummary['finance']>; percent: number | null }) {
+  const goals = [
+    ...(finance.minTickets ? [{ label: 'Boletos comprados', current: finance.goalTickets, min: finance.minTickets, text: `${finance.goalTickets} de ${finance.minTickets}` }] : []),
+    ...(finance.minAmount ? [{ label: 'Dinero', current: finance.goalAmount, min: finance.minAmount, text: `${formatPrice(finance.goalAmount)} de ${formatPrice(finance.minAmount)}` }] : []),
+  ];
+  if (goals.length === 0) return null;
+  return (
+    <div className="space-y-4">
+      {goals.map(({ label, current, min, text }) => (
+        <div key={label} className="space-y-1.5">
+          <p className="flex justify-between gap-3 text-sm"><span className="font-semibold">{label}</span><span className="tabular-nums">{text}</span></p>
+          <div role="progressbar" aria-label={`Meta: ${label}`} aria-valuemin={0} aria-valuemax={min} aria-valuenow={Math.max(0, Math.min(current, min))} aria-valuetext={text} className="h-2 overflow-hidden rounded-full bg-[color:var(--muted)]">
+            <div className={cn('h-full rounded-full', current >= min ? 'bg-[color:var(--success)]' : 'bg-[color:var(--accent)]')} style={{ width: `${Math.max(0, Math.min(100, (current / min) * 100))}%` }} />
+          </div>
+        </div>
+      ))}
+      <p className="text-sm text-[color:var(--muted-foreground)]">{goals.length > 1 && 'Tienen que cumplirse las dos. '}Estas cantidades solo las ves tú; {`el público ve ${percent}\u00a0% de la meta.`}{finance.minAmount !== null && ' El dinero va sin descuentos ni devoluciones.'}</p>
+    </div>
   );
 }
 
@@ -40,8 +78,8 @@ export function RaffleSummaryView({ summary, eventsHref }: { summary: RaffleSumm
               </div>
             ))}
           </dl>
-          <GoalProgress percent={summary.goalPercent} />
-          {finance?.minTickets && <p className="text-sm text-[color:var(--muted-foreground)]">La meta es {finance.minTickets} boletos{finance.minAmount !== null && ` y ${formatPrice(finance.minAmount)} recibidos, sin contar descuentos ni devoluciones`}. Solo la ves tú; el público ve el porcentaje.</p>}
+          {finance ? <Goals finance={finance} percent={summary.goalPercent} /> : <GoalProgress percent={summary.goalPercent} />}
+          {summary.closing && <Closing {...summary.closing} />}
         </section>
         {finance && (
           <Rows

@@ -25,6 +25,18 @@ describe('lista de pagos', () => {
     expect((await loadPayments({ status: 'pending', page: 1 })).total).toBe(3);
   });
 
+  it('primero el pago que puede detener un sorteo, aunque haya llegado después', async () => {
+    const DAY = 86_400_000;
+    const soon = await createRaffle({ status: 'verifying', end_date: new Date(Date.now() - DAY), review_hours: 25 });
+    const [later, buyer] = [await createRaffle(), await createUser()];
+    const old = await pay(later.id, buyer.id, { submitted_at: new Date(Date.now() - 2 * DAY) });
+    const urgent = await pay(soon.id, buyer.id, { submitted_at: new Date() });
+    const plan = await pay(later.id, buyer.id, { raffle_id: null, transaction_type: 'subscription', submitted_at: new Date() });
+    const { rows } = await loadPayments({ status: 'pending', page: 1 });
+    expect(rows.map((row) => row.id)).toEqual([urgent.id, plan.id, old.id]);
+    expect(new Date(rows[0].due!).getTime() - Date.now()).toBeLessThan(3_700_000);
+  });
+
   it('busca por nombre, cédula, correo y referencia', async () => {
     const [raffle, buyer, other] = [await createRaffle(), await createUser(), await createUser()];
     await prisma.profiles.update({ where: { id: buyer.id }, data: { full_name: 'María Quishpe' } });

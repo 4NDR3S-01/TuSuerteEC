@@ -7,10 +7,12 @@ import { monthlyCsv } from '../../src/lib/queries/reports';
 beforeEach(resetDatabase);
 
 describe('personas', () => {
-  it('participantes y equipo no se mezclan', async () => {
+  it('una sola lista, con filtros por tipo', async () => {
     const [person, staff, admin] = [await createUser(), await createUser('staff'), await createUser('admin')];
-    expect((await loadPeople({ team: false, page: 1 })).rows.map((row) => row.id)).toEqual([person.id]);
-    expect((await loadPeople({ team: true, page: 1 })).rows.map((row) => row.id).sort()).toEqual([staff.id, admin.id].sort());
+    const idsOf = async (state?: 'participantes' | 'equipo') => (await loadPeople({ state, page: 1 })).rows.map((row) => row.id).sort();
+    expect(await idsOf()).toEqual([person.id, staff.id, admin.id].sort());
+    expect(await idsOf('participantes')).toEqual([person.id]);
+    expect(await idsOf('equipo')).toEqual([staff.id, admin.id].sort());
   });
 
   it('busca por nombre, cédula, correo y teléfono, filtra suspendidos y pagina', async () => {
@@ -20,11 +22,11 @@ describe('personas', () => {
     for (let i = 0; i < 26; i += 1) await createUser();
     const profile = await prisma.profiles.findUniqueOrThrow({ where: { id: target.id } });
     for (const q of ['quishpe', profile.id_number, profile.email, '0987000111']) {
-      expect((await loadPeople({ team: false, q, page: 1 })).rows.map((row) => row.id), q).toEqual([target.id]);
+      expect((await loadPeople({ q, page: 1 })).rows.map((row) => row.id), q).toEqual([target.id]);
     }
-    const suspended = await loadPeople({ team: false, state: 'suspendidas', page: 1 });
-    expect(suspended).toMatchObject({ total: 1, counts: { todas: 27, activas: 26, suspendidas: 1 } });
-    const last = await loadPeople({ team: false, page: 9 });
+    const suspended = await loadPeople({ state: 'suspendidas', page: 1 });
+    expect(suspended).toMatchObject({ total: 1, counts: { todas: 27, participantes: 27, equipo: 0, suspendidas: 1 } });
+    const last = await loadPeople({ page: 9 });
     expect([last.page, last.rows.length]).toEqual([2, 2]);
   });
 
@@ -48,9 +50,18 @@ describe('personas', () => {
   });
 });
 
+describe('ficha del equipo', () => {
+  it('muestra su trabajo; la de quien participa, no', async () => {
+    const [staff, buyer, method] = [await createUser('staff'), await createUser(), await createPaymentMethod()];
+    await prisma.payment_transactions.create({ data: { user_id: buyer.id, payment_method_id: method.id, transaction_type: 'subscription', amount: 4, status: 'approved', reviewed_by: staff.id, reviewed_at: new Date() } });
+    expect((await loadPerson(staff.id))!.work).toMatchObject({ reviewed: 1, contacts: 0 });
+    expect((await loadPerson(buyer.id))!.work).toBeNull();
+  });
+});
+
 describe('ingresos en CSV', () => {
   it('una fila por mes, con montos que una hoja de cálculo entiende', () => {
-    const csv = monthlyCsv([{ month: '2027-01', received: 10.5, refunded: 20, net: -9.5, approved: 3, tickets: 5, signups: 2 }]);
-    expect(csv.split('\r\n')[1]).toBe(`"2027-01","10.50","20.00","-9.50","3","5","2"`);
+    const csv = monthlyCsv([{ month: '2027-01', sold: 9, received: 10.5, refunded: 20, net: -9.5, approved: 3, tickets: 5, signups: 2 }]);
+    expect(csv.split('\r\n')[1]).toBe(`"2027-01","9.00","10.50","20.00","-9.50","3","5","2"`);
   });
 });

@@ -149,8 +149,7 @@ export function PlansTable({ initialPlans }: { initialPlans: Plan[] }) {
       )}
 
       {confirmDelete && (
-        <Dialog title={` event.stopPropagation()}>
-            <h2 id="plan-delete-title" className="text-lg font-bold">Eliminar ${confirmDelete.name}`} cta="Eliminar el plan" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(null)} onSubmit={async () => { if (await run('delete', () => deletePlan(confirmDelete.id), 'Plan eliminado.')) setConfirmDelete(null); }}>
+        <Dialog title={`Eliminar ${confirmDelete.name}`} cta="Eliminar el plan" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(null)} onSubmit={async () => { if (await run('delete', () => deletePlan(confirmDelete.id), 'Plan eliminado.')) setConfirmDelete(null); }}>
           <p className="text-sm text-[color:var(--muted-foreground)]">Solo se pueden eliminar planes sin suscripciones ni pagos. Si tiene historial, desactívalo.</p>
         </Dialog>
       )}

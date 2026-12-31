@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { AuthorizationError, requirePermission } from '../auth/get-user';
+import { PasswordConfirmationError, confirmPassword } from '../auth/confirm-password';
 import { recordAudit } from '../audit';
 import { normalizeDiscountCode } from '../marketing/discounts';
 import { saveReferralSettings, type ReferralSettings } from '../settings';
@@ -27,7 +28,7 @@ export type DiscountCodeInput = {
 };
 
 function fail(error: unknown, fallback: string): ActionResult {
-  if (error instanceof AuthorizationError) return { success: false, error: error.message };
+  if (error instanceof AuthorizationError || error instanceof PasswordConfirmationError) return { success: false, error: error.message };
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
     return { success: false, error: 'Ya existe un código con ese nombre.' };
   }
@@ -125,7 +126,7 @@ export async function deleteDiscountCode(codeId: string): Promise<ActionResult> 
   }
 }
 
-export async function updateReferralSettings(input: ReferralSettings): Promise<ActionResult> {
+export async function updateReferralSettings(input: ReferralSettings, password?: string): Promise<ActionResult> {
   try {
     const admin = await requirePermission('settings.manage');
     const percent = Number(input.percent);
@@ -133,6 +134,7 @@ export async function updateReferralSettings(input: ReferralSettings): Promise<A
     if (!Number.isFinite(percent) || percent <= 0 || percent >= 100) return { success: false, error: 'El porcentaje debe estar entre 1 y 99.' };
     if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 730) return { success: false, error: 'La vigencia debe estar entre 1 y 730 días.' };
 
+    await confirmPassword(admin.id, password);
     const settings = { enabled: Boolean(input.enabled), percent: Math.round(percent * 100) / 100, validityDays };
     await saveReferralSettings(settings, admin.id);
     await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'settings.referral_update', entityType: 'settings', entityId: 'referral_program', data: settings });

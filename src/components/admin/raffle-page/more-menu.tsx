@@ -8,12 +8,12 @@ import { deleteRaffle, setRaffleStatus } from '../../../lib/actions/admin';
 import type { RaffleAction } from '../../../lib/queries/raffle-detail';
 import { useToast } from '../../../hooks/use-toast';
 import { cn } from '../../../lib/utils';
-import { RaffleControlDialog, type RaffleControl } from '../raffle-control-dialog';
+import { RaffleControlDialog, type ControlledRaffle, type RaffleControl } from '../raffle-control-dialog';
 import { Dialog } from '../../ui/dialog';
 import { Button } from '../../ui/kit';
 
 type StatusAction = 'publish' | 'draft' | 'delete';
-type Props = { raffle: { id: string; title: string }; actions: RaffleAction[] };
+type Props = { raffle: ControlledRaffle; actions: RaffleAction[] };
 
 const CONFIRM: Record<StatusAction, { title: string; body: string; cta: string; done: string }> = {
   publish: {
@@ -35,7 +35,9 @@ const LABELS: Array<{ action: Exclude<RaffleAction, 'edit' | 'publish'>; label: 
   { action: 'delete', label: 'Eliminar', danger: true },
 ];
 
-function StatusDialog({ raffle, action, onClose }: { raffle: Props['raffle']; action: StatusAction; onClose: () => void }) {
+type RaffleRef = Pick<ControlledRaffle, 'id' | 'title'>;
+
+function StatusDialog({ raffle, action, onClose }: { raffle: RaffleRef; action: StatusAction; onClose: () => void }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -63,7 +65,7 @@ function StatusDialog({ raffle, action, onClose }: { raffle: Props['raffle']; ac
   );
 }
 
-export function PublishButton({ raffle }: { raffle: Props['raffle'] }) {
+export function PublishButton({ raffle }: { raffle: RaffleRef }) {
   const [open, setOpen] = useState(false);
   return (
     <>

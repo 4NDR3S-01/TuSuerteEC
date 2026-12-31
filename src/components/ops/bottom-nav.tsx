@@ -26,5 +26,5 @@ export function BottomNav({ label, items, isActive, countOf, menuOpen, onMore }:
 
 export function NavCount({ value }: { value: number }) {
   if (value === 0) return null;
-  return <span className="min-w-6 rounded-full bg-[color:var(--accent)] px-1.5 text-center text-xs font-bold leading-5 text-[color:var(--accent-foreground)] tabular-nums">{value > 99 ? '99+' : value}<span className="sr-only"> pendientes</span></span>;
+  return <span className="inline-block min-w-6 rounded-full bg-[color:var(--accent)] px-1.5 text-center text-xs font-bold leading-5 text-[color:var(--accent-foreground)] tabular-nums">{value > 99 ? '99+' : value}<span className="sr-only"> pendientes</span></span>;
 }

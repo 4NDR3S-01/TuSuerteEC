@@ -4,6 +4,9 @@ import { prisma } from '../../src/lib/db';
 
 export { prisma };
 
+/** La contraseña de todas las cuentas creadas con `createUser` */
+export const PASSWORD = 'Clave12345';
+
 let counter = 0;
 
 /** Cédula válida (módulo 10) distinta en cada llamada */
@@ -37,7 +40,7 @@ export async function createUser(role: 'participant' | 'staff' | 'admin' = 'part
     data: {
       id,
       email,
-      password_hash: '$2b$10$U18UBEX67bnc2cNL0BplIu4wmgzohE11NSpe5clEIw8vtB6UFxkva',
+      password_hash: '$2b$10$3bqOdOxDvXDci2dIgNn5/e.kpnUKeN3gb.GVIR9ONXwNDSzhl4.Um',
       profile: {
         create: {
           full_name: `Usuario ${role} ${id.slice(0, 4)}`,

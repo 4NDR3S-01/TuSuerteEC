@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CreditCard, ImageUp, Landmark, Loader2, Pencil, Plus, Power, QrCode, Trash2, } from 'lucide-react';
+import { CreditCard, ImageUp, Landmark, Loader2, Pencil, Plus, Power, QrCode, Trash2 } from 'lucide-react';
 import { createPaymentMethod, deletePaymentMethod, setPaymentMethodActive, updatePaymentMethod } from '../../lib/actions/admin';
 import { uploadFile } from '../../lib/upload-client';
+import { ConfirmPassword } from './confirm-password';
 import { useToast } from '../../hooks/use-toast';
 import { orOffline } from '../../lib/offline';
 import type { PaymentMethod, PaymentMethodType, PaymentScope } from '../../lib/payments/types';
@@ -70,11 +71,13 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState<PaymentMethod | null>(null);
+  const [confirm, setConfirm] = useState<{ method: PaymentMethod; kind: 'toggle' | 'delete' } | null>(null);
+  const [password, setPassword] = useState('');
 
   const open = (method: PaymentMethod | 'new') => {
     setEditing(method);
     setForm(method === 'new' ? EMPTY : toForm(method));
+    setPassword('');
     setError(null);
   };
 
@@ -113,7 +116,7 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
       },
     };
     const editingMethod = editing && editing !== 'new' ? editing : null;
-    const result = await orOffline(editingMethod ? updatePaymentMethod(editingMethod.id, input) : createPaymentMethod(input));
+    const result = await orOffline(editingMethod ? updatePaymentMethod(editingMethod.id, input, password) : createPaymentMethod(input, password));
     setBusy(null);
     if (result.error) return setError(result.error);
     showToast({ type: 'success', description: editingMethod ? 'Método actualizado.' : 'Método creado.' });
@@ -121,17 +124,22 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
     router.refresh();
   };
 
-  const run = async (key: string, fn: () => Promise<{ error: string | null }>, message: string) => {
-    setBusy(key);
-    const result = await orOffline(fn());
+  const confirmChange = async () => {
+    if (!confirm) return;
+    const { method, kind } = confirm;
+    setBusy('confirm');
+    setError(null);
+    const result = await orOffline(kind === 'delete' ? deletePaymentMethod(method.id, password) : setPaymentMethodActive(method.id, !method.is_active, password));
     setBusy(null);
-    if (result.error) {
-      showToast({ type: 'error', description: result.error });
-      return false;
-    }
-    showToast({ type: 'success', description: message });
+    if (result.error) return setError(result.error);
+    showToast({ type: 'success', description: kind === 'delete' ? 'Método eliminado.' : method.is_active ? 'Método desactivado.' : 'Método activado.' });
+    setConfirm(null);
     router.refresh();
-    return true;
+  };
+  const ask = (method: PaymentMethod, kind: 'toggle' | 'delete') => {
+    setPassword('');
+    setError(null);
+    setConfirm({ method, kind });
   };
 
   return (
@@ -185,10 +193,10 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
                 </dl>
                 <div className="mt-4 flex flex-wrap gap-1 border-t border-[color:var(--border)] pt-3">
                   <Button size="sm" variant="ghost" onClick={() => open(method)}><Pencil aria-hidden /> Editar</Button>
-                  <Button size="sm" variant="ghost" disabled={busy === method.id} onClick={() => run(method.id, () => setPaymentMethodActive(method.id, !method.is_active), method.is_active ? 'Método desactivado.' : 'Método activado.')}>
+                  <Button size="sm" variant="ghost" onClick={() => ask(method, 'toggle')}>
                     <Power aria-hidden /> {method.is_active ? 'Desactivar' : 'Activar'}
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(method)} aria-label={`Eliminar ${method.name}`}><Trash2 aria-hidden /></Button>
+                  <Button size="sm" variant="ghost" onClick={() => ask(method, 'delete')} aria-label={`Eliminar ${method.name}`}><Trash2 aria-hidden /></Button>
                 </div>
               </Card>
             );
@@ -196,10 +204,20 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
         </div>
       )}
 
-      {confirmDelete && (
-        <Dialog title={` event.stopPropagation()}>
-            <h2 id="pm-delete-title" className="text-lg font-bold">Eliminar ${confirmDelete.name}`} cta="Eliminar el método" danger busy={busy === 'delete'} onClose={() => setConfirmDelete(null)} onSubmit={async () => { if (await run('delete', () => deletePaymentMethod(confirmDelete.id), 'Método eliminado.')) setConfirmDelete(null); }}>
-          <p className="text-sm text-[color:var(--muted-foreground)]">Solo se eliminan métodos sin pagos registrados. Si ya se usó, desactívalo.</p>
+      {confirm && (
+        <Dialog
+          title={`${confirm.kind === 'delete' ? 'Eliminar' : confirm.method.is_active ? 'Desactivar' : 'Activar'} ${confirm.method.name}`}
+          cta={confirm.kind === 'delete' ? 'Eliminar el método' : confirm.method.is_active ? 'Desactivar el método' : 'Activar el método'}
+          danger={confirm.kind === 'delete'}
+          busy={busy === 'confirm'}
+          error={error}
+          onClose={() => setConfirm(null)}
+          onSubmit={confirmChange}
+        >
+          <p className="text-sm text-[color:var(--muted-foreground)]">
+            {confirm.kind === 'delete' ? 'Solo se eliminan métodos sin pagos registrados. Si ya se usó, desactívalo.' : confirm.method.is_active ? 'Dejará de aparecer al pagar. Las compras ya iniciadas conservan la cuenta que vieron.' : 'Aparecerá como opción al pagar.'}
+          </p>
+          <ConfirmPassword id="pm-confirm-password" value={password} onChange={setPassword} />
         </Dialog>
       )}
 
@@ -284,6 +302,7 @@ export default function PaymentMethodsManagement({ initialMethods }: { initialMe
               )}
 
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} className="size-4 accent-[color:var(--accent)]" /> Método activo</label>
+              <ConfirmPassword id="pm-password" value={password} onChange={setPassword} />
             </div>
         </Dialog>
       )}

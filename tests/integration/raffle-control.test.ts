@@ -71,6 +71,33 @@ describe('pausar', () => {
     expect(await prisma.audit_logs.count({ where: { action: { in: ['raffle.pause', 'raffle.resume'] }, actor_id: admin.id } })).toBe(2);
   });
 
+  it('si la venta venció en pausa, reanudar pide fechas nuevas y avisa a quien participa', async () => {
+    actAs(await createUser('admin'));
+    const HOUR = 3_600_000;
+    const at = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString();
+    const raffle = await createRaffle({ start_date: new Date(Date.now() - 90 * HOUR), end_date: new Date(Date.now() - 2 * HOUR), draw_date: new Date(Date.now() + 40 * HOUR), automation_paused_at: new Date(Date.now() - 5 * HOUR) });
+    await sell(raffle.id, 1);
+    for (const dates of [undefined, { end_date: at(-1), draw_date: at(80) }, { end_date: at(48), draw_date: at(50) }, { end_date: at(5), draw_date: at(35) }, { end_date: 'x', draw_date: at(80) }]) {
+      expect((await resumeRaffle(raffle.id, dates)).success, JSON.stringify(dates)).toBe(false);
+    }
+    expect((await load(raffle.id)).automation_paused_at).not.toBeNull();
+    expect((await resumeRaffle(raffle.id, { end_date: at(48), draw_date: at(80) })).success).toBe(true);
+    const after = await load(raffle.id);
+    expect(after.automation_paused_at).toBeNull();
+    expect(after.end_date!.getTime()).toBeGreaterThan(Date.now() + 47 * HOUR);
+    expect((await prisma.notifications.findFirstOrThrow()).message).toContain(formatDateTime(after.draw_date));
+  });
+
+  it('ya cerrado, solo pide la hora del sorteo', async () => {
+    actAs(await createUser('admin'));
+    const past = new Date(Date.now() - 3_600_000);
+    const raffle = await createRaffle({ status: 'closed', end_date: new Date(Date.now() - 90_000_000), draw_date: past, automation_paused_at: new Date(Date.now() - 7_200_000) });
+    expect((await resumeRaffle(raffle.id)).success).toBe(false);
+    expect((await resumeRaffle(raffle.id, { draw_date: new Date(Date.now() + 60_000).toISOString() })).success).toBe(false);
+    expect((await resumeRaffle(raffle.id, { draw_date: new Date(Date.now() + 7_200_000).toISOString() })).success).toBe(true);
+    expect((await load(raffle.id)).draw_date!.getTime()).toBeGreaterThan(Date.now());
+  });
+
   it('al reanudar, cada ganador que espera recibe una vez su nueva fecha', async () => {
     actAs(await createUser('admin'));
     const pausedAt = new Date(Date.now() - 2 * 86_400_000);

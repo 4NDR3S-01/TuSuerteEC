@@ -4,11 +4,12 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Copy, Loader2, UserPlus } from 'lucide-react';
 import { createTeamMember } from '../../lib/actions/admin';
+import { ConfirmPassword } from './confirm-password';
 import { orOffline } from '../../lib/offline';
 import { Button, Field, Input, Notice, inputStyles } from '../ui/kit';
 import { Modal } from '../ui/dialog';
 
-const EMPTY = { fullName: '', email: '', idNumber: '', phoneNumber: '', role: 'staff' as 'staff' | 'admin' };
+const EMPTY = { fullName: '', email: '', idNumber: '', phoneNumber: '', role: 'staff' as 'staff' | 'admin', password: '' };
 
 /** Alta de cuentas del equipo por el administrador, con contraseña temporal visible una sola vez */
 export function TeamMemberDialog() {
@@ -88,6 +89,7 @@ export function TeamMemberDialog() {
                     <option value="admin">Administrador</option>
                   </select>
                 </Field>
+                {form.role === 'admin' && <ConfirmPassword id="tm-password" value={form.password} onChange={(password) => setForm({ ...form, password })} />}
                 <div className="flex justify-end gap-2">
                   <Button variant="secondary" onClick={close} disabled={saving}>Volver</Button>
                   <Button onClick={submit} disabled={saving}>{saving && <Loader2 className="animate-spin" aria-hidden />} Crear cuenta</Button>

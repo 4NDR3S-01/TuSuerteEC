@@ -114,6 +114,7 @@ export function PaymentReview({ data, currentUserId, canCorrect, status, params,
                     <span className="min-w-0">
                       <span className="block font-semibold [overflow-wrap:anywhere]">{payment.profiles?.full_name ?? 'Usuario'}</span>
                       <span className="block text-sm text-[color:var(--muted-foreground)] [overflow-wrap:anywhere]">{concept(payment)}</span>
+                      {payment.due && <span className={cn('block text-xs font-semibold', payment.due < now && 'text-[color:var(--danger)]')}>{payment.due < now ? 'Se pasó el plazo: era el' : 'Revisar antes del'} {formatDateTime(payment.due)}</span>}
                       <span className="block text-xs text-[color:var(--muted-foreground)] [overflow-wrap:anywhere]">Ref. {payment.receipt_reference ?? 'sin referencia'} · {timeAgo(payment.submitted_at ?? payment.created_at, new Date(now))}</span>
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1.5">
@@ -258,7 +259,7 @@ function PaymentDetail({ selected, currentUserId, canCorrect, onResolved }: { se
                 [`Descuento ${selected.discount_codes?.code ?? ''}`, `−${formatPrice(selected.discount_amount, selected.currency)}`],
               ]
             : []),
-                ['Enviado', formatDateTime(selected.submitted_at ?? selected.created_at)],
+            ['Enviado', formatDateTime(selected.submitted_at ?? selected.created_at)],
           ...(selected.raffles ? [['Estado del sorteo', RAFFLE_STATUS[selected.raffles.status]?.label ?? selected.raffles.status]] : []),
           ...(selected.reviewed_at ? [['Revisado', `${formatDateTime(selected.reviewed_at)} por ${selected.reviewer?.full_name ?? '—'}`]] : []),
           ...(selected.received_cents !== null && selected.received_cents !== toCents(selected.amount) ? [['Llegó al banco', money(selected.received_cents)]] : []),

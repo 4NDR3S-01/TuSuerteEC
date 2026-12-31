@@ -44,8 +44,10 @@ export function PersonView({ person, isSelf }: { person: PersonDetail; isSelf: b
     ['Ciudad', person.city ?? 'Sin registrar'],
     ['Dirección', person.address || 'Sin registrar'],
     ['Registro', formatDate(person.created_at)],
-    ['Plan', person.plan ? `${person.plan.name}, hasta el ${formatDate(person.plan.until)}` : 'Sin plan activo'],
+    ...(person.plan || !person.work ? [['Plan', person.plan ? `${person.plan.name}, hasta el ${formatDate(person.plan.until)}` : 'Sin plan activo'] as [string, ReactNode]] : []),
   ];
+  // Quien trabaja en el panel no compra: sus listas solo aparecen si compró antes
+  const shows = (total: number) => !person.work || total > 0;
   return (
     <div className="space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -73,30 +75,40 @@ export function PersonView({ person, isSelf }: { person: PersonDetail; isSelf: b
           </dl>
         </section>
         <div className="space-y-9">
-          <List
+          {person.work && (
+            <section>
+              <h2 className="text-lg font-bold">Trabajo en el panel</h2>
+              <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                {([['Pagos revisados', person.work.reviewed], ['Contactos con ganadores', person.work.contacts], ['Último movimiento', person.work.lastAt ? formatDate(person.work.lastAt) : 'Ninguno']] as const).map(([label, value]) => (
+                  <div key={label}><dt className="text-sm text-[color:var(--muted-foreground)]">{label}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>
+                ))}
+              </dl>
+            </section>
+          )}
+          {shows(person.rafflesTotal) && <List
             title="Sorteos" total={person.rafflesTotal} rows={person.raffles} empty="No tiene boletos."
             render={(raffle) => ({
               href: `/administrador/sorteos/${raffle.id}`, title: raffle.title,
               detail: `${raffle.count} ${raffle.count === 1 ? 'boleto' : 'boletos'}: ${raffle.tickets.slice(0, TICKETS_SHOWN).map((number) => `#${number}`).join(' ')}${raffle.count > TICKETS_SHOWN ? ` y ${raffle.count - TICKETS_SHOWN} más` : ''}`,
               badge: raffle.excluded ? <Badge tone="danger">Fuera del sorteo</Badge> : <Badge tone={RAFFLE_STATUS[raffle.status]?.tone}>{RAFFLE_STATUS[raffle.status]?.label ?? raffle.status}</Badge>,
             })}
-          />
-          <List
+          />}
+          {shows(person.paymentsTotal) && <List
             title="Pagos" total={person.paymentsTotal} rows={person.payments} empty="No ha enviado pagos."
             render={(payment) => ({
               href: `/administrador/dinero/pagos?estado=all&pago=${payment.id}`, title: `${formatPrice(payment.amount)} · ${payment.raffles?.title ?? payment.subscriptions?.plans?.name ?? 'Plan'}`,
               detail: `${formatDate(payment.created_at)}${payment.receipt_reference ? ` · Ref. ${payment.receipt_reference}` : ''}`,
               badge: <Badge tone={PAYMENT_STATUS[payment.status]?.tone}>{PAYMENT_STATUS[payment.status]?.label ?? payment.status}</Badge>,
             })}
-          />
-          <List
+          />}
+          {shows(person.prizesTotal) && <List
             title="Premios" total={person.prizesTotal} rows={person.prizes} empty="No ha ganado premios."
             render={(prize) => ({
               href: `/administrador/personas/ganadores?ganador=${prize.id}`, title: prize.raffles.title,
               detail: `Puesto ${prize.prize_position ?? '—'}${prize.raffle_entries ? ` · #${prize.raffle_entries.ticket_number}` : ''} · ${formatDate(prize.created_at)}`,
               badge: <Badge tone={WINNER_STATUS[prize.status]?.tone}>{WINNER_STATUS[prize.status]?.label ?? prize.status}</Badge>,
             })}
-          />
+          />}
           {person.refunds.length > 0 && (
             <List
               title="Devoluciones" total={person.refunds.length} rows={person.refunds} empty=""

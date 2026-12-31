@@ -1,15 +1,20 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import type { raffles } from '@prisma/client';
 import { recordAudit } from '../audit';
 import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
 import { prisma } from '../db';
 import { formatDateTime } from '../format';
-import { notify } from '../notify';
-import { CancelError, cancelRaffle } from '../raffle/cancel';
+import { notify, notifyMany } from '../notify';
+import { CancelError, cancelRaffle, raffleAudience } from '../raffle/cancel';
+import { conditionChanges, conditionsNotice, datesToRenew } from '../raffle/conditions';
+import { MIN_COMMITMENT_MS } from '../raffle/lifecycle';
 import { AWAITING_STATUSES } from '../raffle/winners';
+import { getRaffleSettings } from '../settings';
 
 type ActionResult = { success: boolean; error?: string };
+export type ResumeDates = { end_date?: string | null; draw_date?: string | null };
 
 class ControlError extends Error {}
 
@@ -64,14 +69,48 @@ export async function pauseRaffle(raffleId: string, reason: string): Promise<Act
   });
 }
 
-export async function resumeRaffle(raffleId: string): Promise<ActionResult> {
+/** Fechas nuevas para lo que venció durante la pausa. Solo se pueden postergar y deben dejar tiempo para revisar pagos. */
+function renewedDates(raffle: raffles, input: ResumeDates, defaultReviewHours: number, now: Date): { end_date?: Date; draw_date?: Date } {
+  const needed = datesToRenew(raffle, now);
+  if (needed.length === 0) return {};
+  const read = (value: unknown) => {
+    const date = typeof value === 'string' && value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) throw new ControlError('Las fechas del sorteo pasaron durante la pausa: elige las nuevas.');
+    return date;
+  };
+  const drawDate = read(input?.draw_date);
+  const from = needed.includes('end_date') ? read(input?.end_date) : now;
+  if (needed.includes('end_date') && from <= now) throw new ControlError('El cierre de la venta debe ser una fecha futura.');
+  const gap = needed.includes('end_date') ? (raffle.review_hours ?? defaultReviewHours) * 3_600_000 + MIN_COMMITMENT_MS : MIN_COMMITMENT_MS;
+  if (drawDate.getTime() - from.getTime() < gap) {
+    const hours = gap / 3_600_000;
+    throw new ControlError(needed.includes('end_date') ? `Deja al menos ${hours} horas entre el cierre y el sorteo para revisar los últimos pagos.` : `El sorteo debe ser al menos ${hours} ${hours === 1 ? 'hora' : 'horas'} después de ahora.`);
+  }
+  if (raffle.draw_date && drawDate < raffle.draw_date) throw new ControlError('La fecha del sorteo solo puede postergarse.');
+  return { draw_date: drawDate, ...(needed.includes('end_date') ? { end_date: from } : {}) };
+}
+
+export async function resumeRaffle(raffleId: string, dates: ResumeDates = {}): Promise<ActionResult> {
   return control(raffleId, async (admin, id) => {
+    const settings = await getRaffleSettings();
     await prisma.$transaction(async (tx) => {
-      const [raffle] = await tx.$queryRaw<Array<{ title: string; automation_paused_at: Date | null }>>`
-        SELECT title, automation_paused_at FROM raffles WHERE id = ${id}::uuid FOR UPDATE
-      `;
+      await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${id}::uuid FOR UPDATE`;
+      const raffle = await tx.raffles.findUnique({ where: { id } });
       if (!raffle?.automation_paused_at) throw new ControlError('Este sorteo no está en pausa.');
-      await tx.raffles.update({ where: { id }, data: { automation_paused_at: null, pause_reason: null } });
+      const renewed = renewedDates(raffle, dates, settings.reviewHours, new Date());
+      const updated = await tx.raffles.update({ where: { id }, data: { automation_paused_at: null, pause_reason: null, ...renewed } });
+      const changes = conditionChanges(raffle, updated);
+      if (changes.length > 0) {
+        await tx.raffle_favorites.updateMany({ where: { raffle_id: id }, data: { reminded_at: null } });
+        await notifyMany(tx, await raffleAudience(tx, id), {
+          title: 'El sorteo continúa con fecha nueva',
+          message: `"${raffle.title}" estuvo en pausa y ya continúa. ${conditionsNotice(changes)} Tus boletos siguen valiendo.`,
+          actionUrl: `/sorteos/${id}`,
+          email: 'raffles',
+          dedupeKey: `raffle-resumed:${id}:${updated.updated_at.toISOString()}`,
+          expiresAt: updated.draw_date,
+        });
+      }
 
       // El tiempo en pausa no se le descuenta a los ganadores
       const pausedMs = Date.now() - raffle.automation_paused_at.getTime();
@@ -93,7 +132,7 @@ export async function resumeRaffle(raffleId: string): Promise<ActionResult> {
           dedupeKey: `prize-extended:${winner.id}:${deadline.toISOString()}`,
         });
       }
-      await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'raffle.resume', entityType: 'raffle', entityId: id }, tx);
+      await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'raffle.resume', entityType: 'raffle', entityId: id, data: renewed }, tx);
     });
   });
 }

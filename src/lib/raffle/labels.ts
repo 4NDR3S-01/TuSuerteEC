@@ -101,6 +101,14 @@ export function winnerStage(winner: { status: string; contact_attempts: number |
   return WINNER_STATUS[winner.status] ?? WINNER_STATUS.pending_contact;
 }
 
+/** Lo que tiene que hacer el equipo ahora con esta persona */
+export function winnerNextStep(winner: { status: string; contact_attempts: number | null }): string | null {
+  if (winner.status === 'pending_contact') return (winner.contact_attempts ?? 0) > 0 ? 'Falta hablar con esta persona: todavía no contesta.' : 'Falta avisarle que ganó.';
+  if (winner.status === 'contacted') return 'Ya sabe que ganó. Falta que acepte el premio.';
+  if (winner.status === 'accepted') return 'Aceptó. Falta entregarle el premio.';
+  return null;
+}
+
 /** "Juan Pérez Gómez" → "Juan P." (protege la identidad del ganador en páginas públicas) */
 export function abbreviateName(fullName: string | null | undefined) {
   const parts = String(fullName ?? '').trim().split(/\s+/).filter(Boolean);
