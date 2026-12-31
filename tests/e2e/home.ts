@@ -38,6 +38,8 @@ const MENU_BOTTOM = 68;
 /** Celular de gama media con 4G lento: 1,6 Mbps, 150 ms de espera y procesador 4 veces más lento */
 const SLOW_NETWORK = { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 };
 const SLOW_CPU = 4;
+/** tsx envuelve las funciones con __name, que no existe en la página */
+const TSX_HELPER = { content: 'window.__name = (value) => value;' };
 const LIMITS = { lcp: 2500, cls: 0.1, bytes: 1.5e6, stillScreens: 3 };
 
 function check(condition: unknown, message: string): asserts condition {
@@ -369,6 +371,7 @@ type Measure = { lcp: number; element: string; photo: number; cls: number; bytes
 /** Abre la portada en un celular con 4G lento y procesador lento, sin tocar nada */
 async function measure(browser: Browser, phone: Phone): Promise<Measure> {
   const context = await browser.newContext(asPhone(phone));
+  await context.addInitScript(TSX_HELPER);
   const page = await context.newPage();
   const session = await context.newCDPSession(page);
   let bytes = 0;
@@ -442,8 +445,7 @@ async function run(browser: Browser, photos: Photos) {
   const errors: string[] = [];
   const open = async (options: BrowserContextOptions = {}) => {
     const context = await browser.newContext({ locale: 'es-EC', ...options });
-    // tsx envuelve las funciones con __name, que no existe en la página
-    await context.addInitScript({ content: 'window.__name = (value) => value;' });
+    await context.addInitScript(TSX_HELPER);
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(`${page.viewportSize()?.width} px → ${error.message.slice(0, 160)}`));
     return page;
