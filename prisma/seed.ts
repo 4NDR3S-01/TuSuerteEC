@@ -111,7 +111,7 @@ async function seedAdmin() {
     },
   });
 
-  console.log(`✔ Administrador creado: ${email} / ${password}  (cámbiala desde Configuración → Seguridad)`);
+  console.log(`✔ Administrador creado: ${email}${process.env.SEED_ADMIN_PASSWORD ? '' : ` / ${password}`}  (cambia la contraseña desde Configuración → Seguridad)`);
 }
 
 async function seedPlans() {

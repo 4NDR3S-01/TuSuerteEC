@@ -1,6 +1,10 @@
 /** Crea usuarios de prueba (staff y dos participantes) en la base indicada por DATABASE_URL */
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+if (!/test/.test(new URL(process.env.DATABASE_URL ?? 'postgresql://x/x').pathname)) {
+  console.error('DATABASE_URL debe apuntar a una base de pruebas (su nombre debe contener "test"): estas cuentas tienen una contraseña conocida.');
+  process.exit(1);
+}
 const prisma = new PrismaClient();
 const users = [
   { email: 'staff@test.local', role: 'staff', cedula: '1710034065' },

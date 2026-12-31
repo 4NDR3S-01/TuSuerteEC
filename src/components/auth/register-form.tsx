@@ -1,14 +1,14 @@
 'use client';
 
 import type { ChangeEvent, FormEvent } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { signIn } from 'next-auth/react';
 import { ArrowLeft, Check, Circle, Gift } from 'lucide-react';
 import { useToast } from '../../hooks/use-toast';
 import { getEcuadorianIdError } from '../../lib/validators/ecuador-id';
 import { checkEmailExists, checkIdNumberExists, getEcuadorLocations, registerUser } from '../../lib/actions/auth';
+import { passwordSignIn } from '../../lib/auth/password-sign-in';
 import { REGISTER_STEPS, stepOfField } from '../../lib/auth/register-steps';
 import { Field, Input, Notice, inputStyles } from '../ui/kit';
 import { cn } from '../../lib/utils';
@@ -74,7 +74,7 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
   });
   const [errors, setErrors] = useState<Errors>({});
   const [cities, setCities] = useState<CityOption[]>([]);
-  const [locationsError, setLocationsError] = useState<string | null>(null);
+  const [locationsFailed, setLocationsFailed] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const emailTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -99,11 +99,11 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
     setReady(true);
   }, []);
 
-  useEffect(() => {
-    getEcuadorLocations()
-      .then(setCities)
-      .catch(() => setLocationsError('No se pudieron cargar las ciudades. Recarga la página.'));
+  const loadCities = useCallback(() => {
+    setLocationsFailed(false);
+    getEcuadorLocations().then(setCities).catch(() => setLocationsFailed(true));
   }, []);
+  useEffect(loadCities, [loadCities]);
 
   const parishes = useMemo(() => cities.find((city) => String(city.id) === form.cityId)?.parishes ?? [], [cities, form.cityId]);
   const checks = passwordChecks(form.password);
@@ -201,7 +201,7 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
     }
 
     // Iniciar sesión directamente para no hacer que la persona escriba sus datos otra vez
-    const login = await signIn('credentials', { email: form.email, password: form.password, redirect: false });
+    const login = await passwordSignIn(form.email, form.password);
     // Los pasos no quedan en el historial: «Atrás» sale del registro
     await rewind();
     if (!login || login.error) {
@@ -272,7 +272,11 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
 
       <fieldset {...stepProps(1)}>
         <p>{STEP_INTROS[1]}</p>
-        {locationsError && <Notice tone="warning">{locationsError}</Notice>}
+        {locationsFailed && (
+          <Notice tone="warning" title="No se pudieron cargar las ciudades">
+            <button type="button" onClick={loadCities} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Cargar las ciudades</button>
+          </Notice>
+        )}
         <div className="auth-pair">
           <Field label="Ciudad" htmlFor="reg-cityId" error={errors.cityId} required>
             <select

@@ -138,6 +138,7 @@ BASE_URL=http://localhost:3100 node tests/e2e/flow.mjs          # registro, comp
 DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 npx tsx tests/e2e/auth.ts   # ingreso, registro en tres pasos y teclado
 DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 npx tsx tests/e2e/home.ts   # la portada en todas sus situaciones, con su peso y velocidad (con el equipo desocupado)
 DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 npx tsx tests/e2e/raffles.ts   # lista, filtros, detalle, galería y barra de compra
+DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 npx tsx tests/e2e/pages.ts   # ayuda, nosotros, legales, impresión y errores (SIN_BASE=1 con la base caída)
 BASE_URL=http://localhost:3100 node tests/e2e/motion.mjs        # movimiento del sitio público: sin JavaScript, reducido, navegación y giro
 # Resultados y sorteo en vivo: ganadores, suplentes, estados y cortes de conexión. Vacía los sorteos de la base de pruebas.
 DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 node --conditions=react-server --import tsx tests/e2e/results.ts

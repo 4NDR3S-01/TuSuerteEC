@@ -7,6 +7,7 @@ import { BigTitle } from "../../../components/site/big-title";
 import { SCENE_WRAP, Scene } from "../../../components/site/scene";
 import { Badge } from "../../../components/ui/kit";
 import { prisma } from "../../../lib/db";
+import { vacantPlaces } from "../../../lib/raffle/live";
 import { PUBLIC_WINNER_STATUS, abbreviateName, formatDate } from "../../../lib/raffle/labels";
 
 export const metadata: Metadata = {
@@ -25,6 +26,7 @@ function loadResults() {
       title: true,
       prize_description: true,
       drawn_at: true,
+      total_winners: true,
       _count: { select: { raffle_entries: true } },
       winners: {
         orderBy: { prize_position: "asc" },
@@ -37,8 +39,10 @@ function loadResults() {
 type Result = Awaited<ReturnType<typeof loadResults>>[number];
 
 /** Cada puesto con su ganador actual, o ninguno si quedó desierto. Quien lo perdió solo sale en el detalle. */
-function byPlace({ winners }: Result) {
-  const places = Array.from(new Set(winners.map((winner) => winner.prize_position)));
+function byPlace({ winners, total_winners }: Result) {
+  // Con menos boletos que premios hay puestos sin ninguna fila de ganador: también se dicen
+  const taken = winners.map((winner) => winner.prize_position);
+  const places = Array.from(new Set([...taken, ...vacantPlaces(total_winners, taken)])).sort((a, b) => a - b);
   return places.map((place) => {
     const winner = winners.find((candidate) => candidate.prize_position === place && candidate.status !== "forfeited");
     return {
