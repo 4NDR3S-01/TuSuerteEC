@@ -1,14 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { imageSrc, imageSrcSet } from '../../lib/image-url';
+import { START_WIDTH, imageSrc, imageSrcSet } from '../../lib/image-url';
+
+/** Dónde empieza liviana una foto con `startLight`. Sin JavaScript nada la cambiaría después: ahí llega nítida desde el principio. */
+const LIGHT_MEDIA = '(max-aspect-ratio: 1/1) and (scripting: enabled)';
 
 type Props = {
   url: string;
   alt: string;
   sizes: string;
-  /** Tamaños para empezar con un archivo más liviano. Cuando ya se ve, llega el de `sizes` y toma su lugar. */
-  startSizes?: string;
+  /** En el celular empieza con un archivo liviano, sea cual sea la pantalla. Cuando la persona empieza a moverse, llega el de `sizes` y toma su lugar. */
+  startLight?: boolean;
   width?: number | null;
   height?: number | null;
   priority?: boolean;
@@ -17,10 +20,11 @@ type Props = {
 };
 
 /** Foto de un premio en varios tamaños. Si no carga, se oculta y deja ver el fondo que tenga detrás. */
-export function PrizeImage({ url, alt, sizes, startSizes, width, height, priority = false, className, onFail }: Props) {
+export function PrizeImage({ url, alt, sizes, startLight = false, width, height, priority = false, className, onFail }: Props) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [sharp, setSharp] = useState(!startSizes);
+  // Se recuerda la dirección y no solo un sí: si la foto cambia, la nueva empieza de cero
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [sharpUrl, setSharpUrl] = useState<string | null>(null);
   const ref = useRef<HTMLImageElement>(null);
 
   // Lo que ocurrió antes de que React tomara el control no dispara onLoad ni onError
@@ -28,7 +32,7 @@ export function PrizeImage({ url, alt, sizes, startSizes, width, height, priorit
     const image = ref.current;
     if (!image?.complete) return;
     if (image.naturalWidth === 0) setFailedUrl(url);
-    else setLoaded(true);
+    else setLoadedUrl(url);
   }, [url]);
 
   const failed = failedUrl === url;
@@ -40,36 +44,58 @@ export function PrizeImage({ url, alt, sizes, startSizes, width, height, priorit
 
   // Las fotos que no son archivos propios (antiguas o externas) se sirven tal cual
   const own = url.startsWith('/api/files/');
+  const light = own && startLight && sharpUrl !== url;
+  const loaded = loadedUrl === url;
+  // Una foto que ya es chica no tiene otra más nítida
+  const hasSharper = !width || width > START_WIDTH;
 
-  // El archivo nítido se descarga aparte: hasta tenerlo listo se sigue viendo el liviano, y si no llega, queda él
+  // El archivo nítido se pide con el primer toque, tecla o desplazamiento: es cuando la foto va a crecer, y quien no baja no lo descarga.
+  // Llega aparte: hasta tenerlo listo se sigue viendo el liviano, y si no llega, queda él.
   useEffect(() => {
-    if (!own || !loaded || sharp) return;
-    let alive = true;
-    const next = new Image();
-    next.fetchPriority = 'low';
-    next.sizes = sizes;
-    next.srcset = imageSrcSet(url);
-    next.decode().then(() => { if (alive) setSharp(true); }, () => undefined);
-    return () => { alive = false; };
-  }, [own, loaded, sharp, sizes, url]);
+    if (!light || !loaded || !hasSharper) return;
+    if (!window.matchMedia(LIGHT_MEDIA).matches) {
+      setSharpUrl(url);
+      return;
+    }
+    const waiting = new AbortController();
+    const sharpen = () => {
+      if (waiting.signal.aborted) return;
+      waiting.abort();
+      const next = new Image();
+      next.fetchPriority = 'high';
+      next.sizes = sizes;
+      next.srcset = imageSrcSet(url);
+      next.decode().then(() => setSharpUrl(url), () => undefined);
+    };
+    if (window.scrollY > 0) sharpen();
+    else for (const type of ['scroll', 'pointerdown', 'keydown']) window.addEventListener(type, sharpen, { passive: true, signal: waiting.signal });
+    return () => waiting.abort();
+  }, [light, loaded, hasSharper, sizes, url]);
 
   if (failed) return null;
-  return (
+  const image = (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       ref={ref}
-      src={own ? imageSrc(url, 960) : url}
+      src={own ? imageSrc(url, START_WIDTH) : url}
       srcSet={own ? imageSrcSet(url) : undefined}
-      sizes={own ? (sharp ? sizes : startSizes) : undefined}
+      sizes={own ? sizes : undefined}
       alt={alt}
       width={width ?? undefined}
       height={height ?? undefined}
       loading={priority ? 'eager' : 'lazy'}
       fetchPriority={priority ? 'high' : undefined}
       decoding="async"
-      onLoad={() => setLoaded(true)}
+      onLoad={() => setLoadedUrl(url)}
       onError={() => setFailedUrl(url)}
       className={className}
     />
+  );
+  if (!startLight) return image;
+  return (
+    <picture className="contents">
+      {light && <source media={LIGHT_MEDIA} srcSet={imageSrc(url, START_WIDTH)} />}
+      {image}
+    </picture>
   );
 }

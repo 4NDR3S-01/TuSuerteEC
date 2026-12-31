@@ -1,6 +1,6 @@
 /**
  * La portada en todas sus situaciones, en celular y escritorio (Chromium), contra un servidor de producción:
- * cada tipo de premio, fotos que faltan, sin sorteos, sin JavaScript, teclado, volver y recargar. Al final mide su peso y velocidad.
+ * cada tipo de premio, fotos que faltan, sin sorteos, sin JavaScript o con sus archivos bloqueados, teclado, volver y recargar. Al final mide su peso y velocidad.
  *
  *   DATABASE_URL=$TEST_DATABASE_URL BASE_URL=http://localhost:3100 CHROMIUM_PATH=/usr/bin/chromium npx tsx tests/e2e/home.ts
  *
@@ -16,7 +16,8 @@ import path from 'node:path';
 import type { Prisma } from '@prisma/client';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright-core';
 import { prisma } from '../../src/lib/db';
-import { processImage } from '../../src/lib/images';
+import { IMAGE_WIDTHS } from '../../src/lib/image-url';
+import { prepareVariants, processImage } from '../../src/lib/images';
 import type { RafflePhoto } from '../../src/lib/raffle/photos';
 import { UPLOADS_DIR } from '../../src/lib/uploads';
 import { makePhotos } from './fixtures/make-photos';
@@ -26,6 +27,10 @@ const SHOTS = process.env.SCREENSHOTS_DIR ?? null;
 const ONLY = process.env.ONLY ?? '';
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1366, height: 768 };
+type Phone = { width: number; height: number; density: number };
+/** Celulares con que se mide: el de gama media y dos grandes de pantalla muy densa */
+const PHONES: Phone[] = [{ ...PHONE, density: 2.6 }, { width: 440, height: 956, density: 3 }, { width: 412, height: 915, density: 3.5 }];
+const asPhone = ({ width, height, density }: Phone): BrowserContextOptions => ({ viewport: { width, height }, deviceScaleFactor: density, isMobile: true, hasTouch: true, locale: 'es-EC' });
 const PRIZES_DIR = path.join(UPLOADS_DIR, 'raffle-prizes');
 /** Borde de abajo del menú flotante */
 const MENU_BOTTOM = 68;
@@ -39,7 +44,7 @@ function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-type Photos = { car: RafflePhoto; phone: RafflePhoto; beaches: RafflePhoto[]; grainy: RafflePhoto[] };
+type Photos = { car: RafflePhoto; phone: RafflePhoto; beaches: RafflePhoto[]; grainy: RafflePhoto[]; wide: RafflePhoto; small: RafflePhoto };
 /** Una foto cuyo archivo ya no está */
 const lost = (): RafflePhoto => ({ url: `/api/files/raffle-prizes/${randomUUID()}.webp`, caption: null, width: 1600, height: 1000, transparent: false });
 type Raffle = Partial<Omit<Prisma.rafflesUncheckedCreateInput, 'photos'>> & { title: string; pics?: RafflePhoto[] };
@@ -359,11 +364,11 @@ async function keyboard(page: Page, where: string) {
   check(reached.size === left, `${where}: con Tab se llega a ${reached.size} de ${left} escenas`);
 }
 
-type Measure = { lcp: number; element: string; cls: number; bytes: number; still: number };
+type Measure = { lcp: number; element: string; photo: number; cls: number; bytes: number; still: number };
 
-/** Abre la portada como un celular de gama media con 4G lento, sin tocar nada */
-async function measure(browser: Browser): Promise<Measure> {
-  const context = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2.6, isMobile: true, hasTouch: true, locale: 'es-EC' });
+/** Abre la portada en un celular con 4G lento y procesador lento, sin tocar nada */
+async function measure(browser: Browser, phone: Phone): Promise<Measure> {
+  const context = await browser.newContext(asPhone(phone));
   const page = await context.newPage();
   const session = await context.newCDPSession(page);
   let bytes = 0;
@@ -372,7 +377,7 @@ async function measure(browser: Browser): Promise<Measure> {
   await session.send('Network.emulateNetworkConditions', SLOW_NETWORK);
   await session.send('Emulation.setCPUThrottlingRate', { rate: SLOW_CPU });
   await page.addInitScript(() => {
-    const vitals = { lcp: 0, element: '', cls: 0 };
+    const vitals = { lcp: 0, element: '', photo: 0, cls: 0 };
     (window as unknown as { vitals: typeof vitals }).vitals = vitals;
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries() as Array<PerformanceEntry & { element?: Element }>) Object.assign(vitals, { lcp: Math.round(entry.startTime), element: entry.element?.tagName ?? '' });
@@ -380,6 +385,13 @@ async function measure(browser: Browser): Promise<Measure> {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries() as Array<PerformanceEntry & { value: number; hadRecentInput: boolean }>) if (!entry.hadRecentInput) vitals.cls += entry.value;
     }).observe({ type: 'layout-shift', buffered: true });
+    // Chrome no cuenta como LCP una foto que le parece liviana para la pantalla: se anota aparte cuándo se ve entera
+    const look = () => {
+      const image = document.querySelector<HTMLImageElement>('main > :first-child img');
+      if (!image?.complete || image.naturalWidth === 0) requestAnimationFrame(look);
+      else requestAnimationFrame(() => { vitals.photo = Math.round(performance.now()); });
+    };
+    requestAnimationFrame(look);
   });
   await page.goto(`${BASE}/`, { waitUntil: 'load', timeout: 60000 });
   await moving(page);
@@ -388,7 +400,7 @@ async function measure(browser: Browser): Promise<Measure> {
   await page.waitForTimeout(2500);
   const weight = bytes;
   const still = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('main :is([data-pin], [data-sideways])[data-active]')).reduce((sum, scene) => sum + scene.offsetHeight / window.innerHeight - 1, 0));
-  const vitals = await page.evaluate(() => ({ ...(window as unknown as { vitals: { lcp: number; element: string; cls: number } }).vitals }));
+  const vitals = await page.evaluate(() => ({ ...(window as unknown as { vitals: { lcp: number; element: string; photo: number; cls: number } }).vitals }));
   await context.close();
   return { ...vitals, bytes: weight, still };
 }
@@ -406,11 +418,13 @@ async function main() {
       await mkdir(PRIZES_DIR, { recursive: true });
       await writeFile(path.join(PRIZES_DIR, name), bytes);
       stored.push(name);
+      // Lo mismo que hace la subida desde el panel
+      await prepareVariants('raffle-prizes', name);
       return { url: `/api/files/raffle-prizes/${name}`, caption: null, ...info };
     };
     const drawn = await makePhotos(drawings);
     const four = (file: string) => Promise.all([file, file, file, file].map(store));
-    const photos = { car: await store(drawn.car), phone: await store(drawn.phone), beaches: await four(drawn.beach), grainy: await four(drawn.grainy) };
+    const photos = { car: await store(drawn.car), phone: await store(drawn.phone), beaches: await four(drawn.beach), grainy: await four(drawn.grainy), wide: await store(drawn.wide), small: await store(drawn.small) };
     await prisma.raffles.updateMany({ where: { id: { in: parked } }, data: { status: 'draft' } });
     await run(browser, photos);
   } finally {
@@ -508,6 +522,33 @@ async function run(browser: Browser, photos: Photos) {
       check((await bare.locator('.scene:has(.close-ups)').boundingBox()) === null, `${where}: queda la escena vacía de cerca`);
       await always(bare, where);
       await bare.context().close();
+
+      // Las demás aperturas: siguen el título, el monto y el botón, sin icono roto ni pantalla quieta
+      const { title: cash, ...money } = { title: 'Dinero con foto', prize_category: 'cash', cash_amount: 2500, total_winners: 4 };
+      for (const [raffle, opening, text] of [
+        [{ title: 'Auto blanco', prize_category: 'vehicles', pics: [{ ...lost(), transparent: true }] }, 'side', '$5'],
+        [{ title: 'Teléfono nuevo', prize_category: 'electronics', pics: [{ ...lost(), transparent: true }] }, 'float', '$5'],
+        [{ title: cash, ...money, pics: [lost()] }, 'amount', '$2.500'],
+        [{ title: cash, ...money, pics: [{ ...lost(), transparent: true }] }, 'amount', 'para cada ganador'],
+      ] as const) {
+        await setRaffles([{ ...raffle, pics: [...raffle.pics] }]);
+        const other = await open({ viewport });
+        await goTo(other);
+        const place = `«${raffle.title}» con la foto borrada a ${size}`;
+        const scene = other.locator('main > .scene:first-child');
+        await always(other, place);
+        check(await scene.locator('.opening').getAttribute('data-opening') === opening, `${place}: no abre como «${opening}»`);
+        check(await scene.locator('img').count() === 0, `${place}: queda el icono roto`);
+        check((await scene.innerText()).includes(text), `${place}: falta «${text}»`);
+        check(await inSight(other, 'h1') && await inSight(other, '.prize-ticket-body') && await inSight(other, '.prize-ticket-stub'), `${place}: el título, el precio o el botón no se ven`);
+        check((await cutWords(other, 'h1')).length === 0, `${place}: palabras cortadas en el título`);
+        check(await scene.evaluate((element) => element.getBoundingClientRect().height / window.innerHeight) < 1.01, `${place}: la apertura se queda quieta sin foto`);
+        if (SHOTS) {
+          mkdirSync(SHOTS, { recursive: true });
+          await other.screenshot({ path: path.join(SHOTS, `foto-borrada-${opening}-${raffle.pics[0].transparent ? 'sin-fondo-' : ''}${viewport.width}.png`) });
+        }
+        await other.context().close();
+      }
       console.log(`✔ ${size}: archivo de la foto borrado`);
     }
 
@@ -640,36 +681,98 @@ async function run(browser: Browser, photos: Photos) {
       console.log(`✔ ${size}: recargar, volver atrás y #como-funciona`);
     }
   }
+  if (wanted('sin-programas')) {
+    // Si los archivos de JavaScript se bloquean o no llegan, las fotos y los textos se ven igual
+    await setRaffles(full);
+    for (const viewport of [PHONE, DESKTOP]) {
+      const where = `Sin los archivos de JavaScript a ${viewport.width} px`;
+      const page = await open({ viewport });
+      await page.route('**/_next/static/chunks/**', (route) => route.abort());
+      await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+      check(await page.locator('.site[data-motion="on"]').count() === 0, `${where}: algo se cargó igual`);
+      await always(page, where);
+      const hidden = await hiddenTexts(page);
+      check(hidden.length === 0, `${where}: textos que no se ven: ${hidden.join(' | ')}`);
+      await walk(page, async () => {});
+      const missing = () => page.locator('main img').evaluateAll((images) => (images as HTMLImageElement[]).filter((image) => !image.complete || image.naturalWidth === 0 || image.getBoundingClientRect().height < 1).map((image) => image.currentSrc || image.src));
+      for (let wait = 0; wait < 20 && (await missing()).length > 0; wait += 1) await page.waitForTimeout(250);
+      check((await missing()).length === 0, `${where}: fotos que no se ven: ${(await missing()).join(' | ')}`);
+      await page.context().close();
+    }
+    console.log('✔ si JavaScript no llega, todo se ve igual');
+  }
+
   if (wanted('nitidez')) {
     // En el celular la foto empieza liviana y se vuelve nítida en el mismo lugar; las de cerca esperan a que la persona baje
+    const look = (page: Page) => page.locator('.opening img').evaluate((image: HTMLImageElement) => {
+      const { x, y, width, height } = image.getBoundingClientRect();
+      const pixels = Number(new URL(image.currentSrc).searchParams.get('w'));
+      return { pixels, box: [x, y, width, height].map(Math.round).join(), loaded: image.complete && image.naturalWidth > 0, needed: Math.round(width * window.devicePixelRatio) };
+    });
+    /** Con el archivo más grande que se sirve ya no se puede pedir más */
+    const enough = ({ pixels, needed }: { pixels: number; needed: number }) => pixels >= Math.min(needed, IMAGE_WIDTHS.at(-1)!);
+    const visit = async (options: BrowserContextOptions) => {
+      const page = await open(options);
+      const asked: string[] = [];
+      page.on('request', (request) => { if (request.url().includes('/api/files/')) asked.push(request.url()); });
+      return { page, asked, places: () => new Set(asked.map((url) => new URL(url).pathname)).size };
+    };
+
+    for (const phone of [...PHONES, { width: 360, height: 800, density: 2 }]) {
+      for (const arrives of [true, false]) {
+        await setRaffles(full);
+        const where = `Foto a ${phone.width}x${phone.height} con densidad ${phone.density}${arrives ? '' : ', si la nítida no llega'}`;
+        const { page, asked, places } = await visit(asPhone(phone));
+        let release = () => {};
+        const wait = new Promise<void>((resolve) => { release = resolve; });
+        await page.route(/w=(1600|2400)/, async (route) => { await wait; await (arrives ? route.continue() : route.abort()); });
+        await goTo(page);
+        await page.waitForFunction(() => document.querySelector<HTMLImageElement>('.opening img')?.complete);
+        const light = await look(page);
+        check(light.loaded && light.pixels === 960, `${where}: no empieza liviana ${JSON.stringify(light)}`);
+        // Puntos de la foto por cada punto de la pantalla: quieta y en su marco, la mitad en un celular de gama media y un tercio en los más densos
+        check(light.pixels / light.needed >= (phone.density <= 2.6 ? 0.45 : 0.3), `${where}: la liviana se ve borrosa ${JSON.stringify(light)}`);
+        await page.waitForTimeout(1000);
+        check(asked.length === 1, `${where}: sin tocar nada se piden ${asked.length} archivos`);
+        // El primer toque, sin moverse todavía, ya pide la nítida
+        await page.touchscreen.tap(phone.width / 2, 120);
+        release();
+        // La primera vez el servidor tiene que crear la versión grande
+        if (arrives) await page.waitForFunction(() => !document.querySelector<HTMLImageElement>('.opening img')!.currentSrc.endsWith('w=960'), undefined, { timeout: 10000 }).catch(() => undefined);
+        await page.waitForTimeout(500);
+        const end = await look(page);
+        check(end.loaded && end.box === light.box && (arrives ? enough(end) : end.pixels === 960), `${where}: al llegar la nítida ${JSON.stringify({ light, end })}`);
+        await scrollTo(page, phone.height);
+        await page.waitForTimeout(800);
+        check(await page.locator('.opening img').evaluate((image) => { const box = image.getBoundingClientRect(); return box.left <= 0 && box.right >= window.innerWidth && Math.abs(box.height - window.innerHeight) < 2; }), `${where}: al bajar no llena la pantalla`);
+        const open = await look(page);
+        if (arrives) check(enough(open), `${where}: abierta le falta nitidez ${JSON.stringify(open)}`);
+        await scrollTo(page, 2 * phone.height);
+        await page.waitForTimeout(800);
+        check(places() === 4, `${where}: al bajar se piden ${places()} fotos y no 4`);
+        check(asked.length === new Set(asked).size, `${where}: se pide dos veces el mismo archivo`);
+        await page.context().close();
+      }
+    }
+
+    // Una foto que ya es chica no tiene otra más nítida: se pide una sola vez
+    await setRaffles([{ title: 'Galápagos para dos', prize_category: 'travel', pics: [photos.small] }]);
+    const small = await visit(asPhone(PHONES[0]));
+    await goTo(small.page);
+    await small.page.waitForTimeout(1500);
+    check(small.asked.length === 1, `Una foto de ${photos.small.width} px se pide ${small.asked.length} veces`);
+    await small.page.context().close();
+
+    // Sin JavaScript nada la cambia después: llega nítida desde el principio
     await setRaffles(full);
-    for (const arrives of [true, false]) {
-      const page = await open({ viewport: PHONE, deviceScaleFactor: 2.6, isMobile: true, hasTouch: true });
-      const asked = new Set<string>();
-      page.on('request', (request) => { if (request.url().includes('/api/files/')) asked.add(new URL(request.url()).pathname); });
-      let release = () => {};
-      const wait = new Promise<void>((resolve) => { release = resolve; });
-      await page.route(/w=(1600|2400)/, async (route) => { await wait; await (arrives ? route.continue() : route.abort()); });
-      await goTo(page);
-      const photo = () => page.locator('.opening img').evaluate((image: HTMLImageElement) => {
-        const { x, y, width, height } = image.getBoundingClientRect();
-        return { file: new URL(image.currentSrc).search, box: [x, y, width, height].map(Math.round).join(), loaded: image.complete && image.naturalWidth > 0, density: Number(new URL(image.currentSrc).searchParams.get('w')) / width };
-      });
-      await page.waitForFunction(() => document.querySelector<HTMLImageElement>('.opening img')?.complete);
-      const light = await photo();
-      check(light.loaded && light.file === '?w=960', `La foto no empieza liviana: ${JSON.stringify(light)}`);
-      check(light.density >= 1, `La foto liviana se estira y se ve borrosa: ${JSON.stringify(light)}`);
-      const before = asked.size;
-      check(before === 1, `Sin bajar se piden ${before} fotos`);
-      release();
-      await page.waitForTimeout(1500);
-      const end = await photo();
-      check(end.loaded && end.box === light.box && end.file === (arrives ? '?w=1600' : '?w=960'), `Al llegar la foto nítida: ${JSON.stringify({ arrives, light, end })}`);
-      await scrollTo(page, PHONE.height);
-      await page.waitForTimeout(800);
-      check(await page.locator('.opening img').evaluate((image) => { const box = image.getBoundingClientRect(); return box.left <= 0 && box.right >= window.innerWidth && Math.abs(box.height - window.innerHeight) < 2; }), 'Al bajar, la foto no llena la pantalla');
-      check(asked.size === 4, `Al bajar se piden ${asked.size} fotos y no 4`);
-      await page.context().close();
+    for (const phone of PHONES) {
+      const still = await visit({ ...asPhone(phone), javaScriptEnabled: false });
+      await still.page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+      const photo = await look(still.page);
+      check(photo.loaded && enough(photo), `Sin JavaScript a ${phone.width} px la foto queda sin nitidez ${JSON.stringify(photo)}`);
+      const main = still.asked.filter((url) => url.includes(photos.beaches[0].url));
+      check(main.length === 1, `Sin JavaScript a ${phone.width} px la foto principal se pide ${main.length} veces`);
+      await still.page.context().close();
     }
     console.log('✔ la foto empieza liviana y se vuelve nítida sin moverse');
   }
@@ -677,22 +780,26 @@ async function run(browser: Browser, photos: Photos) {
 
   if (wanted('velocidad')) {
     const problems: string[] = [];
-    for (const [name, raffles] of [['con sorteos', [{ ...full[0], pics: withCaptions(photos.grainy) }, ...full.slice(1)]], ['sin sorteos', []]] as const) {
-      await setRaffles([...raffles]);
-      // La primera visita crea los tamaños de cada foto, que quedan guardados para todas las demás
-      await measure(browser);
-      const paints: number[] = [];
+    const heavy: Raffle[] = [{ ...full[0], pics: withCaptions(photos.grainy) }, ...full.slice(1)];
+    const cases: Array<[string, Raffle[], Phone]> = [
+      ...PHONES.map((phone): [string, Raffle[], Phone] => ['con sorteos', heavy, phone]),
+      ['foto muy ancha', [{ ...full[0], pics: [photos.wide] }], PHONES[0]],
+      ['foto sin fondo', [{ title: 'Auto blanco', prize_category: 'vehicles', pics: [photos.car] }], PHONES[2]],
+      ['sin sorteos', [], PHONES[0]],
+    ];
+    for (const [name, raffles, phone] of cases) {
+      await setRaffles(raffles);
+      const where = `${name} a ${phone.width}x${phone.height} con densidad ${phone.density}`;
+      // Cada visita cuenta, también la primera después de subir las fotos
       for (let turn = 1; turn <= 3; turn += 1) {
-        const { lcp, element, cls, bytes, still } = await measure(browser);
-        console.log(`  ${name}, ${turn}: LCP ${lcp} ms (${element}), CLS ${cls.toFixed(4)}, ${Math.round(bytes / 1024)} KB antes de bajar, ${still.toFixed(2)} pantallas quietas`);
-        paints.push(lcp);
-        if (cls >= LIMITS.cls) problems.push(`${name}: CLS ${cls.toFixed(3)}`);
-        if (bytes >= LIMITS.bytes) problems.push(`${name}: ${Math.round(bytes / 1024)} KB antes de bajar`);
-        if (still > LIMITS.stillScreens + 0.01) problems.push(`${name}: ${still.toFixed(2)} pantallas quietas`);
+        const { lcp, element, photo, cls, bytes, still } = await measure(browser, phone);
+        console.log(`  ${where}, ${turn}: LCP ${lcp} ms (${element}), foto entera ${photo} ms, CLS ${cls.toFixed(4)}, ${Math.round(bytes / 1024)} KB antes de bajar, ${still.toFixed(2)} pantallas quietas`);
+        if (lcp >= LIMITS.lcp) problems.push(`${where}: LCP ${lcp} ms`);
+        if (photo === 0 || photo >= LIMITS.lcp) problems.push(`${where}: la foto principal se ve entera a los ${photo} ms`);
+        if (cls >= LIMITS.cls) problems.push(`${where}: CLS ${cls.toFixed(3)}`);
+        if (bytes >= LIMITS.bytes) problems.push(`${where}: ${Math.round(bytes / 1024)} KB antes de bajar`);
+        if (still > LIMITS.stillScreens + 0.01) problems.push(`${where}: ${still.toFixed(2)} pantallas quietas`);
       }
-      // Lo que tarda en pintarse depende también de lo ocupado que esté el equipo: vale la visita del medio de las tres
-      const typical = paints.sort((one, other) => one - other)[1];
-      if (typical >= LIMITS.lcp) problems.push(`${name}: LCP ${typical} ms`);
     }
     check(problems.length === 0, `Fuera de los límites: ${problems.join(' | ')}`);
     console.log('✔ peso, velocidad y tramos quietos');

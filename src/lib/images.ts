@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { prisma } from './db';
+import { START_WIDTH } from './image-url';
 import { UPLOADS_DIR, fileNameFromUrl, safeStoredFileUrl, type UploadFolder } from './uploads';
 
 /** Lado mayor mínimo de la foto de un premio */
@@ -13,8 +14,8 @@ export const MAX_IMAGE_SIDE = 3000;
 /** Carpetas de fotos públicas: se limpian al subir y se sirven por ancho */
 export const PHOTO_FOLDERS: readonly UploadFolder[] = ['raffle-prizes', 'winners-photos'];
 
-/** Calidad de las versiones reducidas: a simple vista iguales a la original. Las chicas son las que más importa que lleguen rápido. */
-const variantQuality = (width: number) => (width <= 960 ? 72 : 78);
+/** Cómo se guardan las versiones reducidas. En las chicas importa más que lleguen rápido. */
+const variantFormat = (width: number) => (width <= START_WIDTH ? { quality: 60, effort: 6 } : { quality: 78 });
 
 const VARIANTS_DIR = path.join(UPLOADS_DIR, '.variants');
 
@@ -56,7 +57,9 @@ export async function processImage(bytes: Uint8Array, opts: { minSide?: number }
  */
 export async function readVariant(folder: UploadFolder, fileName: string, width: number): Promise<Buffer> {
   const variantDir = path.join(VARIANTS_DIR, folder);
-  const variantPath = path.join(variantDir, `${fileName.replace(/\.[a-z]+$/, '')}-${width}.webp`);
+  // La calidad va en el nombre: si cambia, las versiones anteriores dejan de usarse
+  const format = variantFormat(width);
+  const variantPath = path.join(variantDir, `${fileName.replace(/\.[a-z]+$/, '')}-${width}-q${format.quality}.webp`);
   try {
     return await readFile(variantPath);
   } catch {
@@ -67,7 +70,7 @@ export async function readVariant(folder: UploadFolder, fileName: string, width:
   const data = await sharp(original)
     .rotate()
     .resize({ width, withoutEnlargement: true })
-    .webp({ quality: variantQuality(width) })
+    .webp(format)
     .toBuffer();
 
   // Se escribe en un archivo temporal y se renombra: nadie lee una versión a medias
@@ -81,6 +84,11 @@ export async function readVariant(folder: UploadFolder, fileName: string, width:
     throw error;
   }
   return data;
+}
+
+/** Deja lista al subir la versión con que empieza la portada en el celular: la primera visita no espera a que se cree. */
+export async function prepareVariants(folder: UploadFolder, fileName: string): Promise<void> {
+  await readVariant(folder, fileName, START_WIDTH);
 }
 
 /** Medidas de una foto subida. Si es antigua y no tiene datos, se leen del archivo y se guardan. */

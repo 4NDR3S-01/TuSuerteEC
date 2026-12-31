@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actAs, createUser, prisma, resetDatabase } from './helpers';
 import { GET } from '../../src/app/api/files/[...path]/route';
 import { POST } from '../../src/app/api/upload/route';
+import * as images from '../../src/lib/images';
 import { UPLOADS_DIR } from '../../src/lib/uploads';
 
 // Solo se borran los archivos que crean estas pruebas: `uploads/` guarda archivos reales
@@ -37,6 +38,9 @@ async function get(folder: string, fileName: string, query = '') {
 }
 
 const variantPath = (folder: string, fileName: string, width: number) =>
+  path.join(UPLOADS_DIR, '.variants', folder, `${fileName.replace(/\.[a-z]+$/, '')}-${width}-q${width <= 960 ? 60 : 78}.webp`);
+/** Nombre que tenían las versiones antes de llevar la calidad */
+const oldVariantPath = (folder: string, fileName: string, width: number) =>
   path.join(UPLOADS_DIR, '.variants', folder, `${fileName.replace(/\.[a-z]+$/, '')}-${width}.webp`);
 
 async function uploadPrize(size: [number, number] = [2000, 1500]) {
@@ -69,6 +73,23 @@ describe('subida de fotos', () => {
     const { response, body } = await upload(staff, 'winners-photos', await photo(300, 200));
     expect(response.status).toBe(200);
     expect(body.url).toMatch(/\.webp$/);
+    track(variantPath('winners-photos', body.url!.split('/').pop()!, 960));
+  });
+
+  it('deja lista la versión de 960 px al subir la foto', async () => {
+    const { fileName } = await uploadPrize([2000, 1500]);
+    const ready = await readFile(variantPath('raffle-prizes', fileName, 960));
+    expect((await sharp(ready).metadata()).width).toBe(960);
+    const served = Buffer.from(await (await get('raffle-prizes', fileName, '?w=960')).arrayBuffer());
+    expect(served.equals(ready)).toBe(true);
+  });
+
+  it('si esa versión no se puede crear, la foto se guarda igual', async () => {
+    const spy = vi.spyOn(images, 'prepareVariants').mockRejectedValueOnce(new Error('sin espacio'));
+    const { url } = await uploadPrize([2000, 1500]);
+    expect(spy).toHaveBeenCalledOnce();
+    expect(await prisma.uploads.count({ where: { file_name: url.split('/').pop() } })).toBe(1);
+    spy.mockRestore();
   });
 
   it('los códigos QR se guardan sin cambios', async () => {
@@ -95,6 +116,21 @@ describe('servir por ancho', () => {
     const second = await get('raffle-prizes', fileName, '?w=480');
     expect(second.status).toBe(200);
     expect((await stat(target)).mtimeMs).toBe(created1);
+  });
+
+  it('no sirve una versión guardada con otra calidad: crea la nueva', async () => {
+    const { fileName } = await uploadPrize([2000, 1500]);
+    for (const width of [480, 960, 1600, 2400]) {
+      const old = oldVariantPath('raffle-prizes', fileName, width);
+      track(old, variantPath('raffle-prizes', fileName, width));
+      const stale = await sharp({ create: { width: 32, height: 24, channels: 3, background: '#ff0000' } }).webp({ quality: 88 }).toBuffer();
+      await writeFile(old, stale);
+
+      const response = await get('raffle-prizes', fileName, `?w=${width}`);
+      const served = Buffer.from(await response.arrayBuffer());
+      expect((await sharp(served).metadata()).width).toBe(Math.min(width, 2000));
+      expect((await readFile(variantPath('raffle-prizes', fileName, width))).equals(served)).toBe(true);
+    }
   });
 
   it('rechaza anchos no permitidos y sirve el original sin w', async () => {

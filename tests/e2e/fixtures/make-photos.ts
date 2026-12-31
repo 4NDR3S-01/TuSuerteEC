@@ -1,7 +1,7 @@
 /**
  * Fotos de premios para las pruebas, dibujadas aquí mismo: no dependen de imágenes ajenas.
  * El auto y el teléfono tienen fondo transparente; la playa es una foto normal, de borde a borde.
- * La playa con grano pesa como una foto real muy detallada: con ella se mide la velocidad.
+ * La playa con grano pesa como una foto real muy detallada: con ella, y con una más ancha, se mide la velocidad.
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -61,7 +61,7 @@ const BEACH = `<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600
 </svg>`;
 
 /** Dibuja las fotos en `dir` y devuelve dónde quedó cada una */
-export async function makePhotos(dir: string): Promise<{ car: string; phone: string; beach: string; grainy: string }> {
+export async function makePhotos(dir: string): Promise<{ car: string; phone: string; beach: string; grainy: string; wide: string; small: string }> {
   await mkdir(dir, { recursive: true });
   const draw = async (name: string, svg: string) => {
     const file = path.join(dir, name);
@@ -70,11 +70,16 @@ export async function makePhotos(dir: string): Promise<{ car: string; phone: str
   };
   const [car, phone, beach] = await Promise.all([draw('auto.png', CAR), draw('telefono.png', PHONE), draw('playa.jpg', BEACH)]);
   const grain = await sharp({ create: { width: 1000, height: 667, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 32 } } }).png().toBuffer();
-  const grainy = path.join(dir, 'playa-con-grano.jpg');
-  await sharp(Buffer.from(BEACH), { density: 90 })
-    .resize(3000, 2000)
-    .composite([{ input: await sharp(grain).resize(3000, 2000).png().toBuffer(), blend: 'overlay' }])
-    .jpeg({ quality: 95 })
-    .toFile(grainy);
-  return { car, phone, beach, grainy };
+  const withGrain = async (name: string, height: number) => {
+    const file = path.join(dir, name);
+    await sharp(Buffer.from(BEACH), { density: 90 })
+      .resize(3000, height)
+      .composite([{ input: await sharp(grain).resize(3000, height).png().toBuffer(), blend: 'overlay' }])
+      .jpeg({ quality: 95 })
+      .toFile(file);
+    return file;
+  };
+  const small = path.join(dir, 'playa-chica.jpg');
+  await sharp(beach).resize(900).toFile(small);
+  return { car, phone, beach, small, grainy: await withGrain('playa-con-grano.jpg', 2000), wide: await withGrain('playa-ancha.jpg', 1250) };
 }

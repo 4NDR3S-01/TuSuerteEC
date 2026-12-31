@@ -23,10 +23,8 @@ export function PrizeOpening({ raffle, color, now, id }: { raffle: PublicRaffle;
   const size = { '--width': textWidth(raffle.title).toFixed(2), '--word': widestWord(raffle.title).toFixed(2), '--lines': raffle.title.trim().includes(' ') ? 2 : 1, '--tuck': titleTuck(raffle.title), '--figure': figure.length } as CSSProperties;
   const alt = `Premio: ${raffle.prize_description}`;
   const ratio = photo?.width && photo.height ? photo.width / photo.height : 1.5;
-  const sizes = '(max-aspect-ratio: 1/1) 130vw, 100vw';
-  // En el celular la foto se ve primero en su marco, a algo más de la mitad de su tamaño: el archivo de 960 px alcanza y llega antes.
-  // El navegador multiplica estas medidas por la densidad de la pantalla. Una foto muy ancha pide el siguiente desde el principio.
-  const startSizes = `(max-aspect-ratio: 1/1) clamp(max(74vw, 260px), ${Math.round(ratio * 20)}vh, 130vw), ${sizes}`;
+  // La medida es la de la foto abierta, que llena la pantalla sin deformarse: en un celular vertical sobresale por los lados
+  const sizes = `max(100vw, ${Math.round(ratio * 100)}vh)`;
 
   return (
     <Scene id={id} color={color} pin={picture === 'expand' ? 1 : undefined} className="opening-scene">
@@ -36,12 +34,12 @@ export function PrizeOpening({ raffle, color, now, id }: { raffle: PublicRaffle;
         </div>
         {picture === 'expand' && (
           <div data-expand className="opening-photo" style={{ '--ratio': ratio } as CSSProperties}>
-            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes={sizes} startSizes={startSizes} priority />
+            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes={sizes} startLight priority />
           </div>
         )}
         {(picture === 'side' || picture === 'float') && (
           <div data-enter={picture} className="opening-product">
-            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes={picture === 'side' ? '100vw' : '(max-aspect-ratio: 1/1) 90vw, 50vw'} priority />
+            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes={picture === 'side' ? '100vw' : '(max-aspect-ratio: 1/1) 90vw, 50vw'} startLight priority />
           </div>
         )}
         {!picture && <Drawing className="opening-drawing" strokeWidth={0.75} aria-hidden />}

@@ -10,10 +10,9 @@ import { Scene } from '../site/scene';
 /** «De cerca»: una pantalla por foto adicional, cada una con su color. Sin texto corto, la foto va sola, y si no carga se quita. */
 export function CloseUps({ photos, colors }: { photos: RafflePhoto[]; colors: SceneColor[] }) {
   const [failed, setFailed] = useState<string[]>([]);
-  const [near, setNear] = useState(false);
   const list = useRef<HTMLDivElement>(null);
 
-  // Al abrir la página no compiten con la foto principal: esperan a que la persona empiece a bajar y la escena esté cerca (`data-near`)
+  // Al abrir la página no compiten con la foto principal: esperan al primer desplazamiento (`data-still`, en site.css). Al acercarse se piden todas.
   useEffect(() => {
     const scene = list.current;
     if (!scene) return;
@@ -22,7 +21,6 @@ export function CloseUps({ photos, colors }: { photos: RafflePhoto[]; colors: Sc
       watcher.disconnect();
       // Mientras espera su turno, una foto está recortada entera y el navegador no la descargaría hasta mostrarla
       scene.querySelectorAll('img').forEach((image) => { image.loading = 'eager'; });
-      setNear(true);
     }, { rootMargin: '100% 0px' });
     const start = () => watcher.observe(scene);
     if (window.scrollY > 0) start();
@@ -38,7 +36,7 @@ export function CloseUps({ photos, colors }: { photos: RafflePhoto[]; colors: Sc
   return (
     // Con una sola foto no hay nada que cambiar: la pantalla no se queda quieta. Si otra falla después, lo resuelve el CSS (`.close-ups`).
     <Scene color={colors[0]} pin={photos.length > 1 ? 2 : undefined} className="close-ups">
-      <div ref={list} data-near={near ? '' : undefined}>
+      <div ref={list}>
         {shown.map((photo, index) => (
           <figure key={photo.url} data-step data-color={colors[index]} className="close-up" data-alone={photo.caption ? undefined : ''}>
             <div className="close-up-photo" data-transparent={photo.transparent ? '' : undefined}>

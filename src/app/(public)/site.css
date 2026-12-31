@@ -179,7 +179,7 @@
 
 /*
  * Portada: película controlada por el desplazamiento (components/home/film-story.tsx).
- * Sin JavaScript o con menos movimiento, las escenas van una debajo de otra con una imagen fija.
+ * Sin JavaScript, si sus archivos no llegan (`data-failed`, en layout.tsx) o con menos movimiento, las escenas van una debajo de otra con una imagen fija.
  */
 .film {
   position: relative;
@@ -233,142 +233,144 @@
 }
 
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  /* Antes de que cargue el JavaScript la portada ya está en la primera escena */
-  .site:has(main > .film:first-child):not([data-ready]),
-  .site[data-tone] {
-    /* La película se ve detrás del menú flotante */
-    --field: transparent;
-    --on-field: #0d1b45;
-    --cta: #0d1b45;
-    --on-cta: #ffffff;
-  }
-  .site[data-tone="dark"] {
-    --on-field: #ffffff;
-    --cta: #ff7a1a;
-    --on-cta: #0d1b45;
-  }
-  .film {
-    display: block;
-    height: 560svh;
-  }
-  .film-screen {
-    position: sticky;
-    top: 0;
-    display: block;
-    height: 100svh;
-    overflow: hidden;
-    /* El color de la escena siguiente se expande desde el boleto */
-    --origin: 50% calc(var(--header) + 23svh);
-    --radius: calc(var(--cover, 0) * 82vmax);
-    background: radial-gradient(circle at var(--origin), var(--next, #ff7a1a) var(--radius), var(--now, #ff7a1a) calc(var(--radius) + 1px));
-    color: var(--on-field);
-    transition: color 0.2s ease;
-  }
-  .film-picture {
-    position: absolute;
-    inset: var(--header) 0 auto;
-    height: 44svh;
-    padding-top: 0;
-    background: none;
-    /* Las sombras se desvanecen antes del borde de la imagen */
-    mask: linear-gradient(#000 86%, transparent);
-  }
-  .film-picture canvas {
-    display: block;
-  }
-  .film-picture canvas,
-  .film-poster {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .film-picture:has(canvas[data-frame]) .film-poster {
-    visibility: hidden;
-  }
-  .film-still {
-    display: none;
-  }
-  .film-scene,
-  [data-theme="dark"] .film-scene {
-    --cta: inherit;
-    --on-cta: inherit;
-    display: contents;
-    color: inherit;
-  }
-  .film-panel {
-    position: absolute;
-    inset: calc(var(--header) + 44svh) 0 auto;
-    display: grid;
-    align-content: center;
-    min-height: calc(56svh - var(--header) - 1rem);
-    padding: 0 1rem;
-    will-change: transform, opacity;
-  }
-  .film-scene:not(:nth-child(2)) .film-panel {
-    opacity: 0;
-  }
-  /* Donde ya se lee la segunda escena (28 % del recorrido), descontando el margen de los enlaces internos */
-  .film-anchor {
-    top: calc((100% - 100svh) * 0.28 + 5.5rem);
-  }
-  /* Celulares bajos: el botón de compra tiene que verse sin desplazarse */
-  @media (max-width: 899px) and (max-height: 740px) {
-    .film-picture {
-      height: 36svh;
+  :where(:root:not([data-failed])) {
+    /* Antes de que cargue el JavaScript la portada ya está en la primera escena */
+    .site:has(main > .film:first-child):not([data-ready]),
+    .site[data-tone] {
+      /* La película se ve detrás del menú flotante */
+      --field: transparent;
+      --on-field: #0d1b45;
+      --cta: #0d1b45;
+      --on-cta: #ffffff;
     }
-    .film-panel {
-      inset: calc(var(--header) + 36svh) 0 auto;
-      min-height: calc(64svh - var(--header) - 1rem);
+    .site[data-tone="dark"] {
+      --on-field: #ffffff;
+      --cta: #ff7a1a;
+      --on-cta: #0d1b45;
     }
-    .film-panel :is(h1, h2) {
-      font-size: 1.95rem;
-    }
-    .film-panel p {
-      font-size: 1rem;
-      line-height: 1.5;
-    }
-  }
-  @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
     .film {
-      height: 680svh;
+      display: block;
+      height: 560svh;
     }
     .film-screen {
-      --origin: 70% 54%;
-      --radius: calc(var(--cover, 0) * 90vmax);
+      position: sticky;
+      top: 0;
+      display: block;
+      height: 100svh;
+      overflow: hidden;
+      /* El color de la escena siguiente se expande desde el boleto */
+      --origin: 50% calc(var(--header) + 23svh);
+      --radius: calc(var(--cover, 0) * 82vmax);
+      background: radial-gradient(circle at var(--origin), var(--next, #ff7a1a) var(--radius), var(--now, #ff7a1a) calc(var(--radius) + 1px));
+      color: var(--on-field);
+      transition: color 0.2s ease;
     }
     .film-picture {
-      /* A la derecha, para que el boleto nunca pase por debajo del texto */
-      inset: calc(50svh + 2rem) max(0px, calc((100vw - 120rem) / 2)) auto auto;
-      width: min(78vw, 84rem);
-      height: auto;
-      aspect-ratio: 16 / 9;
-      translate: 0 -50%;
-      mask: linear-gradient(90deg, transparent, #000 14%, #000 94%, transparent), linear-gradient(transparent, #000 8%, #000 86%, transparent);
-      mask-composite: intersect;
+      position: absolute;
+      inset: var(--header) 0 auto;
+      height: 44svh;
+      padding-top: 0;
+      background: none;
+      /* Las sombras se desvanecen antes del borde de la imagen */
+      mask: linear-gradient(#000 86%, transparent);
     }
+    .film-picture canvas {
+      display: block;
+    }
+    .film-picture canvas,
     .film-poster {
-      object-fit: contain;
-      object-position: 72% 50%;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .film-picture:has(canvas[data-frame]) .film-poster {
+      visibility: hidden;
+    }
+    .film-still {
+      display: none;
+    }
+    .film-scene,
+    &[data-theme="dark"] .film-scene {
+      --cta: inherit;
+      --on-cta: inherit;
+      display: contents;
+      color: inherit;
     }
     .film-panel {
-      inset: var(--header) auto 0 0;
-      min-height: 0;
-      width: max(43vw, calc((100vw - 80rem) / 2 + 36rem));
-      padding: 0 0 0 max(2rem, calc((100vw - 80rem) / 2 + 2rem));
-    }
-    /* De noche los boletos llenan la pantalla: el fondo los apaga detrás del texto */
-    .film-scene:nth-child(5) .film-panel::before {
-      content: "";
       position: absolute;
-      inset: 0 -9vw 0 0;
-      z-index: -1;
-      background: linear-gradient(90deg, var(--now) 74%, transparent);
+      inset: calc(var(--header) + 44svh) 0 auto;
+      display: grid;
+      align-content: center;
+      min-height: calc(56svh - var(--header) - 1rem);
+      padding: 0 1rem;
+      will-change: transform, opacity;
     }
-    @media (min-width: 1700px) {
+    .film-scene:not(:nth-child(2)) .film-panel {
+      opacity: 0;
+    }
+    /* Donde ya se lee la segunda escena (28 % del recorrido), descontando el margen de los enlaces internos */
+    .film-anchor {
+      top: calc((100% - 100svh) * 0.28 + 5.5rem);
+    }
+    /* Celulares bajos: el botón de compra tiene que verse sin desplazarse */
+    @media (max-width: 899px) and (max-height: 740px) {
+      .film-picture {
+        height: 36svh;
+      }
       .film-panel {
-        width: calc((100vw - 80rem) / 2 + 42rem);
+        inset: calc(var(--header) + 36svh) 0 auto;
+        min-height: calc(64svh - var(--header) - 1rem);
+      }
+      .film-panel :is(h1, h2) {
+        font-size: 1.95rem;
+      }
+      .film-panel p {
+        font-size: 1rem;
+        line-height: 1.5;
+      }
+    }
+    @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+      .film {
+        height: 680svh;
+      }
+      .film-screen {
+        --origin: 70% 54%;
+        --radius: calc(var(--cover, 0) * 90vmax);
+      }
+      .film-picture {
+        /* A la derecha, para que el boleto nunca pase por debajo del texto */
+        inset: calc(50svh + 2rem) max(0px, calc((100vw - 120rem) / 2)) auto auto;
+        width: min(78vw, 84rem);
+        height: auto;
+        aspect-ratio: 16 / 9;
+        translate: 0 -50%;
+        mask: linear-gradient(90deg, transparent, #000 14%, #000 94%, transparent), linear-gradient(transparent, #000 8%, #000 86%, transparent);
+        mask-composite: intersect;
+      }
+      .film-poster {
+        object-fit: contain;
+        object-position: 72% 50%;
+      }
+      .film-panel {
+        inset: var(--header) auto 0 0;
+        min-height: 0;
+        width: max(43vw, calc((100vw - 80rem) / 2 + 36rem));
+        padding: 0 0 0 max(2rem, calc((100vw - 80rem) / 2 + 2rem));
+      }
+      /* De noche los boletos llenan la pantalla: el fondo los apaga detrás del texto */
+      .film-scene:nth-child(5) .film-panel::before {
+        content: "";
+        position: absolute;
+        inset: 0 -9vw 0 0;
+        z-index: -1;
+        background: linear-gradient(90deg, var(--now) 74%, transparent);
+      }
+      @media (min-width: 1700px) {
+        .film-panel {
+          width: calc((100vw - 80rem) / 2 + 42rem);
+        }
       }
     }
   }
@@ -823,7 +825,7 @@ main > .scene:first-child.opening-scene {
   inset: 0;
   clip-path: inset(calc(var(--closed) * var(--top)) calc(var(--closed) * var(--side)) calc(var(--closed) * var(--bottom)) round calc(var(--closed) * 1.5rem));
 }
-.opening-photo[data-expand] > img {
+.opening-photo[data-expand] img {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -837,7 +839,7 @@ main > .scene:first-child.opening-scene {
 }
 /* Sin esa división, la foto ocupa la pantalla desde el principio y solo crece el marco */
 @supports not (transform: scale(tan(atan2(100vw - 1rem, 100svh)))) {
-  .opening-photo[data-expand] > img {
+  .opening-photo[data-expand] img {
     inset: 0;
     width: 100%;
     height: 100%;
@@ -1116,7 +1118,7 @@ main > .scene:first-child.opening-scene {
     margin: 1.5rem var(--side) 0;
     clip-path: none;
   }
-  .opening-photo[data-expand] > img {
+  .opening-photo[data-expand] img {
     position: static;
     width: 100%;
     height: auto;
@@ -1171,9 +1173,10 @@ main > .scene:first-child.opening-scene {
   height: 100%;
   object-fit: cover;
 }
-/* Con JavaScript, una foto escondida no se descarga: close-ups.tsx las muestra al empezar a bajar */
-@media (scripting: enabled) {
-  .close-ups > :not([data-near]) img {
+/* Una foto escondida no se descarga: las de cerca esperan a que la persona empiece a bajar.
+   `data-still` lo pone y lo quita el código que va dentro de la página (layout.tsx): no depende de que llegue ningún archivo. */
+@media screen {
+  :root[data-still] .close-up-photo img {
     display: none;
   }
 }
@@ -1285,15 +1288,17 @@ html:has(.film) {
   }
 }
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  .film {
-    --on-field: #0d1b45;
-    --cta: #0d1b45;
-    --on-cta: #ffffff;
-  }
-  .film[data-tone="dark"] {
-    --on-field: #ffffff;
-    --cta: #ff7a1a;
-    --on-cta: #0d1b45;
+  :where(:root:not([data-failed])) {
+    .film {
+      --on-field: #0d1b45;
+      --cta: #0d1b45;
+      --on-cta: #ffffff;
+    }
+    .film[data-tone="dark"] {
+      --on-field: #ffffff;
+      --cta: #ff7a1a;
+      --on-cta: #0d1b45;
+    }
   }
 }
 .film .film-title {

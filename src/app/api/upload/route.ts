@@ -4,7 +4,7 @@ import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '../../../lib/auth/get-user';
 import { prisma } from '../../../lib/db';
-import { ImageError, MIN_PRIZE_SIDE, PHOTO_FOLDERS, processImage } from '../../../lib/images';
+import { ImageError, MIN_PRIZE_SIDE, PHOTO_FOLDERS, prepareVariants, processImage } from '../../../lib/images';
 import { checkRateLimit } from '../../../lib/security/rate-limit';
 import {
   ALLOWED_MIME_TYPES,
@@ -93,6 +93,8 @@ export async function POST(request: Request) {
   const targetDir = path.join(UPLOADS_DIR, folder);
   await mkdir(targetDir, { recursive: true });
   await writeFile(path.join(targetDir, fileName), storedBytes);
+  // Si no se puede adelantar, la foto sigue sirviendo: se crea la primera vez que se pida
+  if (PHOTO_FOLDERS.includes(folder)) await prepareVariants(folder, fileName).catch(() => undefined);
 
   await prisma.uploads.create({
     data: { owner_id: user.id, folder, file_name: fileName, mime_type: storedMime, size: storedBytes.byteLength, ...measures },

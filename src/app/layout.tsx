@@ -52,9 +52,17 @@ export const viewport: Viewport = {
   ],
 };
 
-// Aplica el tema guardado antes de pintar la página (evita el parpadeo claro/oscuro)
+// Aplica el tema guardado antes de pintar la página (evita el parpadeo claro/oscuro).
+// También marca la página con `data-still` hasta el primer desplazamiento: lo que está más abajo espera para descargarse.
+// Y con `data-failed` si los archivos de JavaScript no llegan: la película de la portada se muestra entonces como escenas fijas.
 const themeScript = `
   (function () {
+    var page = document.documentElement;
+    page.dataset.still = '';
+    window.addEventListener('scroll', function () { delete page.dataset.still; }, { once: true, passive: true });
+    var fail = function () { if (!document.querySelector('.site[data-ready]')) page.dataset.failed = ''; };
+    window.addEventListener('error', function (event) { if (event.target && event.target.tagName === 'SCRIPT') fail(); }, true);
+    window.addEventListener('load', function () { if (!window.next) fail(); });
     try {
       var stored = window.localStorage.getItem('theme-preference');
       var mode = stored === 'light' || stored === 'dark'
