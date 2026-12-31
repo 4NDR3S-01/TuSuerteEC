@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "proceso-automatico": {
+      "schedule": "*/30 * * * *",
+      "path": "/api/proceso",
+      "requestMethod": "GET"
+    }
+  }
+}

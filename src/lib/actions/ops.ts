@@ -1,5 +1,6 @@
 'use server';
 
+import { checkAfterVisit } from '../../worker/on-demand';
 import { getCurrentUser } from '../auth/get-user';
 import { can } from '../auth/roles';
 import { prisma } from '../db';
@@ -11,6 +12,7 @@ export type InboxSummary = { items: InboxItem[]; total: number; workerDown: bool
 export async function getInbox(): Promise<InboxSummary> {
   const user = await getCurrentUser();
   if (!user || !can(user.role, 'staff_panel.access')) return { items: [], total: 0, workerDown: false, counts: { payments: 0, winners: 0, refunds: 0 } };
+  checkAfterVisit();
   const [{ items, total }, payments] = await Promise.all([
     loadInbox(user, new Date()),
     // Nadie revisa su propio pago

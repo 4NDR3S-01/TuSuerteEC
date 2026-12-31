@@ -171,7 +171,7 @@ export function OpsShell({ basePath, title, nav, counters, mainHrefs, children, 
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-[color:var(--danger)]" aria-hidden />
               <span>
                 <span className="block font-semibold">El proceso automático está detenido</span>
-                Los sorteos no avanzan ni salen correos hasta que se inicie en el servidor.
+                Mientras tanto, los sorteos no se cierran ni se realizan solos. Mira el detalle en «Hoy».
               </span>
             </div>
           )}

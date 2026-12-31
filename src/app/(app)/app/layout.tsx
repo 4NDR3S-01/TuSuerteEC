@@ -6,12 +6,14 @@ import { getCurrentUser } from "../../../lib/auth/get-user";
 import { loadTodos } from "../../../lib/queries/participations";
 import { showsBalance } from "../../../lib/queries/balance";
 import { prisma } from "../../../lib/db";
+import { checkAfterVisit } from "../../../worker/on-demand";
 
 type DashboardLayoutProps = {
   children: ReactNode;
 };
 
 export default async function DashboardLayout({ children }: DashboardLayoutProps) {
+  checkAfterVisit();
   const user = await getCurrentUser();
   
   // Son datos de apoyo: si fallan, la página pedida se muestra igual

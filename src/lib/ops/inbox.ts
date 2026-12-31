@@ -12,6 +12,7 @@ import { AWAITING_STATUSES } from '../raffle/winners';
 import { encryptionReady } from '../refunds/crypto';
 import { TEAM_STAGE } from '../refunds/service';
 import { getRaffleSettings } from '../settings';
+import { runsOnVisits } from '../../worker/on-demand';
 
 export type InboxLevel = 'urgent' | 'today' | 'later';
 export type InboxItem = { id: string; level: InboxLevel; title: string; detail: string; since: string | null; href: string; action: string };
@@ -25,6 +26,8 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 /** Sin latido durante este tiempo, el proceso automático se considera detenido */
 const WORKER_STALE_MS = 3 * 60_000;
+/** En Vercel corre cada 30 minutos con hasta 15 de margen: se avisa si faltaron dos revisiones seguidas */
+const SCHEDULE_STALE_MS = 90 * 60_000;
 const DRAFT_DAYS = 7;
 const GOAL_HOURS = 48;
 const GOAL_LOW_PERCENT = 50;
@@ -52,7 +55,7 @@ export async function loadInbox(user: Viewer, now: Date): Promise<InboxData> {
   if (!worker.ok) {
     items.push({
       id: 'worker', level: 'urgent', title: 'El proceso automático está detenido',
-      detail: 'Los sorteos no avanzan ni salen correos hasta iniciarlo en el servidor (npm run worker).',
+      detail: runsOnVisits() ? 'Lleva más de 90 minutos sin revisar los sorteos. Si sigue así en unos minutos, mira en Vercel la sección Observability → Schedules.' : 'Los sorteos no avanzan ni salen correos hasta iniciarlo en el servidor (npm run worker).',
       since: null, href: worker.href ?? links.home, action: 'Ver estado',
     });
   }
@@ -248,9 +251,9 @@ async function mailItems(): Promise<InboxItem[]> {
 async function loadHealth(role: string, now: Date): Promise<SystemHealth> {
   const full = can(role, 'settings.manage');
   const [worker, outbox] = await Promise.all([prisma.worker_status.findUnique({ where: { id: 'main' } }), full ? getOutboxStatus() : null]);
-  const running = Boolean(worker) && now.getTime() - worker!.heartbeat_at.getTime() <= WORKER_STALE_MS;
+  const running = Boolean(worker) && now.getTime() - worker!.heartbeat_at.getTime() <= (runsOnVisits() ? SCHEDULE_STALE_MS : WORKER_STALE_MS);
   const checks: SystemHealth['checks'] = [
-    { id: 'worker', ok: running, text: running ? 'El proceso automático funciona.' : 'El proceso automático está detenido.', href: full ? '/administrador#estado' : null },
+    { id: 'worker', ok: running, text: running ? (runsOnVisits() ? 'El proceso automático funciona: revisa los sorteos cada 30 minutos y con las visitas al sitio.' : 'El proceso automático funciona.') : 'El proceso automático está detenido.', href: full ? '/administrador#estado' : null },
   ];
   if (outbox) {
     const mailOk = outbox.configured && outbox.failed === 0;

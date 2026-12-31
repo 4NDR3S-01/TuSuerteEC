@@ -7,6 +7,7 @@
  *
  * Requiere la base de PRUEBAS preparada (seed + tests/e2e/create-users.ts) y, en el servidor, DATA_ENCRYPTION_KEY.
  * Las fechas se acercan modificando la base. El proceso automático se inicia aquí para cada paso, sin SMTP.
+ * Con WORKER_MODE=visits (también en el servidor) no se inicia nada: avanza solo con las visitas, como en Vercel. Tarda más.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -32,8 +33,10 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+const VISITS = process.env.WORKER_MODE === 'visits';
 let worker = null;
 function startWorker() {
+  if (VISITS) return;
   worker = spawn(process.execPath, ['--conditions=react-server', '--import', 'tsx', 'src/worker/index.ts'], {
     cwd: new URL('../..', import.meta.url),
     env: { ...process.env, SMTP_HOST: '' },
@@ -60,6 +63,16 @@ async function until(check, label, timeout = 30_000) {
 }
 /** Inicia el proceso, espera un efecto y lo detiene */
 async function runWorkerUntil(check, label) {
+  if (VISITS) {
+    // Como mucho un ciclo por minuto: se sigue visitando hasta que toque
+    await until(async () => {
+      if (await check()) return true;
+      await fetch(`${BASE}/ayuda`);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return check();
+    }, label, 90_000);
+    return;
+  }
   startWorker();
   await until(check, label);
   await stopWorker();

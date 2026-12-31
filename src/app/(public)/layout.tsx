@@ -10,6 +10,7 @@ import { PLANS_HREF, PUBLIC_NAV_ITEMS } from "../../config/navigation";
 import { PreviewBar } from "../../components/site/preview-bar";
 import { loadAnnouncement, loadHasPlans } from "../../lib/queries/site";
 import { isPreviewing, loadTexts } from "../../lib/site/store";
+import { checkAfterVisit } from "../../worker/on-demand";
 
 // La barra de anuncios y las páginas públicas leen la base de datos en cada visita. Si no responde, la página sale igual.
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ type PublicLayoutProps = {
 };
 
 export default async function PublicLayout({ children }: PublicLayoutProps) {
+  checkAfterVisit();
   const [announcement, hasPlans] = await Promise.all([loadAnnouncement(), showsPlans()]);
   const previewing = await isPreviewing();
   const navItems = hasPlans ? PUBLIC_NAV_ITEMS : PUBLIC_NAV_ITEMS.filter((item) => item.href !== PLANS_HREF);
