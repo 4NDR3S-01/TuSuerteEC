@@ -1,8 +1,11 @@
+/** Sección de la portada: solo existe si hay planes activos */
+export const PLANS_HREF = "/#planes";
+
 export const PUBLIC_NAV_ITEMS = [
   { href: "/sorteos", label: "Sorteos" },
   { href: "/resultados", label: "Resultados" },
   { href: "/#como-funciona", label: "Cómo funciona" },
-  { href: "/#planes", label: "Planes" },
+  { href: PLANS_HREF, label: "Planes" },
   { href: "/ayuda", label: "Ayuda" },
 ] as const;
 

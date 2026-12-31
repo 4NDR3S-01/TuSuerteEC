@@ -1,11 +1,13 @@
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
 
-import FaqSearch from "../../../components/help/faq-search";
-import { PageBand } from "../../../components/layout/page-band";
-import { FAQS } from "../../../config/help";
+import { HelpCenter } from "../../../components/help/help-center";
+import { BigTitle } from "../../../components/site/big-title";
+import { SCENE_WRAP, Scene } from "../../../components/site/scene";
+import { FAQS, HELP_TOPICS } from "../../../config/help";
 import { instagramUrl, whatsappUrl } from "../../../config/site";
-import { loadContact } from "../../../lib/queries/site";
+import { loadContact, orElse } from "../../../lib/queries/site";
+import type { ContactSettings } from "../../../lib/settings";
 
 export const metadata: Metadata = {
   title: "Centro de ayuda",
@@ -13,22 +15,27 @@ export const metadata: Metadata = {
   alternates: { canonical: "/ayuda" },
 };
 
-const DOCUMENTS = [
-  { href: "/bases", label: "Bases de los sorteos" },
-  { href: "/terminos", label: "Términos y condiciones" },
-  { href: "/privacidad", label: "Política de privacidad" },
-  { href: "/reembolsos", label: "Política de reembolsos" },
-];
+type Channel = { title: string; detail: string; action: string; href: string; external?: boolean };
+
+/** Solo los canales configurados, del más directo al menos directo */
+function contactChannels(contact: ContactSettings): Channel[] {
+  const channels: Array<Channel | null> = [
+    contact.whatsapp ? { title: "WhatsApp", detail: contact.whatsapp, action: "Escribir", href: whatsappUrl(contact.whatsapp, "Hola, necesito ayuda con TuSuerte"), external: true } : null,
+    contact.email ? { title: "Correo", detail: contact.email, action: "Enviar correo", href: `mailto:${contact.email}` } : null,
+    contact.phone ? { title: "Teléfono", detail: contact.phone, action: "Llamar", href: `tel:${contact.phone.replace(/\s/g, "")}` } : null,
+    contact.instagram ? { title: "Instagram", detail: contact.instagram.replace("https://", ""), action: "Abrir", href: instagramUrl(contact.instagram), external: true } : null,
+    contact.facebook ? { title: "Facebook", detail: contact.facebook.replace("https://", ""), action: "Abrir", href: contact.facebook, external: true } : null,
+  ];
+  return channels.filter((channel) => channel !== null);
+}
+
+const WARNING = "Solo pagamos premios y recibimos pagos a través de esta plataforma. Nunca te pediremos dinero para «liberar» un premio ni datos de tus tarjetas.";
+
+const newTab = (channel: Channel) => (channel.external ? { target: "_blank", rel: "noopener noreferrer" } : {});
 
 export default async function HelpPage() {
-  const contact = await loadContact();
-  const channels = [
-    contact.whatsapp && { title: "WhatsApp", detail: contact.whatsapp, href: whatsappUrl(contact.whatsapp, "Hola, necesito ayuda con TuSuerte"), external: true },
-    contact.email && { title: "Correo", detail: contact.email, href: `mailto:${contact.email}`, external: false },
-    contact.phone && { title: "Teléfono", detail: contact.phone, href: `tel:${contact.phone.replace(/\s/g, "")}`, external: false },
-    contact.instagram && { title: "Instagram", detail: contact.instagram, href: instagramUrl(contact.instagram), external: true },
-    contact.facebook && { title: "Facebook", detail: contact.facebook.replace("https://", ""), href: contact.facebook, external: true },
-  ].filter(Boolean) as Array<{ title: string; detail: string; href: string; external: boolean }>;
+  const contact = await orElse("los canales de atención", loadContact, null);
+  const [main, ...others] = contact ? contactChannels(contact) : [];
 
   const faqJsonLd = {
     "@context": "https://schema.org",
@@ -38,50 +45,52 @@ export default async function HelpPage() {
 
   return (
     <>
-      <PageBand title="¿En qué te ayudamos?" description="Busca tu duda o escríbenos por el canal que prefieras." aside={<a href="#contacto" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Hablar con una persona</a>} />
+      <HelpCenter title="¿En qué te ayudamos?" topics={HELP_TOPICS} entries={FAQS} hasContact={Boolean(main)} />
 
-      <div className="mx-auto grid w-full max-w-7xl gap-x-16 gap-y-12 px-4 py-12 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,0.7fr)]">
-        <section aria-labelledby="faq-title">
-          <h2 id="faq-title" className="mb-6 text-3xl sm:text-4xl">Preguntas frecuentes</h2>
-          <FaqSearch entries={FAQS} />
-        </section>
-        <nav aria-labelledby="docs-title" className="lg:sticky lg:top-28 lg:self-start">
-          <h2 id="docs-title" className="text-3xl">Documentos</h2>
-          <ul className="mt-6 divide-y divide-[color:var(--border-strong)] border-y border-[color:var(--border-strong)]">
-            {DOCUMENTS.map((item) => (
-              <li key={item.href}><Link href={item.href} className="flex min-h-14 items-center font-semibold hover:underline">{item.label}</Link></li>
-            ))}
-          </ul>
-        </nav>
-      </div>
-
-      <section id="contacto" className="scroll-mt-16 bg-[color:var(--muted)]">
-        <div className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-8 sm:py-20">
-          <h2 className="text-4xl sm:text-6xl">Habla con nosotros</h2>
-          {contact.hours && <p className="mt-4 text-lg">Atendemos en este horario: {contact.hours}.</p>}
-          {channels.length > 0 ? (
-            <ul className="mt-8 divide-y divide-[color:var(--border-strong)] border-y border-[color:var(--border-strong)]">
-              {channels.map((channel) => (
-                <li key={channel.title}>
-                  <a
-                    href={channel.href}
-                    {...(channel.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                    className="group grid min-h-16 items-center gap-x-8 py-4 sm:grid-cols-[12rem_minmax(0,1fr)]"
-                  >
-                    <span className="text-[color:var(--muted-foreground)]">{channel.title}</span>
-                    <span className="text-xl font-bold break-all group-hover:underline sm:text-2xl">{channel.detail}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+      <Scene id="contacto" color="orange" className="contact">
+        <div className={SCENE_WRAP}>
+          {main ? (
+            <>
+              <BigTitle>Habla con nosotros</BigTitle>
+              {contact?.hours && <p className="mt-5 text-xl">Atendemos en este horario: {contact.hours}.</p>}
+              <a href={main.href} {...newTab(main)} className="contact-ticket" style={{ "--length": main.detail.length } as CSSProperties}>
+                <span className="contact-ticket-body">
+                  <span>{main.title}</span>
+                  <span className="ticket-number">{main.detail}</span>
+                </span>
+                <span className="contact-ticket-stub">{main.action}</span>
+              </a>
+              {others.length > 0 && (
+                <ul className="contact-others">
+                  {others.map((channel) => (
+                    <li key={channel.title}>
+                      <a href={channel.href} {...newTab(channel)}><span>{channel.title}</span> <strong>{channel.detail}</strong></a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="contact-more">
+                <h3>Cuidado con las estafas</h3>
+                <p>{WARNING}</p>
+              </div>
+            </>
           ) : (
-            <p className="mt-6 max-w-2xl text-lg">Estamos habilitando nuestros canales de atención. Si ya tienes cuenta, revisa tus avisos dentro de la app.</p>
+            // Sin un canal que ofrecer, el título no lo promete
+            <>
+              <BigTitle>Cuidado con las estafas</BigTitle>
+              <p className="mt-6 max-w-3xl text-xl leading-relaxed sm:text-2xl">{WARNING}</p>
+              <div className="contact-more">
+                <h3>Contacto</h3>
+                <p>
+                  {contact
+                    ? "Todavía no hay un canal de atención publicado. Si ya tienes cuenta, revisa tus avisos dentro de la app."
+                    : "No pudimos cargar los canales de atención. Vuelve a abrir esta página en unos minutos."}
+                </p>
+              </div>
+            </>
           )}
-          <p className="mt-8 flex max-w-3xl gap-4 border-l-4 border-[color:var(--accent)] pl-5 leading-relaxed">
-            <span><strong>Cuidado con las estafas.</strong> Solo pagamos premios y recibimos pagos a través de esta plataforma. Nunca te pediremos dinero para «liberar» un premio ni datos de tus tarjetas.</span>
-          </p>
         </div>
-      </section>
+      </Scene>
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd).replace(/</g, "\\u003c") }} />
     </>
