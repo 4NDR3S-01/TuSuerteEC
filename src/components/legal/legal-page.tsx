@@ -17,12 +17,12 @@ const isHeading = (node: ReactNode): node is Heading => isValidElement(node) && 
 const anchor = (title: string) => title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^[\d.\s]+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** Plantilla común de los documentos legales. Cada `<h2>` recibe su ancla y sale en el índice. */
-export function LegalPage({ title, intro, current, children }: { title: string; intro: string; current: string; children: ReactNode }) {
+export function LegalPage({ title, intro, current, updatedAt, notice, children }: { title: string; intro: string; current: string; updatedAt: Date; notice?: ReactNode; children: ReactNode }) {
   const nodes = Children.toArray(children);
   const sections = nodes.filter(isHeading).map(({ props }) => ({ id: anchor(props.children), title: props.children }));
   return (
     <>
-      <PageBand title={title} description={`Última actualización: ${formatDate(SITE.legalUpdatedAt)}`}>
+      <PageBand title={title} description={`Última actualización: ${formatDate(updatedAt)}`}>
         <nav aria-label="Documentos legales" className="legal-documents">
           <ul>
             {LEGAL_NAV_ITEMS.map((item) => (
@@ -39,6 +39,7 @@ export function LegalPage({ title, intro, current, children }: { title: string; 
               Este texto está pendiente de revisión legal y puede cambiar. Ante cualquier duda, contáctanos antes de participar.
             </Notice>
           )}
+          {notice && <div className="mt-4">{notice}</div>}
           <p className="legal-intro">{intro}</p>
           {nodes.map((node) => (isHeading(node) ? cloneElement(node, { id: anchor(node.props.children) }) : node))}
         </article>

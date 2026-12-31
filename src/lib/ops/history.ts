@@ -82,6 +82,7 @@ export const AUDIT_ACTIONS: Record<string, Phrase> = {
   'live_event.delete': 'eliminó una transmisión',
   'live_event.status_change': 'cambió el estado de una transmisión',
   'live_event.visibility': 'cambió la visibilidad de una transmisión',
+  'site.publish': (data) => `publicó cambios en el sitio${typeof data.number === 'number' ? ` (versión ${data.number})` : ''}`,
   'settings.update': 'cambió los ajustes',
   'settings.referral_update': 'cambió el programa de referidos',
   'mail.retry': 'reintentó correos fallidos',

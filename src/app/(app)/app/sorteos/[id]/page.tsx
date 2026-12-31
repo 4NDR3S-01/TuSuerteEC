@@ -175,7 +175,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
             <p className="text-sm text-[color:var(--muted-foreground)]">{ENTRY_MODES[raffle.entry_mode]?.description}</p>
             {raffle.terms && <Card className="whitespace-pre-line p-5 text-sm text-[color:var(--muted-foreground)]">{raffle.terms}</Card>}
             <p className="text-sm text-[color:var(--muted-foreground)]">
-              Consulta las <Link href="/bases" className="font-semibold text-[color:var(--accent-text)] hover:underline">bases generales</Link>
+              Consulta las <Link href={`/bases?sorteo=${raffle.id}`} className="font-semibold text-[color:var(--accent-text)] hover:underline">bases generales</Link>
               {['closed', 'drawn', 'completed'].includes(raffle.status) && (
                 <> y <Link href={`/resultados/${raffle.id}`} className="font-semibold text-[color:var(--accent-text)] hover:underline">cómo verificar el resultado</Link></>
               )}.

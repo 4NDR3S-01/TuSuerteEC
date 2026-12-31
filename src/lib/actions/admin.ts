@@ -693,7 +693,7 @@ function publishData(raffle: Publishable, settings: RaffleSettings) {
     if (!raffle.min_amount_cents) throw new ValidationError('Indica la meta de dinero antes de publicar el sorteo.');
   }
   assertDrawGap(raffle, settings.reviewHours);
-  return { review_hours: settings.reviewHours, postpone_days: settings.postponeDays, claim_days: settings.claimDays, draw_algorithm: DRAW_ALGORITHM };
+  return { review_hours: settings.reviewHours, postpone_days: settings.postponeDays, claim_days: settings.claimDays, draw_algorithm: DRAW_ALGORITHM, published_at: new Date() };
 }
 
 type RaffleData = ReturnType<typeof raffleData>;

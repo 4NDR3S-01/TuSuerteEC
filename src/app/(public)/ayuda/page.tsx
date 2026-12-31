@@ -4,9 +4,11 @@ import type { Metadata } from "next";
 import { HelpCenter } from "../../../components/help/help-center";
 import { BigTitle } from "../../../components/site/big-title";
 import { SCENE_WRAP, Scene } from "../../../components/site/scene";
-import { FAQS, HELP_TOPICS } from "../../../config/help";
+import { HELP_TOPICS } from "../../../config/help";
 import { instagramUrl, whatsappUrl } from "../../../config/site";
 import { loadContact, orElse } from "../../../lib/queries/site";
+import { fillTokens, toFaq } from "../../../lib/site/documents";
+import { loadTexts, tokenValues } from "../../../lib/site/store";
 import type { ContactSettings } from "../../../lib/settings";
 
 export const metadata: Metadata = {
@@ -34,18 +36,22 @@ const WARNING = "Solo pagamos premios y recibimos pagos a través de esta plataf
 const newTab = (channel: Channel) => (channel.external ? { target: "_blank", rel: "noopener noreferrer" } : {});
 
 export default async function HelpPage() {
+  const texts = await loadTexts("ayuda");
+  const values = await tokenValues(texts);
+  const questions = texts.questions.map(toFaq).map((faq) => ({ ...faq, answer: fillTokens(faq.answer, values) }));
+  const topics = HELP_TOPICS.filter((topic) => questions.some((faq) => faq.topic === topic.id));
   const contact = await orElse("los canales de atención", loadContact, null);
   const [main, ...others] = contact ? contactChannels(contact) : [];
 
   const faqJsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: FAQS.map((faq) => ({ "@type": "Question", name: faq.question, acceptedAnswer: { "@type": "Answer", text: faq.answer } })),
+    mainEntity: questions.map((faq) => ({ "@type": "Question", name: faq.question, acceptedAnswer: { "@type": "Answer", text: faq.answer } })),
   };
 
   return (
     <>
-      <HelpCenter title="¿En qué te ayudamos?" topics={HELP_TOPICS} entries={FAQS} hasContact={Boolean(main)} />
+      <HelpCenter title="¿En qué te ayudamos?" topics={topics} entries={questions} hasContact={Boolean(main)} />
 
       <Scene id="contacto" color="orange" className="contact">
         <div className={SCENE_WRAP}>

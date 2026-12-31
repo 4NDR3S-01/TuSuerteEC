@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { Bell, CreditCard, Gift, Home, Inbox, KeyRound, Megaphone, Receipt, Settings, Ticket, Trophy, UserPlus, Users, Wallet } from 'lucide-react';
+import { Bell, CreditCard, Gift, Globe, Home, Inbox, KeyRound, Megaphone, Receipt, Settings, Ticket, Trophy, UserPlus, Users, Wallet } from 'lucide-react';
 import { OpsShell, type OpsNavItem } from './ops-shell';
 import { NotificationsBell, useUnreadNotices } from '../notifications/notifications-bell';
 
@@ -12,6 +12,7 @@ const ADMIN_NAV: OpsNavItem[] = [
   { href: '/administrador/dinero/pagos', label: 'Dinero', icon: Wallet, section: '/administrador/dinero', counts: ['payments', 'refunds'] },
   { href: '/administrador/personas', label: 'Personas', icon: Users, section: '/administrador/personas', counts: ['winners'] },
   { href: '/administrador/promocion/descuentos', label: 'Promoción', icon: Megaphone, section: '/administrador/promocion' },
+  { href: '/administrador/sitio', label: 'Sitio web', icon: Globe },
   { href: '/administrador/ajustes/plazos', label: 'Ajustes', icon: Settings, section: '/administrador/ajustes' },
 ];
 

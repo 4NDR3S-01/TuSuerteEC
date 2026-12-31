@@ -5,20 +5,14 @@ import type { SceneColor } from '../../lib/site/scene-colors';
 import { BigTitle } from '../site/big-title';
 import { SCENE_WRAP, Scene } from '../site/scene';
 
-const DOUBTS = [
-  { question: '¿Y si no se venden suficientes boletos?', answer: 'El sorteo se posterga una sola vez y tus boletos siguen valiendo. Si tampoco llega a la meta, se cancela y te devolvemos tu dinero.' },
-  { question: '¿Y si el ganador no responde?', answer: 'Tiene un plazo para aceptar. Si se vence, el premio pasa a un suplente que salió en el mismo sorteo.' },
-  { question: '¿Quién ve mis datos?', answer: 'Tu comprobante solo lo ve el equipo que revisa pagos. En los resultados aparece tu nombre abreviado y tu número de boleto.' },
-];
-
 export type LatestResult = { id: string; title: string; drawnAt: string | null; ticket: string; winner: string | null };
 
 /** «Compruébalo»: el último boleto ganador y las dudas de quien aún no confía */
-export function Proof({ latest, color }: { latest: LatestResult | null; color: SceneColor }) {
+export function Proof({ copy, latest, color }: { /** Textos de la portada */ copy: (key: string) => string; latest: LatestResult | null; color: SceneColor }) {
   return (
     <Scene id="transparencia" color={color}>
       <div className={SCENE_WRAP}>
-        <BigTitle className="proof-title">No nos creas: haz la cuenta</BigTitle>
+        <BigTitle className="proof-title">{copy('proof_title')}</BigTitle>
         {latest ? (
           <div className="proof-result">
             <p className="proof-ticket">
@@ -31,13 +25,13 @@ export function Proof({ latest, color }: { latest: LatestResult | null; color: S
             </div>
           </div>
         ) : (
-          <p className="mt-8 max-w-2xl text-xl leading-relaxed">Cuando se realice el primer sorteo, aquí estará el boleto ganador con los datos para repetir el cálculo en tu navegador.</p>
+          <p className="mt-8 max-w-2xl text-xl leading-relaxed">{copy('proof_empty')}</p>
         )}
         <dl className="proof-doubts">
-          {DOUBTS.map((doubt) => (
-            <div key={doubt.question} data-reveal="rise">
-              <dt>{doubt.question}</dt>
-              <dd>{doubt.answer}</dd>
+          {[1, 2, 3].map((doubt) => (
+            <div key={doubt} data-reveal="rise">
+              <dt>{copy(`doubt${doubt}_title`)}</dt>
+              <dd>{copy(`doubt${doubt}_text`)}</dd>
             </div>
           ))}
         </dl>

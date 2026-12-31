@@ -6,12 +6,12 @@ import { BigTitle } from '../site/big-title';
 import { SCENE_WRAP, Scene } from '../site/scene';
 
 /** Los demás sorteos: cada uno es la foto de su premio con el boleto encima */
-export function MoreRaffles({ raffles, color, now }: { raffles: PublicRaffle[]; color: SceneColor; now: Date }) {
+export function MoreRaffles({ title, raffles, color, now }: { title: string; raffles: PublicRaffle[]; color: SceneColor; now: Date }) {
   if (raffles.length === 0) return null;
   return (
     <Scene id="sorteos" color={color}>
       <div className={SCENE_WRAP}>
-        <BigTitle className="more-title">Más sorteos</BigTitle>
+        <BigTitle className="more-title">{title}</BigTitle>
         <ul className="more-raffles">
           {raffles.map((raffle) => <li key={raffle.id} data-reveal="rise"><RaffleTicket raffle={raffle} now={now} /></li>)}
         </ul>

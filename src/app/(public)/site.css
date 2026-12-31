@@ -3912,3 +3912,11 @@ main > .scene.prize-page:first-child:first-child {
 [data-theme="dark"] .site-footer {
   border-top: 3px dashed var(--border);
 }
+.site .prose-legal .legal-versions {
+  margin-top: 2.75rem;
+}
+.legal-versions summary {
+  min-height: 2.75rem;
+  cursor: pointer;
+  font-weight: 700;
+}

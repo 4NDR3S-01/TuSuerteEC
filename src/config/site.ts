@@ -15,8 +15,6 @@ export const SITE = {
   url: env(process.env.NEXT_PUBLIC_APP_URL) ?? 'http://localhost:3000',
   /** Indica si un abogado revisó los textos legales; mientras sea falso se muestra un aviso */
   legalReviewed: process.env.NEXT_PUBLIC_LEGAL_REVIEWED === 'true',
-  /** Fecha de la última actualización de los documentos legales */
-  legalUpdatedAt: '2026-12-22T12:00:00-05:00',
 } as const;
 
 export function whatsappUrl(number: string, text?: string) {

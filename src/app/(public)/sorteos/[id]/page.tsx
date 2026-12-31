@@ -83,7 +83,7 @@ export default async function PublicRaffleDetailPage({ params }: PageProps) {
             </div>
           )}
           <p className="mt-8">
-            Este sorteo se rige por las <Link href="/bases" className="font-semibold underline underline-offset-4">bases generales</Link> y los{" "}
+            Este sorteo se rige por las <Link href={`/bases?sorteo=${raffle.id}`} className="font-semibold underline underline-offset-4">bases generales</Link> y los{" "}
             <Link href="/terminos" className="font-semibold underline underline-offset-4">términos y condiciones</Link>.
           </p>
         </Scene>

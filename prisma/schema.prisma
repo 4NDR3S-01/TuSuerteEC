@@ -228,6 +228,8 @@ model raffles {
   review_hours         Int?
   postpone_days        Int?
   claim_days           Int?
+  /// Decide qué versión de las bases le corresponde
+  published_at         DateTime? @db.Timestamptz(6)
   /// Freno de emergencia: el proceso automático no toca el sorteo mientras tenga fecha
   automation_paused_at DateTime? @db.Timestamptz(6)
   pause_reason         String?
@@ -626,6 +628,27 @@ model referral_rewards {
 // ---------------------------------------------------------------------------
 // Configuración editable desde el panel
 // ---------------------------------------------------------------------------
+
+/// Textos publicados del sitio. La base impide editarlos o borrarlos
+model site_versions {
+  id           String   @id @default(uuid()) @db.Uuid
+  document     String
+  number       Int
+  content      Json
+  published_by String?  @db.Uuid
+  published_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([document, number])
+}
+
+/// Un borrador por documento. `token` cambia al guardar: quien edita sobre uno viejo recibe un aviso
+model site_drafts {
+  document   String   @id
+  content    Json
+  token      String   @db.Uuid
+  updated_by String?  @db.Uuid
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+}
 
 model app_settings {
   key        String   @id
