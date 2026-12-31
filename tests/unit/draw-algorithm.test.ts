@@ -10,7 +10,7 @@ import {
 
 const tickets = Array.from({ length: 50 }, (_, i) => String(i + 1).padStart(6, '0'));
 
-describe('algoritmo de sorteo sha256-v1', () => {
+describe('algoritmo de sorteo', () => {
   it('es determinístico para la misma semilla y lista de boletos', async () => {
     const seed = 'a'.repeat(64);
     const first = await selectWinningTickets(tickets, 3, seed);

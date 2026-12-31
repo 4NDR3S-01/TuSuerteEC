@@ -2970,8 +2970,13 @@ main > .scene.prize-page:first-child:first-child {
   font-size: clamp(2.5rem, 9vw, 4rem);
   line-height: 0.9;
 }
-.draw-order > li > :last-child {
+.draw-order > li > :nth-child(3) {
   text-align: right;
+}
+.draw-order .draw-skipped {
+  grid-column: 1 / -1;
+  margin-top: 0.5rem;
+  color: var(--muted-foreground);
 }
 @media (min-width: 900px) {
   /* Crece con el título: «Ganadores» mide unas 6,4 veces su letra */

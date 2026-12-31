@@ -4,7 +4,7 @@ import { prisma } from '../db';
 import { formatDateTime } from '../format';
 import { notify, notifyTeam } from '../notify';
 import { getRaffleSettings } from '../settings';
-import { DRAW_ALGORITHM, computeEntriesHash, selectWinningTickets } from './draw-algorithm';
+import { LEGACY_DRAW_ALGORITHM, computeEntriesHash, isVerifiable, selectSubstitute, selectWinningTickets } from './draw-algorithm';
 import { DrawIntegrityError, eligibleEntriesWhere } from './raffle-algorithm';
 
 type Tx = Prisma.TransactionClient;
@@ -73,13 +73,15 @@ export async function acceptPrize(
   });
 }
 
+type DrawnRaffle = { id: string; draw_seed: string | null; draw_algorithm: string | null; entries_hash: string | null };
+
 /**
- * Siguiente boleto según el mismo cálculo del sorteo: el puesto posterior al último usado.
- * Devuelve `null` si no quedan boletos.
+ * Siguiente boleto según el mismo cálculo del sorteo; `null` si no queda ninguno. Quien perdió el puesto
+ * queda excluido de él con todos sus boletos, salvo en los sorteos publicados con las reglas anteriores.
  */
-async function findSubstitute(tx: Tx, raffle: { id: string; draw_seed: string | null; draw_algorithm: string | null; entries_hash: string | null }) {
-  // Los sorteos de la versión anterior no publicaron datos para calcular suplentes
-  if (!raffle.draw_seed || raffle.draw_algorithm !== DRAW_ALGORITHM) return null;
+async function findSubstitute(tx: Tx, raffle: DrawnRaffle, position: number | null) {
+  // Los sorteos sin semilla publicada no tienen con qué calcular suplentes
+  if (!raffle.draw_seed || !isVerifiable(raffle.draw_algorithm)) return null;
 
   const entries = await tx.raffle_entries.findMany({
     where: eligibleEntriesWhere(raffle.id),
@@ -90,11 +92,25 @@ async function findSubstitute(tx: Tx, raffle: { id: string; draw_seed: string | 
     throw new DrawIntegrityError('Las participaciones cambiaron después del cierre. No se puede elegir un suplente sin revisión.');
   }
 
-  const { _max } = await tx.winners.aggregate({ where: { raffle_id: raffle.id }, _max: { draw_order: true } });
-  const used = _max.draw_order ?? 0;
-  if (used >= tickets.length) return null;
-  const order = await selectWinningTickets(tickets, used + 1, raffle.draw_seed);
-  return { entry: entries.find((entry) => entry.ticket_number === order[used])!, drawOrder: used + 1 };
+  const taken = await tx.winners.findMany({
+    where: { raffle_id: raffle.id },
+    select: { user_id: true, prize_position: true, status: true, draw_order: true, raffle_entries: { select: { ticket_number: true } } },
+  });
+  if (raffle.draw_algorithm === LEGACY_DRAW_ALGORITHM) {
+    const used = Math.max(0, ...taken.map((winner) => winner.draw_order ?? 0));
+    if (used >= tickets.length) return null;
+    const order = await selectWinningTickets(tickets, used + 1, raffle.draw_seed);
+    return { entry: entries.find((entry) => entry.ticket_number === order[used])!, drawOrder: used + 1, skipped: [] };
+  }
+
+  const losers = new Set(taken.filter((winner) => winner.prize_position === position && winner.status === 'forfeited').map((winner) => winner.user_id));
+  const found = await selectSubstitute({
+    ticketNumbers: tickets,
+    seed: raffle.draw_seed,
+    used: new Set(taken.flatMap((winner) => winner.raffle_entries?.ticket_number ?? [])),
+    excluded: new Set(entries.filter((entry) => losers.has(entry.user_id)).map((entry) => entry.ticket_number)),
+  });
+  return found && { entry: entries.find((entry) => entry.ticket_number === found.ticket)!, drawOrder: found.drawOrder, skipped: found.skipped };
 }
 
 /** El ganador pierde el puesto y pasa al suplente que corresponda, con un plazo nuevo */
@@ -126,7 +142,7 @@ export async function forfeitPrize(
         dedupeKey: `prize-lost:${winnerId}`,
       });
 
-      const substitute = await findSubstitute(tx, raffle);
+      const substitute = await findSubstitute(tx, raffle, winner.prize_position);
       let replacementId: string | null = null;
       if (substitute) {
         const claimDays = raffle.claim_days ?? (await getRaffleSettings()).claimDays;
@@ -138,6 +154,7 @@ export async function forfeitPrize(
             user_id: substitute.entry.user_id,
             prize_position: winner.prize_position,
             draw_order: substitute.drawOrder,
+            skipped_tickets: substitute.skipped,
             replaces_id: winnerId,
             claim_deadline: deadline,
             status: 'pending_contact',
@@ -158,7 +175,7 @@ export async function forfeitPrize(
       } else {
         await notifyTeam(tx, 'raffles.manage', {
           title: 'Premio desierto',
-          message: `El ${winner.prize_position}° lugar de "${raffle.title}" quedó sin ganador: no hay más boletos para un suplente.`,
+          message: `El ${winner.prize_position}° lugar de "${raffle.title}" quedó sin ganador: no quedan boletos de otra persona.`,
           actionUrl: '/administrador/personas/ganadores',
           dedupeKey: `prize-void:${winnerId}`,
         });
@@ -171,7 +188,7 @@ export async function forfeitPrize(
           action: 'winner.forfeit',
           entityType: 'winner',
           entityId: winnerId,
-          data: { reason, detail: detail ?? null, replacement_id: replacementId, draw_order: substitute?.drawOrder ?? null, ticket: substitute?.entry.ticket_number ?? null },
+          data: { reason, detail: detail ?? null, replacement_id: replacementId, draw_order: substitute?.drawOrder ?? null, ticket: substitute?.entry.ticket_number ?? null, skipped_tickets: substitute?.skipped ?? [] },
         },
         tx,
       );

@@ -13,11 +13,14 @@ type Props = {
   /** Ganadores y suplentes, según el orden en que los eligió el algoritmo */
   winningTickets: string[];
   drawOrders: number[];
+  algorithm: string;
+  /** Boletos que se saltaron por ser de quien ya perdió ese puesto */
+  skippedTickets: string[];
   raffleTitle: string;
 };
 
 /** Repite el cálculo del sorteo en el navegador del visitante, sin depender del servidor */
-export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTickets, drawOrders, raffleTitle }: Props) {
+export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTickets, drawOrders, algorithm, skippedTickets, raffleTitle }: Props) {
   const [result, setResult] = useState<DrawVerification | null>(null);
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -27,7 +30,7 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
     setFailed(false);
     setResult(null);
     try {
-      setResult(await verifyDraw({ seed, commitment, entriesHash, ticketNumbers: tickets, winningTickets, drawOrders }));
+      setResult(await verifyDraw({ seed, commitment, entriesHash, ticketNumbers: tickets, winningTickets, drawOrders, algorithm, skippedTickets }));
     } catch {
       setFailed(true);
     } finally {
@@ -38,11 +41,12 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
   const download = () => {
     const content = [
       `Sorteo: ${raffleTitle}`,
-      `Algoritmo: sha256-v1`,
+      `Algoritmo: ${algorithm}`,
       `Semilla: ${seed}`,
       `Compromiso (SHA-256 de la semilla): ${commitment}`,
       `Huella de boletos (SHA-256): ${entriesHash}`,
       `Ganadores y suplentes (orden: boleto): ${winningTickets.map((ticket, index) => `${drawOrders[index]}: ${ticket}`).join(', ')}`,
+      ...(skippedTickets.length > 0 ? [`Boletos saltados, de quien ya perdió ese puesto: ${skippedTickets.join(', ')}`] : []),
       '',
       'Boletos participantes (ordenados):',
       ...tickets,
@@ -90,7 +94,7 @@ export function DrawVerifier({ seed, commitment, entriesHash, tickets, winningTi
           <>
             <p className="mt-2 text-lg">
               {allOk
-                ? `Tu navegador obtuvo los mismos boletos: ${result.recomputedWinners.join(', ')}.${result.skippedTickets.length > 0 ? ` Se omitieron por tener la cuenta suspendida: ${result.skippedTickets.join(', ')}.` : ''}`
+                ? `Tu navegador obtuvo los mismos boletos: ${result.recomputedWinners.join(', ')}.${result.skippedTickets.length > 0 ? ` Se saltaron: ${result.skippedTickets.join(', ')}.` : ''}`
                 : 'Los datos publicados no coinciden. Escríbenos para revisarlo.'}
             </p>
             <table>

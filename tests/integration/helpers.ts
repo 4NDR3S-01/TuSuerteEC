@@ -87,6 +87,7 @@ export async function createRaffle(overrides: Partial<Parameters<typeof prisma.r
       entry_mode: 'hybrid',
       total_winners: 1,
       ticket_price: 2,
+      draw_algorithm: 'sha256-v2',
       ...overrides,
     },
   });

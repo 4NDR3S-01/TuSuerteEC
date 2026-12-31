@@ -5,7 +5,7 @@ import { recordAudit, type Actor } from '../audit';
 import { notify, notifyMany } from '../notify';
 import { getRaffleSettings } from '../settings';
 import {
-  DRAW_ALGORITHM,
+  LEGACY_DRAW_ALGORITHM,
   computeCommitment,
   computeEntriesHash,
   generateSeed,
@@ -38,11 +38,12 @@ type LockedRaffle = {
   draw_date: Date | null;
   claim_days: number | null;
   automation_paused_at: Date | null;
+  draw_algorithm: string | null;
 };
 
 async function lockRaffle(tx: Tx, raffleId: string): Promise<LockedRaffle> {
   const [raffle] = await tx.$queryRaw<LockedRaffle[]>`
-    SELECT id, title, status, entry_mode, total_winners, entries_hash, draw_commitment, draw_date, claim_days, automation_paused_at
+    SELECT id, title, status, entry_mode, total_winners, entries_hash, draw_commitment, draw_date, claim_days, automation_paused_at, draw_algorithm
     FROM raffles WHERE id = ${raffleId}::uuid FOR UPDATE
   `;
   if (!raffle) throw new Error('Sorteo no encontrado');
@@ -90,7 +91,7 @@ export async function closeRaffle(tx: Tx, raffleId: string, actor: Actor, now: D
   await tx.raffle_draw_secrets.upsert({ where: { raffle_id: raffleId }, update: { seed }, create: { raffle_id: raffleId, seed } });
   await tx.raffles.update({
     where: { id: raffleId },
-    data: { status: 'closed', closed_at: now, draw_commitment: commitment, entries_hash: entriesHash, draw_algorithm: DRAW_ALGORITHM },
+    data: { status: 'closed', closed_at: now, draw_commitment: commitment, entries_hash: entriesHash, draw_algorithm: raffle.draw_algorithm ?? LEGACY_DRAW_ALGORITHM },
   });
   await recordAudit(
     {

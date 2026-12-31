@@ -326,6 +326,8 @@ model winners {
   forfeit_detail     String?
   /// Orden en que el algoritmo eligió el boleto (los suplentes siguen al último puesto)
   draw_order         Int?
+  /// Boletos que se saltaron por ser de quien ya perdió ese puesto
+  skipped_tickets    String[]  @default([])
   /// Ganador al que sustituye este suplente
   replaces_id        String?   @unique @db.Uuid
   created_at         DateTime  @default(now()) @db.Timestamptz(6)

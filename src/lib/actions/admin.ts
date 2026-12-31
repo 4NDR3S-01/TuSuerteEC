@@ -5,6 +5,7 @@
  * directamente desde el navegador contra Supabase). Todas verifican el rol en el servidor.
  */
 
+import { DRAW_ALGORITHM } from '../raffle/draw-algorithm';
 import { randomInt } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import bcrypt from 'bcryptjs';
@@ -678,7 +679,7 @@ function assertDrawGap(raffle: Publishable, reviewHours: number) {
   }
 }
 
-/** Comprueba que el sorteo esté completo y devuelve los plazos que conservará aunque cambie la configuración */
+/** Comprueba que el sorteo esté completo y devuelve los plazos y las reglas que conservará aunque cambien después */
 function publishData(raffle: Publishable, settings: RaffleSettings) {
   if (!raffle.end_date || !raffle.draw_date) throw new ValidationError('Indica la fecha de cierre y la fecha del sorteo.');
   if (raffle.end_date <= new Date()) throw new ValidationError('La fecha de cierre ya pasó. Actualízala antes de activar el sorteo.');
@@ -688,7 +689,7 @@ function publishData(raffle: Publishable, settings: RaffleSettings) {
     if (!raffle.min_amount_cents) throw new ValidationError('Indica la meta de dinero antes de publicar el sorteo.');
   }
   assertDrawGap(raffle, settings.reviewHours);
-  return { review_hours: settings.reviewHours, postpone_days: settings.postponeDays, claim_days: settings.claimDays };
+  return { review_hours: settings.reviewHours, postpone_days: settings.postponeDays, claim_days: settings.claimDays, draw_algorithm: DRAW_ALGORITHM };
 }
 
 type RaffleData = ReturnType<typeof raffleData>;

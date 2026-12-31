@@ -51,7 +51,7 @@ export function PrizeClaim({ prize, contact, canEditContact = true }: Props) {
           {prize.deadline && <p className="text-sm font-semibold">{prize.left && `${prize.left}. `}Acepta antes del {formatDateTime(prize.deadline)}. Si no respondes, el premio pasa a un suplente.</p>}
           {declining ? (
             <div className="flex flex-wrap items-center gap-3">
-              <p className="w-full text-sm">Si renuncias, el premio pasa a otra persona y no podrás recuperarlo.</p>
+              <p className="w-full text-sm">Si renuncias, no podrás recuperar este premio, ni siquiera con otro de tus boletos.</p>
               <Button variant="secondary" onClick={() => setDeclining(false)} disabled={busy}>Volver</Button>
               <Button variant="danger" onClick={() => void submit(declineMyPrize, 'Registramos tu renuncia.')} disabled={busy}>
                 {busy && <Loader2 className="animate-spin" aria-hidden />} Sí, renuncio al premio

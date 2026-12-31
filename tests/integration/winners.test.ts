@@ -35,6 +35,37 @@ async function drawn({ people = 5, winners = 1 } = {}) {
 const listWinners = (raffleId: string) =>
   prisma.winners.findMany({ where: { raffle_id: raffleId }, orderBy: { draw_order: 'asc' }, include: { raffle_entries: { select: { ticket_number: true, is_winner: true } } } });
 
+/** Sorteo con los boletos de cada persona elegidos según el orden del cálculo: `owners[i]` tiene el puesto i + 1 */
+async function drawnFor(owners: string[], { winners = 1, algorithm = 'sha256-v2' as string | null } = {}) {
+  const raffle = await createRaffle({ entry_mode: 'tickets_only', total_winners: winners, claim_days: 7, draw_algorithm: algorithm });
+  const users = Object.fromEntries(await Promise.all(Array.from(new Set(owners)).map(async (name) => [name, await createUser()] as const)));
+  const temporary = Object.values(users)[0];
+  await prisma.$transaction((tx) => createRaffleEntries(tx, { raffleId: raffle.id, userId: temporary.id, entrySource: 'manual_purchase', count: owners.length }));
+  await prisma.$transaction((tx) => closeRaffle(tx, raffle.id, SYSTEM_ACTOR, NOW));
+  const { seed } = await prisma.raffle_draw_secrets.findUniqueOrThrow({ where: { raffle_id: raffle.id } });
+  const tickets = (await prisma.raffle_entries.findMany({ where: { raffle_id: raffle.id } })).map((entry) => entry.ticket_number);
+  const order = await selectWinningTickets(tickets, tickets.length, seed);
+  for (const [index, ticket] of order.entries()) {
+    await prisma.raffle_entries.updateMany({ where: { raffle_id: raffle.id, ticket_number: ticket }, data: { user_id: users[owners[index]].id } });
+  }
+  await executeRaffleDraw(raffle.id, SYSTEM_ACTOR, NOW);
+  return { raffle, order, users };
+}
+
+/** Lo mismo que hace el navegador del visitante con los datos publicados */
+async function verifyPublished(raffleId: string, change: { skippedTickets?: string[] } = {}) {
+  const published = await prisma.raffles.findUniqueOrThrow({ where: { id: raffleId }, include: { raffle_entries: true } });
+  const winners = await listWinners(raffleId);
+  return verifyDraw({
+    seed: published.draw_seed!, commitment: published.draw_commitment!, entriesHash: published.entries_hash!, algorithm: published.draw_algorithm!,
+    ticketNumbers: published.raffle_entries.map((entry) => entry.ticket_number),
+    winningTickets: winners.map((winner) => winner.raffle_entries!.ticket_number), drawOrders: winners.map((winner) => winner.draw_order!),
+    skippedTickets: winners.flatMap((winner) => winner.skipped_tickets), ...change,
+  });
+}
+
+const lose = (id: string) => forfeitPrize(id, { reason: 'declined', actor: SYSTEM_ACTOR, now: NOW });
+
 /** El servidor de correo entregó todo lo que estaba en cola */
 const deliverMail = () => prisma.email_outbox.updateMany({ where: { status: 'pending' }, data: { status: 'sent' } });
 
@@ -102,6 +133,56 @@ describe('suplentes', () => {
     });
     expect(winners.map((winner) => winner.draw_order)).toEqual([1, 2, 3, 4]);
     expect(result).toMatchObject({ commitmentMatches: true, entriesHashMatches: true, winnersMatch: true, skippedTickets: [] });
+  });
+});
+
+describe('quien pierde un puesto queda excluido de ese premio', () => {
+  it('salta todos sus boletos, los publica y el resultado se puede verificar', async () => {
+    const { raffle, order, users } = await drawnFor(['ana', 'ana', 'ana', 'beto', 'ana', 'caro']);
+    const [first] = await listWinners(raffle.id);
+    await lose(first.id);
+    const second = (await listWinners(raffle.id))[1];
+    expect(second).toMatchObject({ user_id: users.beto.id, draw_order: 4, prize_position: 1, skipped_tickets: [order[1], order[2]] });
+    expect(await verifyPublished(raffle.id)).toMatchObject({ winnersMatch: true, skippedTickets: [order[1], order[2]] });
+    // Un salto sin explicar delata un cambio a mano
+    expect((await verifyPublished(raffle.id, { skippedTickets: [order[1]] })).winnersMatch).toBe(false);
+
+    // También recuerda a quien lo perdió antes
+    await lose(second.id);
+    expect((await listWinners(raffle.id))[2]).toMatchObject({ user_id: users.caro.id, draw_order: 6, skipped_tickets: [order[1], order[2], order[4]] });
+    expect(await verifyPublished(raffle.id)).toMatchObject({ winnersMatch: true });
+  });
+
+  it('sus otros boletos siguen en juego por los demás puestos', async () => {
+    const { raffle, order, users } = await drawnFor(['ana', 'beto', 'ana', 'caro'], { winners: 2 });
+    const [first, second] = await listWinners(raffle.id);
+    await lose(first.id);
+    await lose(second.id);
+    const winners = await listWinners(raffle.id);
+    expect(winners.map((winner) => [winner.user_id, winner.prize_position, winner.draw_order])).toEqual([
+      [users.ana.id, 1, 1], [users.beto.id, 2, 2], [users.ana.id, 2, 3], [users.caro.id, 1, 4],
+    ]);
+    expect(winners[3].skipped_tickets).toEqual([order[2]]);
+    expect(await verifyPublished(raffle.id)).toMatchObject({ winnersMatch: true });
+  });
+
+  it('si solo quedan sus boletos, el premio queda desierto', async () => {
+    const admin = await createUser('admin');
+    const { raffle } = await drawnFor(['ana', 'ana', 'ana']);
+    const [first] = await listWinners(raffle.id);
+    expect(await lose(first.id)).toEqual({ replacementId: null });
+    expect(await listWinners(raffle.id)).toHaveLength(1);
+    expect(await prisma.notifications.count({ where: { user_id: admin.id, title: 'Premio desierto' } })).toBe(1);
+    expect(await advanceRaffle(raffle.id, NOW)).toBe('completed');
+  });
+
+  it('un sorteo publicado antes conserva sus reglas', async () => {
+    const { raffle, users } = await drawnFor(['ana', 'ana', 'beto'], { algorithm: null });
+    const [first] = await listWinners(raffle.id);
+    await lose(first.id);
+    expect((await listWinners(raffle.id))[1]).toMatchObject({ user_id: users.ana.id, draw_order: 2, skipped_tickets: [] });
+    expect((await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } })).draw_algorithm).toBe('sha256-v1');
+    expect(await verifyPublished(raffle.id)).toMatchObject({ winnersMatch: true });
   });
 });
 

@@ -11,7 +11,7 @@ import { SCENE_WRAP, Scene } from "../../../../components/site/scene";
 import { Badge } from "../../../../components/ui/kit";
 import { prisma, toPlain } from "../../../../lib/db";
 import { plural } from "../../../../lib/format";
-import { DRAW_ALGORITHM } from "../../../../lib/raffle/draw-algorithm";
+import { LEGACY_DRAW_ALGORITHM, isVerifiable } from "../../../../lib/raffle/draw-algorithm";
 import { publicState } from "../../../../lib/raffle/public-state";
 import { eligibleEntriesWhere } from "../../../../lib/raffle/raffle-algorithm";
 import { ENTRY_MODES, FORFEIT_REASONS, PUBLIC_WINNER_STATUS, abbreviateName, formatDateTime } from "../../../../lib/raffle/labels";
@@ -45,6 +45,7 @@ async function loadResult(id: string) {
           id: true,
           prize_position: true,
           draw_order: true,
+          skipped_tickets: true,
           forfeit_reason: true,
           forfeited_at: true,
           status: true,
@@ -80,7 +81,7 @@ export default async function RaffleResultPage({ params }: PageProps) {
   const byDrawOrder = [...raffle.winners].sort((a, b) => (a.draw_order ?? 0) - (b.draw_order ?? 0));
   const { draw_seed: seed, draw_commitment: commitment, entries_hash: entriesHash } = raffle;
   // Los sorteos de la versión anterior no publicaron con qué repetir el cálculo
-  const legacy = drawn && !(seed && commitment && entriesHash && raffle.draw_algorithm === DRAW_ALGORITHM);
+  const legacy = drawn && !(seed && commitment && entriesHash && isVerifiable(raffle.draw_algorithm));
 
   return (
     <>
@@ -144,7 +145,10 @@ export default async function RaffleResultPage({ params }: PageProps) {
                       <li>También publica la huella de la lista de boletos participantes, ordenada y separada por saltos de línea.</li>
                       <li>Al sortear, para cada puesto se calcula SHA-256(&quot;semilla:huella:puesto:intento&quot;). Los primeros 4 bytes forman un número; si cae en el rango sin sesgo, el ganador es el boleto en la posición (número mod boletos restantes).</li>
                       <li>El boleto elegido sale de la lista y se repite para el siguiente puesto.</li>
-                      <li>Si un ganador no acepta a tiempo, renuncia o es descalificado, el puesto pasa al boleto que el mismo cálculo elige a continuación.</li>
+                      <li>
+                        Si un ganador no acepta a tiempo, renuncia o es descalificado, el puesto pasa al boleto que el mismo cálculo elige a continuación.
+                        {raffle.draw_algorithm !== LEGACY_DRAW_ALGORITHM && " Se saltan los demás boletos de quien perdió ese puesto y se publica cuáles fueron; siguen disponibles para otros puestos."}
+                      </li>
                     </ol>
                   </details>
                 </Step>
@@ -158,6 +162,9 @@ export default async function RaffleResultPage({ params }: PageProps) {
                             <span>{winner.draw_order ?? winner.prize_position}.º</span>
                             <span className="ticket-number">{winner.raffle_entries?.ticket_number}</span>
                             <span>{winner.status === "forfeited" ? "Perdió el puesto" : raffle.total_winners === 1 ? "Ganador" : `${winner.prize_position}.º lugar`}</span>
+                            {winner.skipped_tickets.length > 0 && (
+                              <span className="draw-skipped">Se {winner.skipped_tickets.length === 1 ? "saltó el boleto" : "saltaron los boletos"} {winner.skipped_tickets.join(", ")}: {winner.skipped_tickets.length === 1 ? "es" : "son"} de alguien que ya perdió este puesto.</span>
+                            )}
                           </li>
                         ))}
                       </ol>
@@ -186,6 +193,8 @@ export default async function RaffleResultPage({ params }: PageProps) {
               tickets={tickets}
               winningTickets={byDrawOrder.map((winner) => winner.raffle_entries?.ticket_number ?? "")}
               drawOrders={byDrawOrder.map((winner) => winner.draw_order ?? winner.prize_position ?? 0)}
+              algorithm={raffle.draw_algorithm!}
+              skippedTickets={byDrawOrder.flatMap((winner) => winner.skipped_tickets)}
               raffleTitle={raffle.title}
             />
           </div>

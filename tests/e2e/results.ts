@@ -50,7 +50,7 @@ async function main() {
   const createRaffle = async ({ title, winners = 1, draw = inMs(-MINUTE), state = 'drawn' }: Options) => {
     const raffle = await prisma.raffles.create({
       data: {
-        title, prize_description: 'Bicicleta de montaña', prize_category: 'sports', status: 'active', entry_mode: 'tickets_only', total_winners: winners,
+        title, prize_description: 'Bicicleta de montaña', prize_category: 'sports', status: 'active', entry_mode: 'tickets_only', total_winners: winners, draw_algorithm: 'sha256-v2',
         ticket_price: 2, claim_days: 7, start_date: inMs(-600 * MINUTE), end_date: inMs(-120 * MINUTE), draw_date: draw,
       },
     });
@@ -186,6 +186,28 @@ async function main() {
     await page.getByRole('button', { name: 'Verificar en mi navegador' }).click();
     await page.getByText('Resultado verificado').waitFor();
     console.log('✔ suplente después de un plazo vencido');
+
+    // Quien perdió el puesto no vuelve con otro boleto: el salto se explica y el navegador lo comprueba
+    let jumped = '';
+    while (!jumped) {
+      // No siempre toca un salto: si las tres personas salen seguidas, se prueba con otro sorteo
+      const id = await createRaffle({ title: 'Bicicleta con saltos' });
+      for (let [holder] = await standing(id); holder && !jumped; [holder] = await standing(id)) {
+        await forfeitPrize(holder.id, { reason: 'declined', actor: SYSTEM_ACTOR, now: new Date() });
+        if ((await prisma.winners.count({ where: { raffle_id: id, skipped_tickets: { isEmpty: false } } })) > 0) jumped = id;
+      }
+    }
+    for (const [name, options] of [['390', { viewport: { width: 390, height: 844 } }], ['1366-oscuro', { colorScheme: 'dark' }]] as const) {
+      const visitor = await open(options);
+      await visitor.goto(`${BASE}/resultados/${jumped}`, { waitUntil: 'networkidle' });
+      await visitor.getByText('de alguien que ya perdió este puesto').first().scrollIntoViewIfNeeded();
+      await visitor.waitForTimeout(1500);
+      if (process.env.SCREENSHOTS_DIR) await visitor.locator('.draw-order').screenshot({ path: `${process.env.SCREENSHOTS_DIR}/suplente-saltos-${name}.png` });
+      await visitor.getByRole('button', { name: 'Verificar en mi navegador' }).click();
+      await visitor.getByText('Resultado verificado').waitFor();
+      await visitor.context().close();
+    }
+    console.log('✔ quien perdió el puesto queda excluido y el salto se publica');
 
     // 5. Vencido sin sortear, también cuando el cierre no corrió
     for (const state of ['active', 'closed'] as const) {

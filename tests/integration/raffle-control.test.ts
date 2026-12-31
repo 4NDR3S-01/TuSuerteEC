@@ -130,7 +130,7 @@ describe('pausar', () => {
 
 describe('lo que ve el público', () => {
   it('las consultas públicas no incluyen prize_cost, extra_costs, min_tickets ni pause_reason, y entries_count es null mientras se vende', async () => {
-    const raffle = await createRaffle({ min_tickets: 4, prize_cost: 987, extra_costs: 654, pause_reason: 'secreto interno' });
+    const raffle = await createRaffle({ min_tickets: 4, prize_cost: 987654, extra_costs: 654987, pause_reason: 'secreto interno' });
     await sell(raffle.id, 3);
     await sell(raffle.id, 5, 'subscription');
     for (const status of ['active', 'verifying', 'canceled', 'closed', 'drawn']) {
@@ -139,7 +139,7 @@ describe('lo que ve el público', () => {
       const selling = ['active', 'verifying'].includes(status);
       expect(detail).toMatchObject({ goal_percent: selling ? 75 : null, entries_count: ['closed', 'drawn'].includes(status) ? 8 : null });
       for (const hidden of ['prize_cost', 'extra_costs', 'min_tickets', 'pause_reason', '_count']) expect(detail).not.toHaveProperty(hidden);
-      expect(JSON.stringify(detail)).not.toMatch(/987|654|secreto/);
+      expect(JSON.stringify(detail)).not.toMatch(/987654|654987|secreto/);
     }
     await prisma.raffles.update({ where: { id: raffle.id }, data: { status: 'active' } });
     const [listed] = await listPublicRaffles();
