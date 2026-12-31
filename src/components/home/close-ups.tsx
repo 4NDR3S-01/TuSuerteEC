@@ -12,16 +12,23 @@ export function CloseUps({ photos, colors }: { photos: RafflePhoto[]; colors: Sc
   const [failed, setFailed] = useState<string[]>([]);
   const list = useRef<HTMLDivElement>(null);
 
-  // Mientras espera su turno, una foto está recortada entera y el navegador no la descargaría hasta mostrarla
+  // Al abrir la página no compiten con la foto principal: esperan al primer desplazamiento (`data-still`, en site.css). Al acercarse se piden todas.
   useEffect(() => {
-    if (!list.current) return;
-    const near = new IntersectionObserver(([scene]) => {
-      if (!scene.isIntersecting) return;
-      near.disconnect();
-      scene.target.querySelectorAll('img').forEach((image) => { image.loading = 'eager'; });
+    const scene = list.current;
+    if (!scene) return;
+    const watcher = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      watcher.disconnect();
+      // Mientras espera su turno, una foto está recortada entera y el navegador no la descargaría hasta mostrarla
+      scene.querySelectorAll('img').forEach((image) => { image.loading = 'eager'; });
     }, { rootMargin: '100% 0px' });
-    near.observe(list.current);
-    return () => near.disconnect();
+    const start = () => watcher.observe(scene);
+    if (window.scrollY > 0) start();
+    else window.addEventListener('scroll', start, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('scroll', start);
+      watcher.disconnect();
+    };
   }, []);
 
   if (photos.length === 0) return null;

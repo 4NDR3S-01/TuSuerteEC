@@ -22,6 +22,9 @@ export function PrizeOpening({ raffle, color, now, id }: { raffle: PublicRaffle;
   const figure = prizeFigure(raffle.cash_amount ?? 0);
   const size = { '--width': textWidth(raffle.title).toFixed(2), '--word': widestWord(raffle.title).toFixed(2), '--lines': raffle.title.trim().includes(' ') ? 2 : 1, '--tuck': titleTuck(raffle.title), '--figure': figure.length } as CSSProperties;
   const alt = `Premio: ${raffle.prize_description}`;
+  const ratio = photo?.width && photo.height ? photo.width / photo.height : 1.5;
+  // La medida es la de la foto abierta, que llena la pantalla sin deformarse: en un celular vertical sobresale por los lados
+  const sizes = `max(100vw, ${Math.round(ratio * 100)}vh)`;
 
   return (
     <Scene id={id} color={color} pin={picture === 'expand' ? 1 : undefined} className="opening-scene">
@@ -30,13 +33,13 @@ export function PrizeOpening({ raffle, color, now, id }: { raffle: PublicRaffle;
           {opening === 'amount' ? <Amount title={raffle.title} figure={figure} winners={raffle.total_winners} /> : <BigTitle as="h1">{raffle.title}</BigTitle>}
         </div>
         {picture === 'expand' && (
-          <div data-expand className="opening-photo" style={{ '--ratio': photo.width && photo.height ? photo.width / photo.height : 1.5 } as CSSProperties}>
-            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes="(max-aspect-ratio: 1/1) 130vw, 100vw" priority />
+          <div data-expand className="opening-photo" style={{ '--ratio': ratio } as CSSProperties}>
+            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes={sizes} startLight priority />
           </div>
         )}
         {(picture === 'side' || picture === 'float') && (
           <div data-enter={picture} className="opening-product">
-            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes={picture === 'side' ? '100vw' : '(max-aspect-ratio: 1/1) 90vw, 50vw'} priority />
+            <PrizeImage url={photo.url} width={photo.width} height={photo.height} alt={alt} sizes={picture === 'side' ? '100vw' : '(max-aspect-ratio: 1/1) 90vw, 50vw'} startLight priority />
           </div>
         )}
         {!picture && <Drawing className="opening-drawing" strokeWidth={0.75} aria-hidden />}
