@@ -2,6 +2,7 @@ import { inForce, paidAhead } from '../../../../lib/subscriptions/terms';
 import { prisma, toPlain } from '../../../../lib/db';
 import { requirePageUser } from '../../../../lib/auth/get-user';
 import { can } from '../../../../lib/auth/roles';
+import { loadMyDiscounts } from '../../../../lib/marketing/discounts';
 import { PURCHASE_SELECT, awaitingProof, toPurchase } from '../../../../lib/payments/purchase';
 import { TEAM_CANNOT_BUY } from '../../../../lib/payments/requests';
 import { Notice } from '../../../../components/ui/kit';
@@ -13,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export default async function PlanesPage() {
   const user = await requirePageUser('/app/planes');
 
-  const [plans, subscription, ahead, pending, unfinished, paymentMethods] = await Promise.all([
+  const [plans, subscription, ahead, pending, unfinished, paymentMethods, myDiscounts] = await Promise.all([
     prisma.plans.findMany({
       where: { is_active: true },
       select: { id: true, name: true, description: true, price: true, currency: true, interval: true, benefits: true, is_featured: true, max_concurrent_raffles: true },
@@ -28,6 +29,7 @@ export default async function PlanesPage() {
     prisma.payment_transactions.count({ where: { user_id: user.id, transaction_type: 'subscription', status: 'pending' } }),
     prisma.payment_transactions.findFirst({ where: { user_id: user.id, transaction_type: 'subscription', ...awaitingProof(new Date()) }, select: PURCHASE_SELECT }),
     fetchActivePaymentMethods('plans'),
+    loadMyDiscounts(user.id),
   ]);
 
   return (
@@ -45,6 +47,7 @@ export default async function PlanesPage() {
       unfinished={unfinished && { planId: String((unfinished.metadata as { plan_id?: string } | null)?.plan_id), purchase: toPurchase(unfinished) }}
       hasPendingRequest={pending > 0}
       paymentMethods={paymentMethods}
+      myDiscounts={myDiscounts}
     />
     </div>
   );

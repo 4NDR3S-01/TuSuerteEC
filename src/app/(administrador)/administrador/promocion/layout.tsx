@@ -3,7 +3,7 @@ import { SectionTabs } from '@/components/ops/section-tabs';
 
 const TABS = [
   { href: '/administrador/promocion/descuentos', label: 'Descuentos' },
-  { href: '/administrador/promocion/referidos', label: 'Referidos' },
+  { href: '/administrador/promocion/referidos', label: 'Invita y gana' },
   { href: '/administrador/promocion/planes', label: 'Planes' },
 ];
 

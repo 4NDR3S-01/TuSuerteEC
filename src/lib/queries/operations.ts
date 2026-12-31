@@ -20,7 +20,7 @@ const PAYMENT_INCLUDE = {
   payment_methods: { select: { id: true, name: true, type: true, icon: true } },
   raffles: { select: { id: true, title: true, status: true } },
   subscriptions: { select: { id: true, plan_id: true, plans: { select: { name: true } } } },
-  discount_codes: { select: { code: true } },
+  discount_redemptions: { orderBy: { amount: 'desc' }, select: { amount: true, discount_codes: { select: { code: true, source: true } } } },
   reviewer: { select: { full_name: true } },
   refunds: { orderBy: { created_at: 'asc' }, select: { id: true, amount: true, status: true } },
   corrections: { orderBy: { created_at: 'desc' }, select: { id: true, kind: true, reason: true, created_at: true, actor: { select: { full_name: true } } } },

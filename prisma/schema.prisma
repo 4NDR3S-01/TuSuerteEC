@@ -422,6 +422,7 @@ model payment_transactions {
   /// Monto antes del descuento (igual a `amount` si no se usó código)
   subtotal          Float?
   discount_amount   Float     @default(0)
+  /// Ya no se usa: los descuentos de cada pago están en `discount_redemptions`
   discount_code_id  String?   @db.Uuid
   currency          String    @default("USD")
   raffle_id         String?   @db.Uuid
@@ -457,7 +458,7 @@ model payment_transactions {
   subscriptions       subscriptions?        @relation(fields: [subscription_id], references: [id], onDelete: Restrict)
   discount_codes      discount_codes?       @relation(fields: [discount_code_id], references: [id], onDelete: Restrict)
   raffle_entries      raffle_entries[]
-  discount_redemption discount_redemptions?
+  discount_redemptions discount_redemptions[]
   refunds             refunds[]
   corrections         payment_corrections[]
   subscription_period subscription_periods?
@@ -560,7 +561,7 @@ model discount_codes {
   is_active         Boolean   @default(true)
   /// Si se indica, solo este usuario puede usarlo (códigos de referidos)
   owner_user_id     String?   @db.Uuid
-  /// admin | referral
+  /// admin | referral (por invitar) | welcome (primera compra de una persona invitada)
   source            String    @default("admin")
   created_by        String?   @db.Uuid
   created_at        DateTime  @default(now()) @db.Timestamptz(6)
@@ -573,12 +574,12 @@ model discount_codes {
   referral_reward      referral_rewards?
 }
 
-/// Uso de un código: se libera si el pago se rechaza
+/// Cada descuento usado en un pago, con su importe: se libera si el pago se rechaza
 model discount_redemptions {
   id             String   @id @default(uuid()) @db.Uuid
   code_id        String   @db.Uuid
   user_id        String   @db.Uuid
-  transaction_id String   @unique @db.Uuid
+  transaction_id String   @db.Uuid
   /// pending | confirmed | released
   status         String   @default("pending")
   amount         Float
@@ -589,6 +590,7 @@ model discount_redemptions {
   profiles             profiles             @relation(fields: [user_id], references: [id], onDelete: Restrict)
   payment_transactions payment_transactions @relation(fields: [transaction_id], references: [id], onDelete: Restrict)
 
+  @@unique([transaction_id, code_id])
   @@index([code_id, status])
   @@index([user_id])
 }
@@ -605,6 +607,8 @@ model referral_rewards {
   validity_days    Int?
   /// Vacío mientras falte entregar el código: el proceso automático lo reintenta
   delivered_at     DateTime? @db.Timestamptz(6)
+  /// La compra que la originó se deshizo antes de usarla
+  voided_at        DateTime? @db.Timestamptz(6)
   created_at       DateTime  @default(now()) @db.Timestamptz(6)
 
   referrer       profiles        @relation("referral_referrer", fields: [referrer_id], references: [id], onDelete: Cascade)

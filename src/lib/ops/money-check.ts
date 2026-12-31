@@ -35,6 +35,11 @@ const CHECKS: Array<{ text: string; where: Prisma.Sql }> = [
     text: 'Usó un código de descuento sin estar aprobado ni en curso',
     where: Prisma.sql`p.status IN ('rejected', 'expired', 'canceled') AND EXISTS (SELECT 1 FROM discount_redemptions d WHERE d.transaction_id = p.id AND d.status <> 'released')`,
   },
+  {
+    text: 'Los descuentos usados no suman lo que se descontó',
+    where: Prisma.sql`EXISTS (SELECT 1 FROM discount_redemptions d WHERE d.transaction_id = p.id AND d.status <> 'released')
+      AND (SELECT SUM(ROUND(d.amount::numeric * 100)) FROM discount_redemptions d WHERE d.transaction_id = p.id AND d.status <> 'released') <> ROUND(p.discount_amount::numeric * 100)`,
+  },
 ];
 
 export async function findMoneyProblems(): Promise<MoneyProblem[]> {

@@ -16,6 +16,7 @@ import { formatDate, formatPrice, plural } from '../format';
 import { notify } from '../notify';
 import { createRaffleEntries, enrollSubscriptionInActiveRaffles } from '../raffle/entries';
 import { createRefund } from '../refunds/service';
+import { releaseDiscounts } from '../marketing/discounts';
 import { deliverReferralReward, promiseReferralReward } from '../marketing/referrals';
 import { addPlanInterval } from '../subscriptions/period';
 import { paidAhead, purchasedTerms } from '../subscriptions/terms';
@@ -163,14 +164,13 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
       const matches = await requireExplanation(tx, transaction.id, adminComment);
       const repeated = matches.length > 0 ? { repeated_with: matches } : {};
 
-      if (transaction.discount_code_id) {
-        await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'confirmed' } });
-      }
+      await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id, status: 'pending' }, data: { status: 'confirmed' } });
 
       /** Confirma que el dinero llegó, pero no da nada a cambio: se devuelve */
       const refundInstead = async (reason: string, detail: Record<string, unknown>, message: string) => {
         await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });
-        await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'released' } });
+        const canceled = transaction.raffle_id !== null && (await tx.raffles.count({ where: { id: transaction.raffle_id, status: 'canceled' } })) > 0;
+        await releaseDiscounts(tx, [transaction.id], { renew: canceled });
         await createRefund(tx, { transactionId: transaction.id, reason, actor: reviewer });
         await recordAudit(
           { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: [], amount: fromCents(received), ...detail, ...repeated } },
@@ -239,7 +239,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         return {
           kind: 'raffle' as const,
           transaction,
-          rewardId: await promiseReferralReward(tx, transaction.user_id, transaction.id),
+          rewardId: await promiseReferralReward(tx, transaction.user_id, transaction.id, Math.min(received, due)),
           message: `${tickets === 1 ? `Pago aprobado. Boleto ${numbers[0]} emitido.` : `Pago aprobado. ${tickets} boletos emitidos.`}${covers.excess > 0 ? ` Creamos la devolución de ${formatPrice(fromCents(covers.excess))}.` : ''}`,
         };
       }
@@ -303,7 +303,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           kind: 'subscription' as const,
           transaction,
           subscription,
-          rewardId: await promiseReferralReward(tx, transaction.user_id, transaction.id),
+          rewardId: await promiseReferralReward(tx, transaction.user_id, transaction.id, Math.min(received, due)),
           message: waits ? `Pago aprobado. El plan ${terms.name} empieza el ${formatDate(startsAt)}.` : `Pago aprobado. Suscripción ${terms.name} activa.`,
         };
       }
@@ -356,7 +356,7 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
     });
 
     // El código de descuento vuelve a estar disponible
-    await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'released' } });
+    await releaseDiscounts(tx, [transaction.id]);
 
     await notify(tx, {
       userId: transaction.user_id,

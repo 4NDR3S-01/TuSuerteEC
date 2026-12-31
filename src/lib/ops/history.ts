@@ -80,6 +80,8 @@ export const AUDIT_ACTIONS: Record<string, Phrase> = {
   'mail.retry': 'reintentó correos fallidos',
   'mail.dismiss': 'descartó un correo fallido',
   'referral.reward': 'entregó una recompensa por referido',
+  'referral.void': 'anuló una recompensa por referido',
+  'referral.blocked': 'no premió una invitación entre cuentas de la misma persona',
 };
 
 export function describeAudit(log: { action: string; data: unknown; actor_role: string | null }, actorName: string | null): string {

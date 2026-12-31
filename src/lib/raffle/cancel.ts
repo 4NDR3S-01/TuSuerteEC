@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { recordAudit, type Actor } from '../audit';
 import { notifyMany } from '../notify';
 import { inProgress } from '../payments/purchase';
+import { releaseDiscounts } from '../marketing/discounts';
 import { NOT_EXCLUDED } from './exclude';
 import { createRefund } from '../refunds/service';
 
@@ -39,11 +40,9 @@ export async function cancelRaffle(tx: Tx, { raffleId, reason, actor, now }: { r
   await tx.raffles.update({ where: { id: raffleId }, data: { status: 'canceled', canceled_at: now, cancel_reason: reason } });
   await tx.raffle_draw_secrets.deleteMany({ where: { raffle_id: raffleId } });
 
-  // Los códigos de descuento usados vuelven a estar disponibles
-  await tx.discount_redemptions.updateMany({
-    where: { status: 'confirmed', payment_transactions: { raffle_id: raffleId } },
-    data: { status: 'released' },
-  });
+  // Los descuentos usados vuelven con un plazo nuevo: la persona no los perdió por algo que hiciera
+  const discounted = await tx.payment_transactions.findMany({ where: { raffle_id: raffleId, discount_redemptions: { some: { status: 'confirmed' } } }, select: { id: true } });
+  await releaseDiscounts(tx, discounted.map((payment) => payment.id), { renew: true });
 
   const paid = await tx.payment_transactions.findMany({ where: { raffle_id: raffleId, status: { in: ['approved', 'completed'] }, ...NOT_EXCLUDED }, select: { id: true } });
   for (const { id } of paid) {
@@ -52,7 +51,7 @@ export async function cancelRaffle(tx: Tx, { raffleId, reason, actor, now }: { r
 
   await notifyMany(tx, await raffleAudience(tx, raffleId), {
     title: 'Sorteo cancelado',
-    message: `El sorteo "${raffle.title}" se canceló. Motivo: ${reason} Si pagaste boletos, te devolveremos el dinero.`,
+    message: `El sorteo "${raffle.title}" se canceló. Motivo: ${reason} Si pagaste boletos, te devolveremos el dinero y los descuentos que usaste.`,
     type: 'warning',
     actionUrl: '/app/boletos?estado=terminados',
     email: 'essential',

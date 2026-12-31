@@ -3,24 +3,49 @@ import 'server-only';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 
-/** Configuración del programa de referidos (editable desde el panel de administración) */
+/** «Invita y gana» (editable desde Promoción). Lo ya entregado conserva sus condiciones. */
 export type ReferralSettings = {
   enabled: boolean;
-  /** Porcentaje de descuento del código que recibe quien refiere */
+  /** Descuento de quien invita */
   percent: number;
-  /** Días de vigencia del código */
+  /** Descuento de la persona invitada en su primera compra; 0 = ninguno */
+  friendPercent: number;
+  /** Lo mínimo que debe pagar la persona invitada para que haya premio */
+  minPaymentCents: number;
+  /** Premios por persona al mes */
+  monthlyLimit: number;
+  /** Días de vigencia de cada descuento */
   validityDays: number;
+  /** Tope por compra de los descuentos ganados: porcentaje y monto, el que sea menor */
+  capPercent: number;
+  capCents: number;
 };
 
-export const DEFAULT_REFERRAL_SETTINGS: ReferralSettings = { enabled: true, percent: 10, validityDays: 90 };
+export const DEFAULT_REFERRAL_SETTINGS: ReferralSettings = {
+  enabled: true, percent: 10, friendPercent: 10, minPaymentCents: 500, monthlyLimit: 10, validityDays: 90, capPercent: 30, capCents: 1000,
+};
 
-export async function getReferralSettings(): Promise<ReferralSettings> {
-  const row = await prisma.app_settings.findUnique({ where: { key: 'referral_program' } });
-  const value = (row?.value ?? {}) as Partial<ReferralSettings>;
+export async function getReferralSettings(db: Prisma.TransactionClient | typeof prisma = prisma): Promise<ReferralSettings> {
+  const row = await db.app_settings.findUnique({ where: { key: 'referral_program' } });
+  const value = (row?.value ?? {}) as Record<string, unknown>;
+  // Lo guardado antes de una opción nueva toma el valor por defecto
+  return Object.fromEntries(
+    Object.entries(DEFAULT_REFERRAL_SETTINGS).map(([key, fallback]) => [key, typeof value[key] === typeof fallback ? value[key] : fallback]),
+  ) as ReferralSettings;
+}
+
+/** Valida lo que escribió el administrador */
+export function parseReferralSettings(input: unknown): ReferralSettings {
+  const value = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   return {
-    enabled: typeof value.enabled === 'boolean' ? value.enabled : DEFAULT_REFERRAL_SETTINGS.enabled,
-    percent: Number.isFinite(value.percent) ? Number(value.percent) : DEFAULT_REFERRAL_SETTINGS.percent,
-    validityDays: Number.isInteger(value.validityDays) ? Number(value.validityDays) : DEFAULT_REFERRAL_SETTINGS.validityDays,
+    enabled: Boolean(value.enabled),
+    percent: wholeNumber(value.percent, 1, 50, 'El descuento de quien invita'),
+    friendPercent: wholeNumber(value.friendPercent, 0, 50, 'El descuento de la persona invitada'),
+    minPaymentCents: wholeNumber(value.minPaymentCents, 0, 100_000, 'El pago mínimo (en centavos)'),
+    monthlyLimit: wholeNumber(value.monthlyLimit, 1, 100, 'El máximo de premios al mes'),
+    validityDays: wholeNumber(value.validityDays, 1, 730, 'La vigencia'),
+    capPercent: wholeNumber(value.capPercent, 1, 90, 'El tope en porcentaje'),
+    capCents: wholeNumber(value.capCents, 1, 100_000, 'El tope en dinero (en centavos)'),
   };
 }
 

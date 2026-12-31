@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSIONS, can, safeInternalPath } from '../../src/lib/auth/roles';
-import { computeDiscountCents, normalizeDiscountCode } from '../../src/lib/marketing/discounts';
+import { normalizeDiscountCode } from '../../src/lib/marketing/discounts';
+import { computeDiscountCents } from '../../src/lib/marketing/rewards';
 import { fromCents, toCents } from '../../src/lib/payments/money';
 import { safeStoredFileUrl, sniffMimeType } from '../../src/lib/uploads';
 import { validateEcuadorianId } from '../../src/lib/validators/ecuador-id';

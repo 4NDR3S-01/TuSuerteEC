@@ -11,6 +11,8 @@ import { checkRateLimit } from '../security/rate-limit';
 import { getClientIp } from '../security/request';
 import { recordAudit } from '../audit';
 import { generateReferralCode } from '../marketing/referral-code';
+import { giveWelcomeDiscount, samePhone } from '../marketing/referrals';
+import { getReferralSettings } from '../settings';
 import { sendMail } from '../mail';
 
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hora
@@ -138,8 +140,9 @@ export async function registerUser(input: RegisterUserInput): Promise<RegisterRe
 
   const referralCode = input.referralCode ? String(input.referralCode).trim().toUpperCase() : null;
   const referrer = referralCode
-    ? await prisma.profiles.findUnique({ where: { referral_code: referralCode }, select: { id: true } })
+    ? await prisma.profiles.findUnique({ where: { referral_code: referralCode }, select: { id: true, phone_number: true, user: { select: { suspended_at: true } } } })
     : null;
+  const program = referrer && !referrer.user?.suspended_at && !samePhone(referrer.phone_number, phoneNumber) ? await getReferralSettings() : null;
 
   if (await prisma.users.count({ where: { email } })) {
     return { success: false, error: 'Este correo electrónico ya está registrado. Si ya tienes una cuenta, inicia sesión.', field: 'email' };
@@ -151,28 +154,32 @@ export async function registerUser(input: RegisterUserInput): Promise<RegisterRe
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
   try {
-    const created = await prisma.users.create({
-      data: {
-        email,
-        password_hash: passwordHash,
-        // Sin servicio de correo configurado, la cuenta queda verificada al registrarse
-        email_verified_at: new Date(),
-        terms_accepted_at: new Date(),
-        profile: {
-          create: {
-            full_name: fullName,
-            id_number: idNumber,
-            phone_number: phoneNumber,
-            email,
-            city_id: cityId,
-            parish_id: parishId,
-            address,
-            role: 'participant',
-            referral_code: generateReferralCode(),
-            referred_by: referrer?.id ?? null,
+    const created = await prisma.$transaction(async (tx) => {
+      const account = await tx.users.create({
+        data: {
+          email,
+          password_hash: passwordHash,
+          // Sin servicio de correo configurado, la cuenta queda verificada al registrarse
+          email_verified_at: new Date(),
+          terms_accepted_at: new Date(),
+          profile: {
+            create: {
+              full_name: fullName,
+              id_number: idNumber,
+              phone_number: phoneNumber,
+              email,
+              city_id: cityId,
+              parish_id: parishId,
+              address,
+              role: 'participant',
+              referral_code: generateReferralCode(),
+              referred_by: referrer?.id ?? null,
+            },
           },
         },
-      },
+      });
+      if (program?.enabled && program.friendPercent > 0) await giveWelcomeDiscount(tx, account.id, program);
+      return account;
     });
     await recordAudit({
       actorId: created.id,

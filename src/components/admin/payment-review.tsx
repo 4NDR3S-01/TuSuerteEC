@@ -9,6 +9,7 @@ import type { PaymentAccount } from '../../lib/payments/purchase';
 import { useToast } from '../../hooks/use-toast';
 import { timeAgo } from '../../lib/format';
 import type { PaymentRow, PaymentsPage } from '../../lib/queries/operations';
+import { discountName } from '../../lib/marketing/rewards';
 import { parseCents, toCents } from '../../lib/payments/money';
 import { settle } from '../../lib/payments/received';
 import { PAYMENT_STATUS, RAFFLE_STATUS, REFUND_STATUS, formatDateTime, formatPrice } from '../../lib/raffle/labels';
@@ -256,7 +257,7 @@ function PaymentDetail({ selected, currentUserId, canCorrect, onResolved }: { se
           ...(selected.discount_amount > 0
             ? [
                 ['Subtotal', formatPrice(selected.subtotal ?? selected.amount + selected.discount_amount, selected.currency)],
-                [`Descuento ${selected.discount_codes?.code ?? ''}`, `−${formatPrice(selected.discount_amount, selected.currency)}`],
+                ...selected.discount_redemptions.map((used) => [`Descuento: ${discountName(used.discount_codes)}`, `−${formatPrice(used.amount, selected.currency)}`]),
               ]
             : []),
             ['Enviado', formatDateTime(selected.submitted_at ?? selected.created_at)],

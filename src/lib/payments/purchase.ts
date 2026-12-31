@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { forEachIsolated } from '../isolate';
+import { releaseDiscounts } from '../marketing/discounts';
 import { notify } from '../notify';
 import type { PaymentMethod } from './types';
 
@@ -79,7 +80,7 @@ export async function expirePurchases(now: Date, userId?: string): Promise<void>
     prisma.$transaction(async (tx) => {
       const expired = await tx.payment_transactions.updateMany({ where: { id: purchase.id, status: 'awaiting', expires_at: { lte: now } }, data: { status: 'expired' } });
       if (expired.count === 0) return;
-      await tx.discount_redemptions.updateMany({ where: { transaction_id: purchase.id }, data: { status: 'released' } });
+      await releaseDiscounts(tx, [purchase.id]);
       const { raffle, plan_name } = (purchase.metadata ?? {}) as { raffle?: { title?: string }; plan_name?: string };
       await notify(tx, {
         userId: purchase.user_id,

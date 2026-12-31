@@ -10,6 +10,9 @@ export const PASSWORD = 'Clave12345';
 let counter = 0;
 
 /** Cédula válida (módulo 10) distinta en cada llamada */
+/** Dos cuentas con el mismo teléfono cuentan como la misma persona */
+const makePhone = () => `09${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+
 function makeCedula() {
   for (;;) {
     counter += 1;
@@ -45,7 +48,7 @@ export async function createUser(role: 'participant' | 'staff' | 'admin' = 'part
         create: {
           full_name: `Usuario ${role} ${id.slice(0, 4)}`,
           id_number: makeCedula(),
-          phone_number: '0999999999',
+          phone_number: makePhone(),
           email,
           address: 'Quito',
           role,

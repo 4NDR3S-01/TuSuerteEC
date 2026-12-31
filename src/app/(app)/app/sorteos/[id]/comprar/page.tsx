@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { requirePageUser } from '@/lib/auth/get-user';
 import { can } from '@/lib/auth/roles';
 import { formatDateTime, formatPrice } from '@/lib/format';
+import { loadMyDiscounts } from '@/lib/marketing/discounts';
 import { PURCHASE_SELECT, awaitingProof, toPurchase } from '@/lib/payments/purchase';
 import { fetchActivePaymentMethods } from '@/lib/payments/server';
 import { getPublicRaffle } from '@/lib/queries/public';
@@ -24,10 +25,11 @@ export default async function BuyPage({ params }: { params: Promise<{ id: string
   if (!raffle) notFound();
 
   const now = new Date();
-  const [unfinished, paymentMethods, held] = await Promise.all([
+  const [unfinished, paymentMethods, held, myDiscounts] = await Promise.all([
     prisma.payment_transactions.findFirst({ where: { raffle_id: raffle.id, user_id: user.id, ...awaitingProof(now) }, select: PURCHASE_SELECT }),
     fetchActivePaymentMethods('raffles'),
     ticketsHeldOrPending(prisma, raffle.id, user.id),
+    loadMyDiscounts(user.id),
   ]);
   const selling = publicState(raffle, now).key === 'open' && raffle.entry_mode !== 'subscribers_only' && can(user.role, 'raffles.participate');
   // La página del sorteo explica por qué no se puede comprar
@@ -49,6 +51,7 @@ export default async function BuyPage({ params }: { params: Promise<{ id: string
             ticketPrice={raffle.ticket_price ?? 0}
             remainingAllowance={raffle.max_entries_per_user ? Math.max(0, raffle.max_entries_per_user - held.entries - held.pendingTickets) : null}
             paymentMethods={paymentMethods}
+            myDiscounts={myDiscounts}
             current={unfinished && toPurchase(unfinished)}
           />
         ) : (

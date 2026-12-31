@@ -3,6 +3,8 @@ import { PASSWORD, actAs, createUser, prisma, resetDatabase } from './helpers';
 import { createPaymentMethod, createTeamMember, deletePaymentMethod, setPaymentMethodActive, updatePaymentMethod, updateUserRole } from '../../src/lib/actions/admin';
 import { updateReferralSettings } from '../../src/lib/actions/admin-marketing';
 
+import { DEFAULT_REFERRAL_SETTINGS } from '../../src/lib/settings';
+
 beforeEach(async () => {
   await resetDatabase();
   actAs(await createUser('admin'));
@@ -39,7 +41,7 @@ describe('contraseña de nuevo', () => {
   });
 
   it('los descuentos por invitar la piden, y adivinarla se bloquea', async () => {
-    const settings = { enabled: true, percent: 10, validityDays: 90 };
+    const settings = { ...DEFAULT_REFERRAL_SETTINGS, enabled: true, percent: 10, validityDays: 90 };
     expect((await updateReferralSettings(settings)).success).toBe(false);
     expect((await updateReferralSettings(settings, PASSWORD)).success).toBe(true);
     for (let i = 0; i < 10; i += 1) await updateReferralSettings(settings, 'mala');

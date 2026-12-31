@@ -108,7 +108,7 @@ describe('creación de devoluciones', () => {
     expect(await prisma.refunds.findFirstOrThrow()).toMatchObject({ transaction_id: transactionId, amount: 5 });
 
     // Su primera compra efectiva sí premia a quien lo invitó
-    const next = await createRaffle({ entry_mode: 'tickets_only' });
+    const next = await createRaffle({ entry_mode: 'tickets_only', ticket_price: 5 });
     const second = await pay(next.id, method.id, buyer);
     actAs(staff);
     await approveManualPayment({ transactionId: second });

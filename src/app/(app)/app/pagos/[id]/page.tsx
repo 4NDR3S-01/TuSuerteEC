@@ -4,6 +4,7 @@ import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { prisma } from '../../../../../lib/db';
 import { requirePageUser } from '../../../../../lib/auth/get-user';
 import { PAYMENT_STATUS, formatDateTime, formatPrice } from '../../../../../lib/raffle/labels';
+import { discountName } from '../../../../../lib/marketing/rewards';
 import { acceptsProof, toPurchase } from '../../../../../lib/payments/purchase';
 import { PurchaseSteps } from '../../../../../components/payments/purchase-steps';
 import { toCents } from '../../../../../lib/payments/money';
@@ -31,6 +32,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
       raffle_entries: { where: { voided: false }, select: { ticket_number: true }, orderBy: { ticket_number: 'asc' } },
       payment_methods: { select: { name: true, type: true, instructions: true, config: true } },
       refunds: { orderBy: { created_at: 'asc' } },
+      discount_redemptions: { orderBy: { amount: 'desc' }, select: { amount: true, discount_codes: { select: { code: true, source: true } } } },
       subscriptions: { select: { current_period_start: true, current_period_end: true, plans: { select: { name: true } } } },
     },
   });
@@ -47,7 +49,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   // Lo devuelto por completo ya no es una participación
   const live = received > payment.refunds.filter((refund) => refund.status !== 'dismissed').reduce((sum, refund) => sum + toCents(refund.amount), 0);
   const status = PAYMENT_STATUS[payment.status] ?? PAYMENT_STATUS.pending;
-  const metadata = (payment.metadata ?? {}) as { tickets_requested?: number; tickets_issued?: number; plan_name?: string; discount_code?: string | null };
+  const metadata = (payment.metadata ?? {}) as { tickets_requested?: number; tickets_issued?: number; plan_name?: string };
   const rows: Array<[string, string]> = [
     ['Código del pago', payment.id],
     ['Titular', user.fullName],
@@ -59,7 +61,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
   ];
   if (payment.subtotal && payment.discount_amount > 0) {
     rows.push(['Subtotal', formatPrice(payment.subtotal, payment.currency)]);
-    rows.push([`Descuento${metadata.discount_code ? ` (${metadata.discount_code})` : ''}`, `−${formatPrice(payment.discount_amount, payment.currency)}`]);
+    for (const used of payment.discount_redemptions) rows.push([`Descuento: ${discountName(used.discount_codes)}`, `−${formatPrice(used.amount, payment.currency)}`]);
   }
   rows.push([['approved', 'completed'].includes(payment.status) ? 'Total pagado' : 'Total a pagar', formatPrice(payment.amount, payment.currency)]);
   if (payment.received_cents !== null && payment.received_cents !== toCents(payment.amount)) rows.push(['Lo que nos llegó', formatPrice(payment.received_cents / 100, payment.currency)]);

@@ -11,7 +11,7 @@ import { isUuid } from '../queries/page';
 import { ticketsHeldOrPending } from '../raffle/entries';
 import { isExcluded } from '../raffle/exclude';
 import { planTerms } from '../subscriptions/terms';
-import { DiscountError, discountStillFree, resolveDiscount, type DiscountScope } from '../marketing/discounts';
+import { DiscountError, discountStillFree, quoteDiscounts, releaseDiscounts, resolveDiscount, type DiscountQuote, type DiscountScope } from '../marketing/discounts';
 import { fileNameFromUrl, safeStoredFileUrl } from '../uploads';
 import { referenceAlreadyUsed, referenceKey } from './duplicates';
 import { fromCents, toCents } from './money';
@@ -38,7 +38,7 @@ type Buyer = User & { suspension?: AccountHolder['suspension'] };
 
 export type PaymentProof = { reference: string; receiptUrl?: string | null; notes?: string | null };
 /** `amount`: el total que la persona vio; si no coincide con el del servidor, no se registra */
-export type PlanPurchaseInput = { paymentMethodId: string; discountCode?: string | null; amount?: number };
+export type PlanPurchaseInput = { paymentMethodId: string; discountCode?: string | null; /** Usar los descuentos ganados; se guardan solo si dice que no */ useRewards?: boolean; amount?: number };
 export type RafflePurchaseInput = PlanPurchaseInput & { tickets: number };
 
 async function loadPaymentMethod(paymentMethodId: string, scope: DiscountScope): Promise<PaymentMethod> {
@@ -86,14 +86,19 @@ async function assertUniqueReference(tx: Tx, paymentMethodId: string, reference:
   }
 }
 
-async function applyDiscount(tx: Tx, params: { code?: string | null; userId: string; scope: DiscountScope; raffleId?: string | null; subtotal: number }) {
-  if (!params.code) return null;
+async function applyDiscounts(tx: Tx, params: Parameters<typeof quoteDiscounts>[1]): Promise<DiscountQuote | null> {
   try {
-    return await resolveDiscount(tx, { ...params, code: params.code, lock: true });
+    return await quoteDiscounts(tx, params);
   } catch (error) {
     if (error instanceof DiscountError) throw new PaymentRequestError(error.message);
     throw error;
   }
+}
+
+/** Reserva cada descuento a nombre de esta compra */
+async function reserveDiscounts(tx: Tx, userId: string, transactionId: string, discount: DiscountQuote | null) {
+  if (!discount) return;
+  await tx.discount_redemptions.createMany({ data: discount.lines.map((line) => ({ code_id: line.codeId, user_id: userId, transaction_id: transactionId, amount: fromCents(line.cents) })) });
 }
 
 /** Constancia de que el pago quedó registrado y en revisión */
@@ -187,7 +192,7 @@ export async function startRafflePurchase(user: User, raffleId: string, input: R
         );
       }
 
-      const discount = await applyDiscount(tx, { code: input.discountCode, userId: user.id, scope: 'raffles', raffleId: raffle.id, subtotal });
+      const discount = await applyDiscounts(tx, { code: input.discountCode, useRewards: input.useRewards, userId: user.id, scope: 'raffles', raffleId: raffle.id, subtotal });
       const amount = discount ? discount.total : subtotal;
       assertSeenAmount(input.amount, amount);
 
@@ -200,7 +205,6 @@ export async function startRafflePurchase(user: User, raffleId: string, input: R
           amount,
           subtotal,
           discount_amount: discount?.discount ?? 0,
-          discount_code_id: discount?.codeId ?? null,
           currency: method.config?.currency ?? 'USD',
           status: 'awaiting',
           expires_at: purchaseDeadline(now, raffle.end_date),
@@ -212,18 +216,14 @@ export async function startRafflePurchase(user: User, raffleId: string, input: R
             ticket_price: raffle.ticket_price,
             tickets_requested: tickets,
             amount_confirmed: amount,
-            discount_code: discount?.code ?? null,
+            discounts: discount?.names ?? null,
             requested_at: new Date().toISOString(),
           },
         },
         select: PURCHASE_SELECT,
       });
 
-      if (discount) {
-        await tx.discount_redemptions.create({
-          data: { code_id: discount.codeId, user_id: user.id, transaction_id: transaction.id, amount: discount.discount },
-        });
-      }
+      await reserveDiscounts(tx, user.id, transaction.id, discount);
 
       return { purchase: toPurchase(transaction), existing: false };
     });
@@ -263,7 +263,7 @@ export async function startPlanPurchase(user: User, planId: string, input: PlanP
         throw new PaymentRequestError('Ya tienes una solicitud de suscripción en revisión. Espera a que la verifiquemos.');
       }
 
-      const discount = await applyDiscount(tx, { code: input.discountCode, userId: user.id, scope: 'plans', subtotal });
+      const discount = await applyDiscounts(tx, { code: input.discountCode, useRewards: input.useRewards, userId: user.id, scope: 'plans', subtotal });
       const amount = discount ? discount.total : subtotal;
       assertSeenAmount(input.amount, amount);
 
@@ -275,7 +275,6 @@ export async function startPlanPurchase(user: User, planId: string, input: PlanP
           amount,
           subtotal,
           discount_amount: discount?.discount ?? 0,
-          discount_code_id: discount?.codeId ?? null,
           currency: (plan.currency || 'USD').toUpperCase(),
           status: 'awaiting',
           expires_at: purchaseDeadline(new Date(), null),
@@ -289,18 +288,14 @@ export async function startPlanPurchase(user: User, planId: string, input: PlanP
             plan_terms: planTerms(plan),
             plan_price: plan.price,
             plan_currency: plan.currency,
-            discount_code: discount?.code ?? null,
+            discounts: discount?.names ?? null,
             requested_at: new Date().toISOString(),
           },
         },
         select: PURCHASE_SELECT,
       });
 
-      if (discount) {
-        await tx.discount_redemptions.create({
-          data: { code_id: discount.codeId, user_id: user.id, transaction_id: transaction.id, amount: discount.discount },
-        });
-      }
+      await reserveDiscounts(tx, user.id, transaction.id, discount);
 
       return { purchase: toPurchase(transaction), existing: false };
     });
@@ -337,7 +332,10 @@ export async function stillFits(tx: Tx, user: { id: string; role: string; suspen
   }
   if (onTime) return true;
   if (user.suspended || !can(user.role, 'raffles.participate')) return false;
-  return payment.discount_code_id === null || discountStillFree(tx, payment.discount_code_id, user.id);
+  // Siempre en el mismo orden: dos pagos que comparten descuentos no se esperan entre sí
+  const used = await tx.discount_redemptions.findMany({ where: { transaction_id: payment.id }, orderBy: { code_id: 'asc' }, select: { code_id: true } });
+  for (const { code_id } of used) if (!(await discountStillFree(tx, code_id, user.id))) return false;
+  return true;
 }
 
 /**
@@ -398,11 +396,11 @@ export async function cancelPurchase(user: User, transactionId: string): Promise
   await prisma.$transaction(async (tx) => {
     const canceled = await tx.payment_transactions.updateMany({ where: { id: transactionId, user_id: user.id, status: 'awaiting' }, data: { status: 'canceled' } });
     if (canceled.count === 0) throw new PaymentRequestError('Esta compra ya no se puede cambiar. Actualiza la página.');
-    await tx.discount_redemptions.updateMany({ where: { transaction_id: transactionId }, data: { status: 'released' } });
+    await releaseDiscounts(tx, [transactionId]);
   });
 }
 
-/** Vista previa del descuento para mostrar el total antes de pagar (no reserva el código) */
+/** Comprueba un código antes de pagar; no lo reserva */
 export async function previewDiscount(user: User, params: { code: string; scope: DiscountScope; raffleId?: string | null; subtotal: number }) {
   try {
     return await resolveDiscount(prisma as unknown as Tx, { ...params, userId: user.id });

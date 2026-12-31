@@ -34,6 +34,8 @@ type Errors = Partial<Record<keyof FormState | 'form', string>>;
 
 type RegisterFormProps = {
   referralCode?: string | null;
+  /** Descuento de la primera compra por haber sido invitado */
+  friendPercent?: number;
   redirectTo?: string;
 };
 
@@ -57,7 +59,7 @@ const STEP_INTROS = [
   'Con este correo y esta contraseña entrarás a tu cuenta.',
 ];
 
-export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
+export function RegisterForm({ referralCode, friendPercent = 0, redirectTo }: RegisterFormProps) {
   const router = useRouter();
   const { showToast } = useToast();
   const [form, setForm] = useState<FormState>({
@@ -227,7 +229,7 @@ export function RegisterForm({ referralCode, redirectTo }: RegisterFormProps) {
     <form ref={formRef} onSubmit={handleSubmit} method="post" noValidate className="auth-fields" data-direction={direction}>
       {referralCode && step === 0 && (
         <Notice tone="success" icon={Gift}>
-          Te invitó un amigo con el código <strong>{referralCode}</strong>.
+          Te invitó un amigo con el código <strong>{referralCode}</strong>.{friendPercent > 0 && ` Tienes ${friendPercent} % de descuento en tu primera compra.`}
         </Notice>
       )}
 

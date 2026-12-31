@@ -9,7 +9,7 @@ import { AuthorizationError, requirePermission } from '../auth/get-user';
 import { PasswordConfirmationError, confirmPassword } from '../auth/confirm-password';
 import { recordAudit } from '../audit';
 import { normalizeDiscountCode } from '../marketing/discounts';
-import { saveReferralSettings, type ReferralSettings } from '../settings';
+import { SettingsError, getReferralSettings, parseReferralSettings, saveReferralSettings, type ReferralSettings } from '../settings';
 
 type ActionResult = { success: boolean; error?: string };
 
@@ -28,7 +28,7 @@ export type DiscountCodeInput = {
 };
 
 function fail(error: unknown, fallback: string): ActionResult {
-  if (error instanceof AuthorizationError || error instanceof PasswordConfirmationError) return { success: false, error: error.message };
+  if (error instanceof AuthorizationError || error instanceof PasswordConfirmationError || error instanceof SettingsError) return { success: false, error: error.message };
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
     return { success: false, error: 'Ya existe un código con ese nombre.' };
   }
@@ -53,7 +53,7 @@ function parseDate(value: string | null, label: string) {
 function discountData(input: DiscountCodeInput) {
   const code = normalizeDiscountCode(input.code);
   if (!/^[A-Z0-9_-]{3,30}$/.test(code)) throw inputError('El código debe tener de 3 a 30 letras, números, guiones o guiones bajos.');
-  if (code.startsWith('REF-')) throw inputError('El prefijo REF- está reservado para los códigos de referidos.');
+  if (/^(REF|BIENVENIDA)-/.test(code)) throw inputError('Los códigos que empiezan con REF- o BIENVENIDA- están reservados.');
   if (input.discount_type !== 'percent' && input.discount_type !== 'fixed') throw inputError('Tipo de descuento no válido');
 
   const value = Number(input.value);
@@ -129,16 +129,13 @@ export async function deleteDiscountCode(codeId: string): Promise<ActionResult> 
 export async function updateReferralSettings(input: ReferralSettings, password?: string): Promise<ActionResult> {
   try {
     const admin = await requirePermission('settings.manage');
-    const percent = Number(input.percent);
-    const validityDays = Number(input.validityDays);
-    if (!Number.isFinite(percent) || percent <= 0 || percent >= 100) return { success: false, error: 'El porcentaje debe estar entre 1 y 99.' };
-    if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 730) return { success: false, error: 'La vigencia debe estar entre 1 y 730 días.' };
-
+    const settings = parseReferralSettings(input);
     await confirmPassword(admin.id, password);
-    const settings = { enabled: Boolean(input.enabled), percent: Math.round(percent * 100) / 100, validityDays };
+    const before = await getReferralSettings();
     await saveReferralSettings(settings, admin.id);
-    await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'settings.referral_update', entityType: 'settings', entityId: 'referral_program', data: settings });
+    await recordAudit({ actorId: admin.id, actorRole: admin.role, action: 'settings.referral_update', entityType: 'settings', entityId: 'referral_program', data: { before, after: settings } });
     revalidatePath('/administrador', 'layout');
+    revalidatePath('/app', 'layout');
     return { success: true };
   } catch (error) {
     return fail(error, 'No se pudo guardar la configuración.');

@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
 import { recordAudit, type Actor } from '../audit';
 import { notify } from '../notify';
+import { releaseDiscounts } from '../marketing/discounts';
+import { voidReferralRewards } from '../marketing/referrals';
 import { createRefund } from '../refunds/service';
 
 type Tx = Prisma.TransactionClient;
@@ -37,7 +39,8 @@ export async function excludeEntries(
   if (refund) {
     const paid = await tx.payment_transactions.findMany({ where: { raffle_id: raffleId, user_id: userId, status: { in: ['approved', 'completed'] } }, select: { id: true } });
     const ids = paid.map((payment) => payment.id);
-    await tx.discount_redemptions.updateMany({ where: { status: 'confirmed', transaction_id: { in: ids } }, data: { status: 'released' } });
+    await releaseDiscounts(tx, ids);
+    await voidReferralRewards(tx, ids);
     for (const transactionId of ids) await createRefund(tx, { transactionId, reason: `Te excluimos del sorteo "${raffle.title}".`, actor });
   }
 

@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { releaseDiscounts } from '../marketing/discounts';
+import { voidReferralRewards } from '../marketing/referrals';
 import { Prisma } from '@prisma/client';
 import { recordAudit } from '../audit';
 import type { User } from '../auth/get-user';
@@ -117,7 +119,8 @@ async function voidApproval(tx: Tx, payment: Payment, actor: User, reason: strin
   }
   if (payment.transaction_type === 'subscription') await endPlan(tx, payment, reason);
 
-  await tx.discount_redemptions.updateMany({ where: { transaction_id: payment.id }, data: { status: 'released' } });
+  await releaseDiscounts(tx, [payment.id]);
+  await voidReferralRewards(tx, [payment.id]);
   await tx.payment_transactions.update({
     where: { id: payment.id },
     data: { status: 'rejected', rejection_reason: reason, money_received: moneyReceived, received_cents: moneyReceived ? receivedOf(payment) : null, subscription_id: null },

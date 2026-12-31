@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CalendarCheck2, Check, Clock, Sparkles } from 'lucide-react';
+import type { MyDiscounts } from '../payments/discount-field';
 import ManualSubscriptionModal from '../payments/manual-subscription-modal';
 import type { PaymentMethod } from '../../lib/payments/types';
 import type { Purchase } from '../../lib/payments/purchase';
@@ -32,9 +33,10 @@ type Props = {
   unfinished: { planId: string; purchase: Purchase } | null;
   hasPendingRequest: boolean;
   paymentMethods: PaymentMethod[];
+  myDiscounts: MyDiscounts;
 };
 
-export function PlansPage({ plans, activeSubscription, startsAt, upcoming, unfinished, hasPendingRequest, paymentMethods }: Props) {
+export function PlansPage({ plans, activeSubscription, startsAt, upcoming, unfinished, hasPendingRequest, paymentMethods, myDiscounts }: Props) {
   const router = useRouter();
   const [selected, setSelected] = useState<Plan | null>(null);
 
@@ -109,6 +111,7 @@ export function PlansPage({ plans, activeSubscription, startsAt, upcoming, unfin
           startsAt={startsAt}
           current={unfinished?.planId === selected.id ? unfinished.purchase : null}
           paymentMethods={paymentMethods}
+          myDiscounts={myDiscounts}
           onClose={() => setSelected(null)}
           onSuccess={() => {
             setSelected(null);

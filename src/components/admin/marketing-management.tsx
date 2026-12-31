@@ -3,9 +3,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Plus, Power, Tag, Trash2 } from 'lucide-react';
-import { createDiscountCode, deleteDiscountCode, setDiscountCodeActive, updateReferralSettings, type DiscountCodeInput } from '../../lib/actions/admin-marketing';
+import { createDiscountCode, deleteDiscountCode, setDiscountCodeActive, type DiscountCodeInput } from '../../lib/actions/admin-marketing';
 import { fromLocalInput } from '../../lib/datetime-input';
-import { ConfirmPassword } from './confirm-password';
 import { useToast } from '../../hooks/use-toast';
 import { formatDate, formatPrice } from '../../lib/raffle/labels';
 import { Badge, Button, Card, EmptyState, Field, Input, inputStyles } from '../ui/kit';
@@ -175,48 +174,5 @@ export function DiscountCodes({ codes, raffles }: { codes: Code[]; raffles: Arra
         </Card>
       )}
     </section>
-  );
-}
-
-type ReferralProps = {
-  settings: { enabled: boolean; percent: number; validityDays: number };
-  stats: { referred: number; rewards: number; redeemed: number };
-};
-
-export function ReferralProgram({ settings, stats }: ReferralProps) {
-  const { busy, run } = useAction();
-  const [referral, setReferral] = useState(settings);
-  const [password, setPassword] = useState('');
-
-  return (
-    <Card className="max-w-xl space-y-4 p-5">
-      <dl className="grid grid-cols-3 gap-2 text-center">
-        {[['Registrados', stats.referred], ['Recompensas', stats.rewards], ['Códigos usados', stats.redeemed]].map(([label, value]) => (
-          <div key={label} className="rounded-xl bg-[color:var(--muted)]/60 p-3">
-            <dd className="font-display text-xl font-extrabold tabular-nums">{value}</dd>
-            <dt className="text-xs text-[color:var(--muted-foreground)]">{label}</dt>
-          </div>
-        ))}
-      </dl>
-      <label className="flex items-center gap-3 text-sm font-semibold">
-        <input type="checkbox" checked={referral.enabled} onChange={(event) => setReferral({ ...referral, enabled: event.target.checked })} className="size-4 accent-[color:var(--accent)]" />
-        Programa activo
-      </label>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Descuento (%)" htmlFor="ref-percent">
-          <Input id="ref-percent" type="number" min={1} max={99} value={referral.percent} onChange={(event) => setReferral({ ...referral, percent: Number(event.target.value) })} />
-        </Field>
-        <Field label="Vigencia (días)" htmlFor="ref-days">
-          <Input id="ref-days" type="number" min={1} max={730} value={referral.validityDays} onChange={(event) => setReferral({ ...referral, validityDays: Number(event.target.value) })} />
-        </Field>
-      </div>
-      <p className="text-xs text-[color:var(--muted-foreground)]">
-        Quien invita recibe un código personal de un solo uso cuando se aprueba el primer pago de la persona invitada. Los cambios aplican a las recompensas futuras.
-      </p>
-      <ConfirmPassword id="ref-password" value={password} onChange={setPassword} />
-      <Button block disabled={busy === 'referral'} onClick={() => run('referral', () => updateReferralSettings(referral, password), 'Configuración guardada.', () => setPassword(''))}>
-        {busy === 'referral' && <Loader2 className="animate-spin" aria-hidden />} Guardar
-      </Button>
-    </Card>
   );
 }
