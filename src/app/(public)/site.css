@@ -3866,6 +3866,11 @@ main > .scene.prize-page:first-child:first-child {
   .site:has(.legal) :is([data-announcement-bar], .site-header, .site-footer, .legal-index, .legal-documents) {
     display: none;
   }
+  /* El color de la franja se define con más peso que el de arriba */
+  .site:has(.legal) .page-band {
+    background: #ffffff;
+    color: #000000;
+  }
   .site .legal {
     display: block;
     max-width: none;

@@ -189,12 +189,14 @@ async function main() {
   check(await walker.evaluate(() => window.sameDocument === true), 'Las navegaciones debían ser internas');
   const after = await leftovers(walker);
   check(after.spacers === 0, `Quedaron ${after.spacers} .pin-spacer huérfanos`);
-  check(after.active + after.screens === 0, `Quedaron tramos marcados: ${JSON.stringify(after)}`);
   const fresh = await newPage(DESKTOP);
   await fresh.addInitScript(countLenis);
   await fresh.goto(`${BASE}/ayuda`);
   await moving(fresh);
   await fresh.waitForTimeout(400);
+  // Ayuda tiene sus propios títulos animados: tras navegar debe haber los mismos que al abrirla de cero
+  const expected = await leftovers(fresh);
+  check(after.active === expected.active && after.screens === expected.screens, `Quedaron tramos marcados: ${JSON.stringify(after)} frente a ${JSON.stringify(expected)}`);
   const [left, clean] = [await live(walker), await live(fresh)];
   check(left.triggers === clean.triggers && left.lenis === 1 && clean.lenis === 1, `Se acumulan: ${JSON.stringify(left)} frente a ${JSON.stringify(clean)}`);
   console.log('✔ cinco navegaciones internas sin restos');

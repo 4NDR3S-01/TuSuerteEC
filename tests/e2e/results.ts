@@ -32,7 +32,8 @@ async function main() {
   const { closeRaffle, executeRaffleDraw } = await import('../../src/lib/raffle/raffle-algorithm');
   const { forfeitPrize } = await import('../../src/lib/raffle/winners');
 
-  await prisma.raffles.deleteMany();
+  // Un sorteo con boletos no se puede borrar: se vacían juntos el sorteo y lo que depende de él
+  await prisma.$executeRawUnsafe('TRUNCATE raffles CASCADE');
 
   const createPerson = async (full_name: string) => {
     const id = randomUUID();

@@ -238,7 +238,8 @@ export function startMotion(site: HTMLElement, { place, restart }: { place: numb
   let alive = true;
   const context = gsap.context(() => {});
 
-  const lenis = new Lenis({ lerp: 0.12, anchors: true, allowNestedScroll: true });
+  // Mide <body>: <html> tiene la altura fija de la pantalla y no avisa cuando la página crece (preguntas abiertas, letra, fotos)
+  const lenis = new Lenis({ content: document.body, lerp: 0.12, anchors: true, allowNestedScroll: true });
   const raf = (time: number) => lenis.raf(time * 1000);
 
   const stop = (leaving = false) => {

@@ -10,7 +10,8 @@ import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3100';
-const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c00000000049454e44ae426082', 'hex');
+// Un archivo distinto en cada corrida: el sistema reconoce los comprobantes repetidos
+const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c00000000049454e44ae426082', 'hex'), Buffer.from(String(Date.now()))]);
 const PRIZE = await sharp({ create: { width: 900, height: 900, channels: 3, background: '#2255aa' } }).png().toBuffer();
 const suffix = Date.now().toString().slice(-6);
 const TITLE = `Laptop ${suffix}`;

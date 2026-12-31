@@ -222,6 +222,17 @@ async function main() {
       const top = await page.locator(`[id="${id}"]`).evaluate((element) => element.getBoundingClientRect().top);
       assert(top >= 80 && top < 768 * 0.75, `El tema ${id} queda a la vista (${Math.round(top)})`);
     }
+    // Al abrir preguntas la página crece: con la rueda se sigue llegando hasta el final
+    await page.evaluate(() => { for (const question of document.querySelectorAll<HTMLDetailsElement>('main details')) question.open = true; });
+    await page.waitForTimeout(600);
+    await page.mouse.move(600, 400);
+    for (let turn = 0; turn < 14; turn += 1) {
+      await page.mouse.wheel(0, 900);
+      await page.waitForTimeout(120);
+    }
+    await settled(page);
+    const left = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight - window.scrollY);
+    assert(left < 3, `Con las preguntas abiertas faltan ${Math.round(left)} px para llegar al final`);
     console.log('✔ ayuda: búsqueda, temas y preguntas con teclado');
 
     // 4. Contacto y organizador: solo lo que está configurado
@@ -259,6 +270,9 @@ async function main() {
           if (touch) await index.locator('summary').click();
           const link = index.locator('a').nth(position);
           assert((await link.innerText()).trim() === titles[position].trim(), `${path}: el índice dice lo mismo que el título`);
+          // Quien toca el enlace ya lo tiene a la vista: el robot no debe mover la página en el mismo instante del clic
+          await link.scrollIntoViewIfNeeded();
+          await settled(reader);
           await link.click();
           await settled(reader);
           const place = await reader.locator('.prose-legal h2').nth(position).evaluate((heading) => {
@@ -323,6 +337,8 @@ async function main() {
         await keyboard.waitForLoadState('networkidle');
         for (let step = 0; step < 45; step += 1) {
           await keyboard.keyboard.press('Tab');
+          // «Saltar al contenido» tarda un instante en retirarse de encima
+          await keyboard.evaluate(() => Promise.allSettled(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished)).then(() => undefined));
           const state = await keyboard.evaluate(() => {
             const element = document.activeElement;
             if (!element || element === document.body) return null;
@@ -372,7 +388,8 @@ async function withoutDatabase(open: (options?: object) => Promise<Page>) {
       assert(problems.length === 0, `${path} con error a ${viewport.width} px: ${problems.join('; ')}`);
       await page.locator('main').getByRole('button', { name: 'Reintentar' }).click();
       await page.getByRole('heading', { level: 1, name: 'No pudimos cargar esta página' }).waitFor();
-      await page.locator('.site-header').waitFor();
+      // La cabecera mide 0 de alto: lo que se ve es la barra que flota
+      await page.locator('.site-bar').waitFor();
     }
     await page.locator('main').getByRole('link', { name: 'Pedir ayuda' }).click();
     await page.waitForURL(`${BASE}/ayuda`);

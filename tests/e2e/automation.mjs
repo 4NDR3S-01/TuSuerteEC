@@ -20,7 +20,9 @@ if (!/test/.test(new URL(process.env.DATABASE_URL ?? 'postgresql://x/x').pathnam
   process.exit(1);
 }
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c00000000049454e44ae426082', 'hex');
-const file = { name: 'comprobante.png', mimeType: 'image/png', buffer: PNG };
+// Un archivo distinto en cada pago: el sistema reconoce los comprobantes repetidos
+let receipts = 0;
+const newFile = () => ({ name: 'comprobante.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from(`${Date.now()}-${receipts += 1}`)]) });
 const prisma = new PrismaClient();
 const suffix = Date.now().toString().slice(-6);
 const ago = (ms) => new Date(Date.now() - ms);
@@ -114,7 +116,7 @@ async function main() {
     await page.getByRole('button', { name: 'Continuar al pago' }).click();
     await page.getByRole('button', { name: 'Ya pagué, subir comprobante' }).click();
     await page.getByLabel('Número de comprobante o transacción').fill(`AUTO-${suffix}-${payments}`);
-    await page.locator('input[type=file]').setInputFiles(file);
+    await page.locator('input[type=file]').setInputFiles(newFile());
     await page.getByRole('checkbox', { name: /Confirmo que pagué/ }).check();
     await page.getByRole('button', { name: 'Enviar para verificación' }).click();
     await page.getByText('Recibimos tu solicitud').waitFor({ timeout: 15000 });
@@ -228,7 +230,7 @@ async function main() {
   await admin.getByText('2201234567').waitFor({ timeout: 15000 });
   await card.getByRole('button', { name: 'Registrar transferencia' }).click();
   await admin.getByLabel('Referencia de la transferencia').fill(`DEV-${suffix}`);
-  await admin.locator('input[type=file]').setInputFiles(file);
+  await admin.locator('input[type=file]').setInputFiles(newFile());
   await shot(admin, 'admin-devolucion');
   await admin.getByRole('button', { name: 'Confirmar que transferí' }).click();
   await until(async () => (await prisma.refunds.findUniqueOrThrow({ where: { id: stored.id } })).status === 'paid', 'devolución pagada');
