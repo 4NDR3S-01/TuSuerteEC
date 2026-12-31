@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
+import { findMatches } from '../payments/duplicates';
 import { AWAITING_STATUSES } from '../raffle/winners';
 import { isUuid, pageRange, type Page, searchTerm } from './page';
 
@@ -32,16 +33,9 @@ const PAYMENT_FILTERS: Record<PaymentStatusFilter, Prisma.payment_transactionsWh
 
 async function paymentRows(where: Prisma.payment_transactionsWhereInput, extra: Omit<Prisma.payment_transactionsFindManyArgs, 'where' | 'include' | 'select'> = {}) {
   const payments = await prisma.payment_transactions.findMany({ ...extra, where, include: PAYMENT_INCLUDE });
-  // Referencias repetidas en el mismo método (posible reutilización de un comprobante)
-  const references = Array.from(new Set(payments.map((payment) => payment.receipt_reference).filter(Boolean))) as string[];
-  const same = references.length === 0 ? [] : await prisma.payment_transactions.findMany({
-    where: { status: { not: 'rejected' }, receipt_reference: { in: references, mode: 'insensitive' } },
-    select: { id: true, payment_method_id: true, receipt_reference: true },
-  });
-  const isDuplicate = (payment: (typeof payments)[number]) =>
-    Boolean(payment.receipt_reference) &&
-    same.some((other) => other.id !== payment.id && other.payment_method_id === payment.payment_method_id && other.receipt_reference!.toUpperCase() === payment.receipt_reference!.toUpperCase());
-  return toPlain(payments.map((payment) => ({ ...payment, duplicate: isDuplicate(payment) })));
+  // Otras solicitudes con la misma referencia o el mismo archivo: puede ser una sola transferencia usada dos veces
+  const matches = await findMatches(prisma, payments.map((payment) => payment.id));
+  return toPlain(payments.map((payment) => ({ ...payment, matches: matches.get(payment.id) ?? [], duplicate: matches.has(payment.id) })));
 }
 
 export type PaymentRow = Awaited<ReturnType<typeof paymentRows>>[number];

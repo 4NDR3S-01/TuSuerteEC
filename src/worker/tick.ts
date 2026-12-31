@@ -4,6 +4,7 @@ import { advanceAllRaffles } from '../lib/raffle/lifecycle';
 import { processPrizeDeadlines } from '../lib/raffle/winners';
 import { processSubscriptions } from '../lib/subscriptions/lifecycle';
 import { processFavoriteReminders } from '../lib/marketing/favorites';
+import { deliverPendingReferralRewards } from '../lib/marketing/referrals';
 import { remindMissingAccounts } from '../lib/refunds/service';
 
 export type WorkerTask = { name: string; run: (now: Date) => Promise<void> };
@@ -14,6 +15,7 @@ export const lifecycleTasks: WorkerTask[] = [
   { name: 'premios', run: processPrizeDeadlines },
   { name: 'devoluciones', run: remindMissingAccounts },
   { name: 'planes', run: processSubscriptions },
+  { name: 'referidos', run: deliverPendingReferralRewards },
   { name: 'favoritos', run: processFavoriteReminders },
 ];
 

@@ -42,7 +42,8 @@ export async function getMyReferralSummary() {
     prisma.profiles.findUnique({ where: { id: user.id }, select: { referral_code: true } }),
     prisma.profiles.count({ where: { referred_by: user.id } }),
     prisma.referral_rewards.findMany({
-      where: { referrer_id: user.id },
+      // Una recompensa por entregar se muestra cuando ya tiene su código
+      where: { referrer_id: user.id, delivered_at: { not: null } },
       orderBy: { created_at: 'desc' },
       select: {
         id: true,

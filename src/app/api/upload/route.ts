@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextResponse } from 'next/server';
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
   if (PHOTO_FOLDERS.includes(folder)) await prepareVariants(folder, fileName).catch(() => undefined);
 
   await prisma.uploads.create({
-    data: { owner_id: user.id, folder, file_name: fileName, mime_type: storedMime, size: storedBytes.byteLength, ...measures },
+    data: { owner_id: user.id, folder, file_name: fileName, mime_type: storedMime, size: storedBytes.byteLength, sha256: folder === 'payment-receipts' ? createHash('sha256').update(storedBytes).digest('hex') : null, ...measures },
   });
 
   return NextResponse.json({ url: `/api/files/${folder}/${fileName}`, ...measures });

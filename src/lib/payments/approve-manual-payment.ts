@@ -15,7 +15,10 @@ import { formatDate } from '../format';
 import { notify } from '../notify';
 import { createRaffleEntries, enrollSubscriptionInActiveRaffles } from '../raffle/entries';
 import { createRefund } from '../refunds/service';
-import { grantReferralRewardIfEligible } from '../marketing/referrals';
+import { deliverReferralReward, promiseReferralReward } from '../marketing/referrals';
+import { addPlanInterval } from '../subscriptions/period';
+import { purchasedTerms } from '../subscriptions/terms';
+import { findMatches } from './duplicates';
 import { MANUAL_PAYMENT_TYPES } from './types';
 
 export type ApprovePaymentParams = {
@@ -50,16 +53,6 @@ const RESOLVED_AS: Record<string, string> = { approved: 'aprobó', completed: 'a
 
 type Tx = Prisma.TransactionClient;
 
-function addInterval(start: Date, interval: string) {
-  const end = new Date(start);
-  if (interval === 'year') {
-    end.setFullYear(end.getFullYear() + 1);
-  } else {
-    end.setMonth(end.getMonth() + 1);
-  }
-  return end;
-}
-
 function cleanComment(value: string | undefined) {
   const text = String(value ?? '').trim();
   if (text.length > 500) throw new ReviewError('El comentario supera los 500 caracteres.');
@@ -91,6 +84,18 @@ async function lockPendingTransaction(tx: Tx, transactionId: string, reviewer: U
   }
 
   return transaction;
+}
+
+/**
+ * Si otra solicitud usa la misma referencia o el mismo archivo, contar este dinero exige una explicación por escrito:
+ * una sola transferencia no puede dar boletos dos veces, ni boletos y una devolución.
+ */
+async function requireExplanation(tx: Tx, transactionId: string, comment: string | null) {
+  const matches = (await findMatches(tx, [transactionId])).get(transactionId) ?? [];
+  if (matches.length > 0 && (comment ?? '').length < 10) {
+    throw new ReviewError('Otra solicitud usa esta misma referencia o este mismo archivo. Comprueba en el banco que sean dos transferencias distintas y explícalo en el comentario interno.');
+  }
+  return matches.map((match) => match.id);
 }
 
 function revalidatePayments(raffleId?: string | null) {
@@ -135,6 +140,8 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
       const transaction = await lockPendingTransaction(tx, params.transactionId, reviewer);
       const metadata = (transaction.metadata ?? {}) as Record<string, unknown>;
       const reviewData = { status: 'approved', reviewed_by: reviewer.id, reviewed_at: new Date(), admin_comment: adminComment };
+      const matches = await requireExplanation(tx, transaction.id, adminComment);
+      const repeated = matches.length > 0 ? { repeated_with: matches } : {};
 
       if (transaction.discount_code_id) {
         await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'confirmed' } });
@@ -153,7 +160,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           await tx.discount_redemptions.updateMany({ where: { transaction_id: transaction.id }, data: { status: 'released' } });
           await createRefund(tx, { transactionId: transaction.id, reason: `Se canceló el sorteo "${raffle.title}".`, actor: reviewer });
           await recordAudit(
-            { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: [], amount: transaction.amount, raffle_canceled: true } },
+            { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: [], amount: transaction.amount, raffle_canceled: true, ...repeated } },
             tx,
           );
           return { kind: 'refund' as const, transaction, message: 'Pago confirmado. Como el sorteo se canceló, creamos la devolución.' };
@@ -196,13 +203,14 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         });
 
         await recordAudit(
-          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: numbers, amount: transaction.amount } },
+          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { tickets: numbers, amount: transaction.amount, ...repeated } },
           tx,
         );
 
         return {
           kind: 'raffle' as const,
           transaction,
+          rewardId: await promiseReferralReward(tx, transaction.user_id, transaction.id),
           message: tickets === 1 ? `Pago aprobado. Boleto ${numbers[0]} emitido.` : `Pago aprobado. ${tickets} boletos emitidos.`,
         };
       }
@@ -211,6 +219,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
         const planId = typeof metadata.plan_id === 'string' ? metadata.plan_id : null;
         const plan = planId ? await tx.plans.findUnique({ where: { id: planId } }) : null;
         if (!plan) throw new ReviewError('El plan asociado a este pago ya no existe');
+        const terms = purchasedTerms(metadata, plan);
 
         await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });
 
@@ -220,13 +229,16 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           orderBy: { current_period_end: 'desc' },
         });
 
+        const renews = current?.plan_id === plan.id;
+        const startsAt = renews ? current.current_period_end! : now;
+        const endsAt = addPlanInterval(startsAt, terms.interval);
         let subscription;
-        if (current && current.plan_id === plan.id) {
+        if (renews) {
           // Renovación del mismo plan: el nuevo período empieza cuando termina el actual
           subscription = await tx.subscriptions.update({
             where: { id: current.id },
             // `status` se repite por si el proceso automático la dio por vencida en este instante
-            data: { status: 'active', current_period_end: addInterval(current.current_period_end!, plan.interval), cancel_at_period_end: false },
+            data: { status: 'active', current_period_end: endsAt, cancel_at_period_end: false },
           });
         } else {
           // Cambio de plan: un usuario solo puede tener una suscripción activa
@@ -240,29 +252,38 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
               plan_id: plan.id,
               status: 'active',
               current_period_start: now,
-              current_period_end: addInterval(now, plan.interval),
+              current_period_end: endsAt,
               metadata: { approved_transaction_id: transaction.id },
             },
           });
         }
 
+        await tx.subscription_periods.create({
+          data: { subscription_id: subscription.id, payment_transaction_id: transaction.id, starts_at: startsAt, ends_at: endsAt, max_concurrent_raffles: terms.max_concurrent_raffles },
+        });
         await tx.payment_transactions.update({ where: { id: transaction.id }, data: { subscription_id: subscription.id } });
         await recordAudit(
-          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { plan_id: plan.id, subscription_id: subscription.id, amount: transaction.amount } },
+          { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.approve', entityType: 'payment', entityId: transaction.id, data: { plan_id: plan.id, subscription_id: subscription.id, amount: transaction.amount, ...repeated } },
           tx,
         );
 
         await notify(tx, {
           userId: transaction.user_id,
           title: 'Suscripción activada',
-          message: `Verificamos tu pago. Tu plan ${plan.name} está activo hasta el ${formatDate(subscription.current_period_end)} y te inscribimos automáticamente en los sorteos para suscriptores que permite.`,
+          message: `Verificamos tu pago. Tu plan ${terms.name} está activo hasta el ${formatDate(subscription.current_period_end)} y te inscribimos automáticamente en los sorteos para suscriptores que permite.`,
           type: 'success',
           actionUrl: '/app/planes',
           email: 'essential',
           dedupeKey: `payment-approved:${transaction.id}`,
         });
 
-        return { kind: 'subscription' as const, transaction, plan, subscription, message: `Pago aprobado. Suscripción ${plan.name} activa.` };
+        return {
+          kind: 'subscription' as const,
+          transaction,
+          subscription,
+          rewardId: await promiseReferralReward(tx, transaction.user_id, transaction.id),
+          message: `Pago aprobado. Suscripción ${terms.name} activa.`,
+        };
       }
 
       throw new ReviewError('Tipo de pago no reconocido; no se puede aprobar automáticamente.');
@@ -275,7 +296,10 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
     revalidatePath('/app', 'layout');
   }
 
-  if (outcome.kind !== 'refund') await grantReferralRewardIfEligible(outcome.transaction.user_id, outcome.transaction.id);
+  if (outcome.kind !== 'refund' && outcome.rewardId) {
+    // El pago ya quedó aprobado: si falla, el proceso automático la entrega después
+    await deliverReferralReward(outcome.rewardId).catch((error) => console.error('[referrals] no se pudo entregar la recompensa', error));
+  }
   revalidatePayments(outcome.transaction.raffle_id);
 
   return { message: outcome.message };
@@ -293,6 +317,7 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
 
   const transaction = await prisma.$transaction(async (tx) => {
     const transaction = await lockPendingTransaction(tx, params.transactionId, reviewer);
+    const matches = params.moneyReceived ? await requireExplanation(tx, transaction.id, adminComment) : [];
 
     await tx.payment_transactions.update({
       where: { id: transaction.id },
@@ -320,7 +345,7 @@ async function reject(params: RejectPaymentParams, reviewer: User) {
     });
 
     await recordAudit(
-      { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.reject', entityType: 'payment', entityId: transaction.id, data: { reason, money_received: params.moneyReceived } },
+      { actorId: reviewer.id, actorRole: reviewer.role, action: 'payment.reject', entityType: 'payment', entityId: transaction.id, data: { reason, money_received: params.moneyReceived, ...(matches.length > 0 ? { repeated_with: matches } : {}) } },
       tx,
     );
     if (params.moneyReceived) {

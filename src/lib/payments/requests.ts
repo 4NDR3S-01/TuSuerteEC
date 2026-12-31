@@ -6,10 +6,13 @@ import { recordAudit } from '../audit';
 import type { User } from '../auth/get-user';
 import { formatPrice, plural } from '../format';
 import { notify } from '../notify';
+import { isUuid } from '../queries/page';
 import { ticketsHeldOrPending } from '../raffle/entries';
 import { daysLostOnPlanChange } from '../subscriptions/lifecycle';
+import { planTerms } from '../subscriptions/terms';
 import { DiscountError, resolveDiscount, type DiscountScope } from '../marketing/discounts';
 import { fileNameFromUrl, safeStoredFileUrl } from '../uploads';
+import { referenceAlreadyUsed, referenceKey } from './duplicates';
 import { fromCents, toCents } from './money';
 import { fetchPaymentMethodById } from './server';
 import { MANUAL_PAYMENT_TYPES, type PaymentMethod } from './types';
@@ -48,45 +51,35 @@ function requiresProof(method: PaymentMethod) {
 /** Valida referencia, notas y comprobante (que debe haber sido subido por el mismo usuario) */
 async function validateProof(user: User, method: PaymentMethod, proof: PaymentProof) {
   const reference = String(proof.reference ?? '').trim();
-  if (reference.length < 3 || reference.length > 60 || !/^[\p{L}\p{N}\s\-_.#/]+$/u.test(reference)) {
-    throw new PaymentRequestError('Ingresa el número de comprobante o transacción (3 a 60 caracteres, sin símbolos especiales).');
+  if (reference.length < 3 || reference.length > 60 || referenceKey(reference).length < 3 || !/^[\p{L}\p{N}\s\-_.#/]+$/u.test(reference)) {
+    throw new PaymentRequestError('Ingresa el número de comprobante o transacción (entre 3 y 60 letras o números, sin símbolos especiales).');
   }
 
   const notes = proof.notes ? String(proof.notes).trim().slice(0, 500) : null;
 
   let receiptUrl: string | null = null;
+  let receiptHash: string | null = null;
   if (proof.receiptUrl) {
     receiptUrl = safeStoredFileUrl(String(proof.receiptUrl), 'payment-receipts');
     const upload = receiptUrl
-      ? await prisma.uploads.findUnique({ where: { file_name: fileNameFromUrl(receiptUrl) }, select: { owner_id: true } })
+      ? await prisma.uploads.findUnique({ where: { file_name: fileNameFromUrl(receiptUrl) }, select: { owner_id: true, sha256: true } })
       : null;
     if (!receiptUrl || upload?.owner_id !== user.id) {
       throw new PaymentRequestError('El comprobante adjunto no es válido. Súbelo nuevamente.');
     }
+    receiptHash = upload.sha256;
   }
 
   if (requiresProof(method) && !receiptUrl) {
     throw new PaymentRequestError('Debes adjuntar el comprobante de pago.');
   }
 
-  return { reference, notes, receiptUrl };
+  return { reference, notes, receiptUrl, receiptHash };
 }
 
-/**
- * Un mismo comprobante no puede usarse en dos solicitudes vigentes del mismo método de pago.
- * El bloqueo consultivo serializa solicitudes simultáneas con la misma referencia.
- */
+/** Una transferencia paga una sola vez: su referencia no se acepta si ya está en revisión, se aprobó o se devolvió */
 async function assertUniqueReference(tx: Tx, paymentMethodId: string, reference: string) {
-  const key = `${paymentMethodId}:${reference.toUpperCase()}`;
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
-  const duplicates = await tx.payment_transactions.count({
-    where: {
-      payment_method_id: paymentMethodId,
-      receipt_reference: { equals: reference, mode: 'insensitive' },
-      status: { in: ['pending', 'approved', 'completed'] },
-    },
-  });
-  if (duplicates > 0) {
+  if (await referenceAlreadyUsed(tx, paymentMethodId, reference)) {
     throw new PaymentRequestError('Este número de comprobante ya fue registrado. Si crees que es un error, contáctanos.');
   }
 }
@@ -152,17 +145,17 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
     throw new PaymentRequestError(`Puedes solicitar entre 1 y ${MAX_TICKETS_PER_REQUEST} boletos por pago.`);
   }
 
-  const raffle = await loadPurchasableRaffle(raffleId);
+  const { id } = await loadPurchasableRaffle(raffleId);
   const method = await loadPaymentMethod(input.paymentMethodId, 'raffles');
   const proof = await validateProof(user, method, input);
-  const subtotal = fromCents(toCents(raffle.ticket_price) * tickets);
 
   try {
     return await prisma.$transaction(async (tx) => {
       // Bloquear el sorteo serializa las solicitudes del mismo sorteo (límites por usuario)
-      await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${raffle.id}::uuid FOR UPDATE`;
-      // El sorteo pudo cerrar mientras se esperaba el bloqueo
-      await loadPurchasableRaffle(raffle.id, tx);
+      await tx.$queryRaw`SELECT id FROM raffles WHERE id = ${id}::uuid FOR UPDATE`;
+      // El sorteo pudo cerrar o cambiar de precio mientras se esperaba el bloqueo
+      const raffle = await loadPurchasableRaffle(id, tx);
+      const subtotal = fromCents(toCents(raffle.ticket_price) * tickets);
 
       const held = await ticketsHeldOrPending(tx, raffle.id, user.id);
       if (held.pendingRequests >= MAX_PENDING_REQUESTS_PER_RAFFLE) {
@@ -200,6 +193,7 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
           status: 'pending',
           receipt_reference: proof.reference,
           receipt_url: proof.receiptUrl,
+          receipt_hash: proof.receiptHash,
           metadata: {
             payment_type: method.type,
             payment_method_name: method.name,
@@ -239,17 +233,21 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
 // ---------------------------------------------------------------------------
 
 export async function createPlanPaymentRequest(user: User, planId: string, input: PaymentProof & { acceptsLosingDays?: boolean }) {
-  const plan = await prisma.plans.findUnique({ where: { id: String(planId ?? '') } });
-  if (!plan || !plan.is_active) throw new PaymentRequestError('El plan seleccionado no está disponible.');
-
+  const id = String(planId ?? '');
+  if (!isUuid(id)) throw new PaymentRequestError('El plan seleccionado no está disponible.');
   const method = await loadPaymentMethod(input.paymentMethodId, 'plans');
   const proof = await validateProof(user, method, input);
-  const subtotal = fromCents(toCents(plan.price));
 
   try {
     return await prisma.$transaction(async (tx) => {
       // Serializa las solicitudes del mismo usuario
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plan-request:${user.id}`}))`;
+
+      // Con el plan bloqueado no se puede editar ni eliminar mientras se registra el pago
+      await tx.$queryRaw`SELECT id FROM plans WHERE id = ${id}::uuid FOR SHARE`;
+      const plan = await tx.plans.findUnique({ where: { id } });
+      if (!plan?.is_active) throw new PaymentRequestError('El plan seleccionado no está disponible.');
+      const subtotal = fromCents(toCents(plan.price));
 
       const pending = await tx.payment_transactions.count({
         where: { user_id: user.id, transaction_type: 'subscription', status: 'pending' },
@@ -285,6 +283,7 @@ export async function createPlanPaymentRequest(user: User, planId: string, input
           status: 'pending',
           receipt_reference: proof.reference,
           receipt_url: proof.receiptUrl,
+          receipt_hash: proof.receiptHash,
           metadata: {
             payment_type: method.type,
             payment_method_name: method.name,
@@ -292,6 +291,7 @@ export async function createPlanPaymentRequest(user: User, planId: string, input
             plan_id: plan.id,
             plan_name: plan.name,
             plan_interval: plan.interval,
+            plan_terms: planTerms(plan),
             plan_price: plan.price,
             plan_currency: plan.currency,
             discount_code: discount?.code ?? null,

@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
+import { concurrentLimit, currentPeriod } from '../subscriptions/terms';
 
 type Tx = Prisma.TransactionClient;
 
@@ -89,12 +90,12 @@ function activeSubscriptionWhere(now = new Date()): Prisma.subscriptionsWhereInp
 
 /**
  * Inscribe automáticamente una suscripción activa en los sorteos activos que aceptan suscriptores.
- * Respeta `max_concurrent_raffles` del plan y no duplica la participación por suscripción.
+ * Respeta los sorteos a la vez que permite lo comprado y no duplica la participación por suscripción.
  */
 export async function enrollSubscriptionInActiveRaffles(subscriptionId: string) {
   const subscription = await prisma.subscriptions.findFirst({
     where: { id: subscriptionId, ...activeSubscriptionWhere() },
-    include: { plans: { select: { max_concurrent_raffles: true } } },
+    include: { plans: { select: { max_concurrent_raffles: true } }, periods: currentPeriod(new Date()) },
   });
 
   if (!subscription) return 0;
@@ -113,7 +114,7 @@ export async function enrollSubscriptionInActiveRaffles(subscriptionId: string) 
   let enrolled = 0;
 
   for (const raffle of raffles) {
-    const created = await enrollUserInRaffle(raffle.id, subscription.user_id, subscription.id, subscription.plans?.max_concurrent_raffles ?? null);
+    const created = await enrollUserInRaffle(raffle.id, subscription.user_id, subscription.id, concurrentLimit(subscription));
     if (created) enrolled += 1;
   }
 
@@ -128,7 +129,7 @@ export async function enrollActiveSubscribersInRaffle(raffleId: string) {
 
   const subscriptions = await prisma.subscriptions.findMany({
     where: activeSubscriptionWhere(),
-    include: { plans: { select: { max_concurrent_raffles: true } } },
+    include: { plans: { select: { max_concurrent_raffles: true } }, periods: currentPeriod(new Date()) },
     orderBy: { created_at: 'asc' },
   });
 
@@ -140,7 +141,7 @@ export async function enrollActiveSubscribersInRaffle(raffleId: string) {
     if (seenUsers.has(subscription.user_id)) continue;
     seenUsers.add(subscription.user_id);
 
-    const created = await enrollUserInRaffle(raffleId, subscription.user_id, subscription.id, subscription.plans?.max_concurrent_raffles ?? null);
+    const created = await enrollUserInRaffle(raffleId, subscription.user_id, subscription.id, concurrentLimit(subscription));
     if (created) enrolled += 1;
   }
 
@@ -154,12 +155,18 @@ export async function enrollActiveSubscribersInRaffle(raffleId: string) {
 export async function enrollPendingSubscribers(now: Date): Promise<void> {
   const pending = await prisma.$queryRaw<Array<{ raffle_id: string; user_id: string; subscription_id: string; max_concurrent: number | null }>>`
     WITH subscribers AS (
-      SELECT DISTINCT ON (s.user_id) s.user_id, s.id AS subscription_id, p.max_concurrent_raffles AS max_concurrent,
+      SELECT DISTINCT ON (s.user_id) s.user_id, s.id AS subscription_id,
+        CASE WHEN period.found THEN period.max_concurrent_raffles ELSE p.max_concurrent_raffles END AS max_concurrent,
         (SELECT COUNT(*) FROM raffle_entries e JOIN raffles r ON r.id = e.raffle_id
           WHERE e.user_id = s.user_id AND e.entry_source = 'subscription' AND r.status IN ('active', 'verifying')) AS taken
       FROM subscriptions s
       JOIN users u ON u.id = s.user_id AND u.suspended_at IS NULL
       LEFT JOIN plans p ON p.id = s.plan_id
+      LEFT JOIN LATERAL (
+        SELECT true AS found, sp.max_concurrent_raffles FROM subscription_periods sp
+        WHERE sp.subscription_id = s.id AND sp.starts_at <= ${now} AND sp.ends_at > ${now}
+        ORDER BY sp.starts_at DESC LIMIT 1
+      ) period ON true
       WHERE s.status = 'active' AND s.current_period_end > ${now}
       ORDER BY s.user_id, s.current_period_end DESC
     )
