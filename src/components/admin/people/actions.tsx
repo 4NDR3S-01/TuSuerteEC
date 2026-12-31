@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { deleteUser, reactivateUser, suspendUser, updateUserRole } from '../../../lib/actions/admin';
+import { SUSPENSION_REASONS, type SuspensionCode } from '../../../lib/auth/suspension';
 import { ROLE_LABELS } from '../../../lib/raffle/labels';
 import { useToast } from '../../../hooks/use-toast';
 import { Dialog } from '../../ui/dialog';
@@ -13,8 +14,8 @@ type Props = { person: { id: string; full_name: string; role: string; suspended:
 
 const TEXT: Record<Action, { title: string; body: string; cta: string; done: string }> = {
   role: { title: 'Cambiar rol', body: 'Staff revisa pagos, ganadores y transmisiones. Administrador tiene acceso a todo. La persona tendrá que iniciar sesión de nuevo.', cta: 'Cambiar rol', done: 'Rol actualizado.' },
-  suspend: { title: 'Suspender cuenta', body: 'No podrá iniciar sesión y se cerrarán sus sesiones abiertas. Sus boletos y premios se conservan.', cta: 'Suspender', done: 'Cuenta suspendida.' },
-  reactivate: { title: 'Reactivar cuenta', body: 'Podrá iniciar sesión otra vez.', cta: 'Reactivar', done: 'Cuenta reactivada.' },
+  suspend: { title: 'Suspender cuenta', body: 'No podrá comprar ni usar su panel. Al ingresar verá el motivo que elijas. Conserva sus boletos, sigue participando con ellos y puede aceptar un premio o recibir una devolución. Le avisaremos por correo.', cta: 'Suspender', done: 'Cuenta suspendida.' },
+  reactivate: { title: 'Reactivar cuenta', body: 'Podrá comprar y usar su panel otra vez. Le avisaremos por correo.', cta: 'Reactivar', done: 'Cuenta reactivada.' },
   delete: { title: 'Eliminar cuenta', body: 'La cuenta no tiene pagos, boletos ni premios. No se puede deshacer.', cta: 'Eliminar', done: 'Cuenta eliminada.' },
 };
 
@@ -23,13 +24,15 @@ export function PersonActions({ person }: Props) {
   const { showToast } = useToast();
   const [action, setAction] = useState<Action | null>(null);
   const [role, setRole] = useState(person.role);
-  const [reason, setReason] = useState('');
+  const [code, setCode] = useState<SuspensionCode>('review');
+  const [detail, setDetail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const open = (next: Action) => {
     setRole(person.role);
-    setReason('');
+    setCode('review');
+    setDetail('');
     setError(null);
     setAction(next);
   };
@@ -40,7 +43,7 @@ export function PersonActions({ person }: Props) {
     setError(null);
     const run = {
       role: () => updateUserRole(person.id, role),
-      suspend: () => suspendUser(person.id, reason),
+      suspend: () => suspendUser(person.id, code, detail || null),
       reactivate: () => reactivateUser(person.id),
       delete: () => deleteUser(person.id),
     }[action];
@@ -70,9 +73,16 @@ export function PersonActions({ person }: Props) {
             </Field>
           )}
           {action === 'suspend' && (
-            <Field label="Motivo" htmlFor="person-reason" hint="Queda en el registro. La persona no lo ve." required>
-              <textarea id="person-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} rows={3} className={inputStyles} />
-            </Field>
+            <>
+              <Field label="Motivo" htmlFor="person-reason" hint={`La persona verá: «${SUSPENSION_REASONS[code].message}»`} required>
+                <select id="person-reason" value={code} onChange={(event) => setCode(event.target.value as SuspensionCode)} className={inputStyles}>
+                  {Object.entries(SUSPENSION_REASONS).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
+                </select>
+              </Field>
+              <Field label="Nota interna (opcional)" htmlFor="person-detail" hint="Queda en el registro. La persona no la ve.">
+                <textarea id="person-detail" value={detail} onChange={(event) => setDetail(event.target.value)} maxLength={300} rows={3} className={inputStyles} />
+              </Field>
+            </>
           )}
         </Dialog>
       )}

@@ -38,7 +38,7 @@ export default function TermsPage() {
       <p>Los códigos tienen vigencia, alcance y límite de usos indicados al aplicarlos. Los códigos de referidos son personales e intransferibles y se entregan cuando la persona invitada completa su primer pago aprobado. Podemos anular códigos obtenidos de forma fraudulenta.</p>
 
       <h2>6. Suspensión de cuentas</h2>
-      <p>Podemos suspender cuentas ante fraude, suplantación de identidad, uso de comprobantes falsos o incumplimiento de estos términos. La suspensión conserva el historial de pagos y boletos para fines de auditoría.</p>
+      <p>Podemos suspender cuentas ante fraude, suplantación de identidad, uso de comprobantes falsos o incumplimiento de estos términos. Una cuenta suspendida no puede comprar, pero conserva sus boletos, sus premios y sus devoluciones. La suspensión conserva el historial de pagos y boletos para fines de auditoría.</p>
 
       <h2>7. Responsabilidad</h2>
       <p>Hacemos lo razonable para que la plataforma funcione sin interrupciones y de forma segura, pero no garantizamos disponibilidad continua. Los sorteos se rigen por sus <Link href="/bases">bases</Link>.</p>

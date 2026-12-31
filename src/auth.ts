@@ -14,10 +14,6 @@ class MissingProfile extends CredentialsSignin {
   code = 'missing_profile';
 }
 
-class AccountSuspended extends CredentialsSignin {
-  code = 'account_suspended';
-}
-
 class TooManyAttempts extends CredentialsSignin {
   code = 'too_many_attempts';
 }
@@ -88,10 +84,7 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
           throw new MissingProfile();
         }
 
-        if (user.suspended_at) {
-          throw new AccountSuspended();
-        }
-
+        // Una cuenta suspendida entra, pero solo ve su situación (ver `getAccountHolder`)
         resetRateLimit(rateKey);
         await recordAudit({ actorId: user.id, actorRole: user.profile.role, action: 'auth.login', entityType: 'user', entityId: user.id });
 

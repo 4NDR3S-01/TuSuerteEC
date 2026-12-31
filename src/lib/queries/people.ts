@@ -17,7 +17,7 @@ const STATE_FILTERS: Record<PeopleState, Prisma.profilesWhereInput> = {
 };
 const PERSON_SELECT = {
   id: true, full_name: true, email: true, role: true, phone_number: true, id_number: true, address: true, created_at: true,
-  user: { select: { suspended_at: true, suspension_reason: true } },
+  user: { select: { suspended_at: true, suspension_code: true, suspension_reason: true } },
   cities: { select: { name: true } },
 } as const;
 
@@ -31,7 +31,7 @@ function whereOf({ team, q, state = 'todas' }: PeopleParams): Prisma.profilesWhe
 
 async function peopleRows(where: Prisma.profilesWhereInput, extra: { skip?: number; take: number }) {
   const rows = await prisma.profiles.findMany({ ...extra, where, select: PERSON_SELECT, orderBy: [{ created_at: 'desc' }, { id: 'asc' }] });
-  return toPlain(rows).map(({ user, cities, ...profile }) => ({ ...profile, city: cities?.name ?? null, suspended_at: user.suspended_at, suspension_reason: user.suspension_reason }));
+  return toPlain(rows).map(({ user, cities, ...profile }) => ({ ...profile, city: cities?.name ?? null, suspended_at: user.suspended_at, suspension_code: user.suspension_code, suspension_reason: user.suspension_reason }));
 }
 
 export type PersonRow = Awaited<ReturnType<typeof peopleRows>>[number];

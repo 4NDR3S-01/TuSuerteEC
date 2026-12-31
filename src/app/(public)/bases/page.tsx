@@ -19,7 +19,8 @@ export default async function RulesPage() {
       <p>Los sorteos son organizados por <Organizer />.</p>
 
       <h2>2. Participantes</h2>
-      <p>Pueden participar personas mayores de 18 años, residentes o con cédula ecuatoriana, con una cuenta registrada a su nombre. No pueden ganar las cuentas suspendidas.</p>
+      <p>Pueden participar personas mayores de 18 años, residentes o con cédula ecuatoriana, con una cuenta registrada a su nombre.</p>
+      <p>Una cuenta suspendida no puede comprar boletos, pero conserva los que ya tiene: participa con ellos y puede aceptar un premio o recibir una devolución.</p>
 
       <h2>3. Formas de participar</h2>
       <ul>
@@ -42,7 +43,7 @@ export default async function RulesPage() {
 
       <h2>6. Cierre y selección de ganadores</h2>
       <ol>
-        <li>Al terminar la revisión, la lista de boletos queda fija, sin las cuentas suspendidas, y se publica su huella SHA-256 junto con el compromiso (huella SHA-256) de una semilla secreta de 256 bits.</li>
+        <li>Al terminar la revisión, la lista de boletos queda fija y se publica su huella SHA-256 junto con el compromiso (huella SHA-256) de una semilla secreta de 256 bits.</li>
         <li>Al menos una hora después, en la fecha del sorteo, el sistema revela la semilla y calcula los ganadores con el algoritmo público descrito en la página de resultados (<em>sha256-v1</em>). Si el sistema no pudiera hacerlo a su hora, un administrador puede iniciar el mismo cálculo, con la misma semilla y la misma lista.</li>
         <li>Cualquier persona puede repetir el cálculo en la página de <Link href="/resultados">resultados</Link> y comprobar que la semilla y la lista de boletos coinciden con lo publicado al cierre.</li>
         <li>Si el sistema detecta que la lista de boletos cambió después del cierre, el sorteo se detiene y se revisa antes de continuar.</li>
@@ -55,7 +56,7 @@ export default async function RulesPage() {
       <ul>
         <li>El ganador recibe un aviso y tiene {days(claimDays)} para aceptar el premio desde su cuenta. También puede aceptarlo al ser contactado por nuestro equipo, que lo dejará registrado.</li>
         <li>Antes de que termine el plazo enviamos un último aviso con 24 horas. Si no pudimos avisarle a tiempo, ampliamos el plazo.</li>
-        <li>Si no responde en el plazo, renuncia o es descalificado por incumplir estas bases, el premio pasa a un suplente, con un plazo nuevo de {days(claimDays)}. El suplente es el siguiente boleto que resulta del mismo cálculo del sorteo; solo se omiten las cuentas suspendidas.</li>
+        <li>Si no responde en el plazo, renuncia o es descalificado por incumplir estas bases, el premio pasa a un suplente, con un plazo nuevo de {days(claimDays)}. El suplente es el siguiente boleto que resulta del mismo cálculo del sorteo.</li>
         <li>Los reemplazos se publican en la página de resultados con el número de boleto y el motivo, sin el nombre de quien perdió el puesto. Si no quedan boletos, el premio se declara desierto.</li>
         <li>Para entregar el premio verificaremos su identidad con la cédula registrada.</li>
         <li>Los impuestos que la ley disponga sobre premios se aplicarán conforme a la normativa vigente.</li>

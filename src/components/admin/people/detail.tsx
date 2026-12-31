@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { suspensionReason } from '../../../lib/auth/suspension';
 import type { PersonDetail } from '../../../lib/queries/people';
 import { PAYMENT_STATUS, RAFFLE_STATUS, REFUND_STATUS, ROLE_LABELS, WINNER_STATUS, formatDate, formatPrice } from '../../../lib/raffle/labels';
 import { Badge, Notice } from '../../ui/kit';
@@ -57,7 +58,7 @@ export function PersonView({ person, isSelf }: { person: PersonDetail; isSelf: b
         </div>
         {isSelf ? <p className="text-sm text-[color:var(--muted-foreground)]">Es tu cuenta.</p> : <PersonActions person={{ id: person.id, full_name: person.full_name, role: person.role, suspended: Boolean(person.suspended_at), history: person.history }} />}
       </header>
-      {person.suspended_at && <Notice tone="warning" title={`Suspendida el ${formatDate(person.suspended_at)}`}>{person.suspension_reason ?? 'Sin motivo registrado.'}</Notice>}
+      {person.suspended_at && <Notice tone="warning" title={`Suspendida el ${formatDate(person.suspended_at)}: ${suspensionReason(person.suspension_code).label}`}>La persona ve: «{suspensionReason(person.suspension_code).message}»{person.suspension_reason && <span className="block">Nota interna: {person.suspension_reason}</span>}</Notice>}
 
       <div className="grid gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
         <section>

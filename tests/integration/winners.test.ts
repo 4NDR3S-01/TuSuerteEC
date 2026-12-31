@@ -67,12 +67,12 @@ describe('suplentes', () => {
     expect(await prisma.notifications.count({ where: { user_id: first.user_id, dedupe_key: `prize-lost:${first.id}` } })).toBe(1);
   });
 
-  it('omite suspendidos; sin boletos declara desierto y alerta', async () => {
+  it('una cuenta suspendida también puede ser suplente; sin boletos declara desierto y alerta', async () => {
     const admin = await createUser('admin');
-    const { raffle, order, ownerOf } = await drawn({ people: 3 });
+    const { raffle, order, ownerOf } = await drawn({ people: 2 });
     await prisma.users.update({ where: { id: ownerOf(order[1]) }, data: { suspended_at: NOW } });
     await lapse(7 * DAY);
-    expect((await listWinners(raffle.id)).map((winner) => winner.draw_order)).toEqual([1, 3]);
+    expect((await listWinners(raffle.id)).map((winner) => winner.draw_order)).toEqual([1, 2]);
     expect(await prisma.notifications.count({ where: { user_id: admin.id } })).toBe(0);
 
     await lapse(14 * DAY);
@@ -92,8 +92,7 @@ describe('suplentes', () => {
   });
 
   it('la verificación pública incluye a los suplentes por draw_order', async () => {
-    const { raffle, order, ownerOf } = await drawn({ winners: 2 });
-    await prisma.users.update({ where: { id: ownerOf(order[2]) }, data: { suspended_at: NOW } });
+    const { raffle, order } = await drawn({ winners: 2 });
     await lapse(7 * DAY);
     const published = await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } });
     const winners = await listWinners(raffle.id);
@@ -101,8 +100,8 @@ describe('suplentes', () => {
       seed: published.draw_seed!, commitment: published.draw_commitment!, entriesHash: published.entries_hash!, ticketNumbers: order,
       winningTickets: winners.map((winner) => winner.raffle_entries!.ticket_number), drawOrders: winners.map((winner) => winner.draw_order!),
     });
-    expect(winners.map((winner) => winner.draw_order)).toEqual([1, 2, 4, 5]);
-    expect(result).toMatchObject({ commitmentMatches: true, entriesHashMatches: true, winnersMatch: true, skippedTickets: [order[2]] });
+    expect(winners.map((winner) => winner.draw_order)).toEqual([1, 2, 3, 4]);
+    expect(result).toMatchObject({ commitmentMatches: true, entriesHashMatches: true, winnersMatch: true, skippedTickets: [] });
   });
 });
 
@@ -144,6 +143,17 @@ describe('aceptación', () => {
     expect((await listWinners(raffle.id))[0]).toMatchObject({ status: 'accepted', contact_attempts: 2 });
     expect((await markWinnerDelivered(winner.id, null, null)).error).toBeNull();
     expect((await listWinners(raffle.id)).map((row) => row.status)).toEqual(['prize_delivered']);
+  });
+
+  it('con la cuenta suspendida se puede aceptar o rechazar el propio premio', async () => {
+    const { raffle } = await drawn({ winners: 2 });
+    const [first, second] = await listWinners(raffle.id);
+    await prisma.users.updateMany({ data: { suspended_at: NOW } });
+    actAs({ id: first.user_id, role: 'participant' });
+    expect((await acceptMyPrize(second.id)).success).toBe(false);
+    expect((await acceptMyPrize(first.id)).success).toBe(true);
+    actAs({ id: second.user_id, role: 'participant' });
+    expect((await declineMyPrize(second.id)).success).toBe(true);
   });
 
   it('nadie acepta ni rechaza el premio de otro', async () => {

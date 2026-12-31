@@ -26,10 +26,12 @@ type Props = {
     paidAt: string | null;
   };
   holderName: string;
+  /** Distingue los campos cuando hay varias devoluciones en la página */
+  idPrefix?: string;
 };
 
 /** Estado de una devolución y formulario de la cuenta donde recibirla */
-export function RefundCard({ refund, holderName }: Props) {
+export function RefundCard({ refund, holderName, idPrefix = 'refund' }: Props) {
   const router = useRouter();
   const { showToast } = useToast();
   const [editing, setEditing] = useState(refund.status === 'requested');
@@ -52,9 +54,9 @@ export function RefundCard({ refund, holderName }: Props) {
   };
 
   return (
-    <section aria-labelledby="refund-title" className="space-y-4 rounded-xl border border-[color:var(--border)] p-5">
+    <section aria-labelledby={`${idPrefix}-title`} className="space-y-4 rounded-xl border border-[color:var(--border)] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="refund-title" className="text-lg font-bold">Devolución de {formatPrice(refund.amount, refund.currency)}</h2>
+        <h2 id={`${idPrefix}-title`} className="text-lg font-bold">Devolución de {formatPrice(refund.amount, refund.currency)}</h2>
         <Badge tone={status.tone}>{status.label}</Badge>
       </div>
       <p className="text-sm text-[color:var(--muted-foreground)]">Motivo: {refund.reason}</p>
@@ -88,17 +90,17 @@ export function RefundCard({ refund, holderName }: Props) {
         >
           <p className="text-sm">La cuenta debe estar a nombre de <strong>{holderName}</strong>.</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Banco o cooperativa" htmlFor="refund-bank" required>
-              <Input id="refund-bank" value={bankName} maxLength={80} required onChange={(event) => setBankName(event.target.value)} />
+            <Field label="Banco o cooperativa" htmlFor={`${idPrefix}-bank`} required>
+              <Input id={`${idPrefix}-bank`} value={bankName} maxLength={80} required onChange={(event) => setBankName(event.target.value)} />
             </Field>
-            <Field label="Tipo de cuenta" htmlFor="refund-type" required>
-              <select id="refund-type" value={accountType} onChange={(event) => setAccountType(event.target.value)} className={inputStyles}>
+            <Field label="Tipo de cuenta" htmlFor={`${idPrefix}-type`} required>
+              <select id={`${idPrefix}-type`} value={accountType} onChange={(event) => setAccountType(event.target.value)} className={inputStyles}>
                 {Object.entries(ACCOUNT_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </Field>
           </div>
-          <Field label="Número de cuenta" htmlFor="refund-account" hint="Lo guardamos cifrado y solo lo ve quien hace la transferencia." error={error} required>
-            <Input id="refund-account" inputMode="numeric" autoComplete="off" value={accountNumber} maxLength={30} required onChange={(event) => setAccountNumber(event.target.value)} />
+          <Field label="Número de cuenta" htmlFor={`${idPrefix}-account`} hint="Lo guardamos cifrado y solo lo ve quien hace la transferencia." error={error} required>
+            <Input id={`${idPrefix}-account`} inputMode="numeric" autoComplete="off" value={accountNumber} maxLength={30} required onChange={(event) => setAccountNumber(event.target.value)} />
           </Field>
           <Button type="submit" disabled={saving}>{saving && <Loader2 className="animate-spin" aria-hidden />} Guardar cuenta</Button>
         </form>

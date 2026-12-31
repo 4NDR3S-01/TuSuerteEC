@@ -1,8 +1,6 @@
 import { Ticket } from 'lucide-react';
-import { prisma } from '@/lib/db';
 import { requirePageUser } from '@/lib/auth/get-user';
-import { timeLeft } from '@/lib/format';
-import { loadParticipations, loadTodos } from '@/lib/queries/participations';
+import { loadOpenPrizes, loadParticipations, loadTodos } from '@/lib/queries/participations';
 import { listPublicRaffles } from '@/lib/queries/public';
 import { ParticipationCard } from '@/components/app/participation-card';
 import { TodoList } from '@/components/app/todo-list';
@@ -21,22 +19,11 @@ export default async function ParticipantHomePage() {
   const [todos, playing, prizes, openRaffles] = await Promise.all([
     loadTodos(user.id, now),
     loadParticipations(user.id, 'en-juego', 1, now),
-    prisma.winners.findMany({
-      where: { user_id: user.id, status: { notIn: ['forfeited', 'prize_delivered'] } },
-      orderBy: { claim_deadline: { sort: 'asc', nulls: 'last' } },
-      select: { id: true, status: true, prize_position: true, claim_deadline: true, raffles: { select: { title: true, prize_description: true } } },
-    }),
+    loadOpenPrizes(user.id, now),
     listPublicRaffles({}, 3),
   ]);
   const claims = prizes.map((win) => (
-    <PrizeClaim
-      key={win.id}
-      prize={{
-        id: win.id, status: win.status, position: win.prize_position, deadline: win.claim_deadline?.toISOString() ?? null,
-        left: win.claim_deadline ? timeLeft(win.claim_deadline, now) : null, raffleTitle: win.raffles.title, description: win.raffles.prize_description,
-      }}
-      contact={{ phone: user.phoneNumber ?? null, email: user.email }}
-    />
+    <PrizeClaim key={win.id} prize={win} contact={{ phone: user.phoneNumber ?? null, email: user.email }} />
   ));
 
   return (

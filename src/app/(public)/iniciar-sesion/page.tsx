@@ -8,8 +8,9 @@ import { LoginForm } from "../../../components/auth/login-form";
 import { AuthPageLayout } from "../../../components/auth/auth-page-layout";
 import { SessionExpiredMessage } from "../../../components/auth/session-expired-message";
 import { Notice } from "../../../components/ui/kit";
-import { getCurrentUser } from "../../../lib/auth/get-user";
+import { getAccountHolder } from "../../../lib/auth/get-user";
 import { getRedirectPath, safeInternalPath } from "../../../lib/auth/roles";
+import { SUSPENDED_PATH } from "../../../lib/auth/suspension";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +32,9 @@ const REASONS: Record<string, string> = {
 };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
-  const user = await getCurrentUser();
+  const user = await getAccountHolder();
   if (user) {
-    redirect(getRedirectPath(user.role));
+    redirect(user.suspension ? SUSPENDED_PATH : getRedirectPath(user.role));
   }
 
   const params = await searchParams;

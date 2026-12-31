@@ -152,6 +152,14 @@ describe('datos bancarios', () => {
     expect(await prisma.refunds.findFirstOrThrow()).toMatchObject({ status: 'paid', account_last4: '7888' });
   });
 
+  it('con la cuenta suspendida se puede indicar dónde recibir la devolución, pero no comprar', async () => {
+    const { buyer, method, raffle, refund } = await requestedRefund();
+    await prisma.users.update({ where: { id: buyer.id }, data: { suspended_at: new Date() } });
+    actAs(buyer);
+    expect((await submitRefundAccount(refund.id, ACCOUNT)).success).toBe(true);
+    await expect(pay(raffle.id, method.id, buyer)).rejects.toThrow(/iniciar sesión/);
+  });
+
   it('la cuenta se guarda cifrada; staff no la ve; cada consulta del admin se audita', async () => {
     const { admin, staff, buyer, refund } = await requestedRefund();
     actAs(buyer);

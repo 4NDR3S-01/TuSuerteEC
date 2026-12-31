@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '../../hooks/use-toast';
 import { passwordSignIn } from '../../lib/auth/password-sign-in';
 import { safeInternalPath } from '../../lib/auth/roles';
+import { SUSPENDED_PATH } from '../../lib/auth/suspension';
 import { Field, Input, Notice } from '../ui/kit';
 import { PasswordInput, TicketSubmit } from './auth-controls';
 
@@ -65,22 +66,21 @@ export function LoginForm({ redirectTo }: LoginFormProps = {}) {
 
     let destination = safeRedirectTo;
 
-    if (!destination) {
-      try {
-        const response = await fetch('/api/auth/resolve-redirect', {
-          method: 'GET',
-          headers: {
-            Accept: 'application/json',
-          },
-        });
+    try {
+      const response = await fetch('/api/auth/resolve-redirect', {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+        },
+      });
 
-        if (response.ok) {
-          const data: { path?: string } = await response.json();
-          destination = safeInternalPath(data.path) ?? destination;
-        }
-      } catch (resolveError) {
-        console.error('Error resolving redirect path:', resolveError);
+      if (response.ok) {
+        const data: { path?: string } = await response.json();
+        const home = safeInternalPath(data.path);
+        destination = home === SUSPENDED_PATH ? home : (destination ?? home);
       }
+    } catch (resolveError) {
+      console.error('Error resolving redirect path:', resolveError);
     }
 
     router.push(destination ?? '/app');
@@ -108,10 +108,6 @@ function mapAuthError(code: string | undefined): string {
 
   if (code === 'missing_profile') {
     return 'Tu cuenta no tiene un perfil completo. Contacta a soporte.';
-  }
-
-  if (code === 'account_suspended') {
-    return 'Tu cuenta está suspendida. Si crees que es un error, contáctanos.';
   }
 
   if (code === 'too_many_attempts') {

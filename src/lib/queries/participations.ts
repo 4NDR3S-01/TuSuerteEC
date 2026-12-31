@@ -61,6 +61,19 @@ export async function loadTodos(userId: string, now: Date): Promise<Todo[]> {
   ];
 }
 
+/** Premios que faltan aceptar o recibir */
+export async function loadOpenPrizes(userId: string, now: Date) {
+  const prizes = await prisma.winners.findMany({
+    where: { user_id: userId, status: { notIn: ['forfeited', 'prize_delivered'] } },
+    orderBy: { claim_deadline: { sort: 'asc', nulls: 'last' } },
+    select: { id: true, status: true, prize_position: true, claim_deadline: true, raffles: { select: { title: true, prize_description: true } } },
+  });
+  return prizes.map((win) => ({
+    id: win.id, status: win.status, position: win.prize_position, deadline: win.claim_deadline?.toISOString() ?? null,
+    left: win.claim_deadline ? timeLeft(win.claim_deadline, now) : null, raffleTitle: win.raffles.title, description: win.raffles.prize_description,
+  }));
+}
+
 export const PARTICIPATION_VIEWS = ['en-juego', 'terminados'] as const;
 export type ParticipationView = (typeof PARTICIPATION_VIEWS)[number];
 const VIEW_STATUSES: Record<ParticipationView, string[]> = { 'en-juego': ['active', 'verifying', 'closed'], terminados: ['drawn', 'completed', 'canceled'] };

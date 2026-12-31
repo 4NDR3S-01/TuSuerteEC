@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { recordAudit } from '../audit';
-import { AuthorizationError, getCurrentUser, requirePermission, type User } from '../auth/get-user';
+import { AuthorizationError, getAccountHolder, requirePermission, type User } from '../auth/get-user';
 import { prisma } from '../db';
 import { formatPrice } from '../format';
 import { notify, notifyTeam } from '../notify';
@@ -59,7 +59,8 @@ export async function submitRefundAccount(
 ): Promise<ActionResult> {
   return toResult(async () => {
     const id = refundIdOf(refundId);
-    const user = await getCurrentUser();
+    // Una suspensión no retiene el dinero que hay que devolver
+    const user = await getAccountHolder();
     if (!user) throw new RefundError('Inicia sesión para continuar.');
 
     const bankName = textBetween(input?.bankName, 3, 80, 'Indica el nombre del banco o cooperativa.');

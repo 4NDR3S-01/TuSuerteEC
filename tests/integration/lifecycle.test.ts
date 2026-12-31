@@ -182,16 +182,15 @@ describe('ejecución automática', () => {
     expect(await prisma.notifications.count({ where: { user_id: buyer.id, type: 'prize' } })).toBe(2);
   });
 
-  it('excluye cuentas suspendidas y la huella coincide con la lista pública', async () => {
+  it('suspender una cuenta no le quita sus boletos y la huella coincide con la lista pública', async () => {
     const { raffle, buyer, closing } = await readyRaffle();
     const suspended = await createUser();
     await sell(raffle.id, suspended.id, 5);
     await prisma.users.update({ where: { id: suspended.id }, data: { suspended_at: new Date() } });
     await advanceAllRaffles(closing);
     const eligible = await prisma.raffle_entries.findMany({ where: { raffle_id: raffle.id, eligible: true } });
-    expect(new Set(eligible.map((entry) => entry.user_id))).toEqual(new Set([buyer.id]));
+    expect(new Set(eligible.map((entry) => entry.user_id))).toEqual(new Set([buyer.id, suspended.id]));
     expect((await load(raffle.id)).entries_hash).toBe(await computeEntriesHash(eligible.map((entry) => entry.ticket_number)));
-    expect(await prisma.raffle_entries.count({ where: { user_id: suspended.id, eligible: false } })).toBe(5);
   });
 
   it('en pausa no avanza; si falla la integridad se pausa sola y alerta', async () => {

@@ -26,6 +26,9 @@ model users {
   /// Contraseña temporal asignada por un administrador: se pide cambiarla al ingresar
   must_change_password Boolean   @default(false)
   suspended_at         DateTime? @db.Timestamptz(6)
+  /// Motivo de la lista: es lo que ve la persona
+  suspension_code      String?
+  /// Detalle interno: solo lo ve la administración
   suspension_reason    String?
   created_at           DateTime  @default(now()) @db.Timestamptz(6)
   updated_at           DateTime  @default(now()) @updatedAt @db.Timestamptz(6)

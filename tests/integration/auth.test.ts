@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { actAs, createUser, prisma, resetDatabase } from './helpers';
-import { getCurrentUser } from '../../src/lib/auth/get-user';
+import { getAccountHolder, getCurrentUser } from '../../src/lib/auth/get-user';
 import { createTeamMember, deleteUser, reactivateUser, suspendUser, updateUserRole } from '../../src/lib/actions/admin';
 import { changePassword } from '../../src/lib/actions/auth';
 import { registerUser, requestPasswordReset, resetPasswordWithToken } from '../../src/lib/actions/auth';
@@ -26,20 +26,32 @@ describe('sesiones', () => {
     const target = await createUser();
 
     actAs(staff);
-    expect((await suspendUser(target.id, 'fraude')).success).toBe(false);
+    expect((await suspendUser(target.id, 'rules', null)).success).toBe(false);
 
     actAs(admin);
-    expect((await suspendUser(admin.id, 'x')).success).toBe(false);
-    expect((await suspendUser(target.id, '')).success).toBe(false);
-    expect((await suspendUser(target.id, 'Comprobantes falsos')).success).toBe(true);
+    expect((await suspendUser(admin.id, 'rules', null)).success).toBe(false);
+    expect((await suspendUser(target.id, 'otro', null)).success).toBe(false);
+    expect((await suspendUser(target.id, 'payment', 'Comprobante sospechoso')).success).toBe(true);
+    expect((await suspendUser(target.id, 'rules', null)).error).toMatch(/ya está suspendida/);
+    // El aviso dice el motivo corto, nunca el detalle interno
+    const notice = await prisma.notifications.findFirstOrThrow({ where: { user_id: target.id } });
+    expect(notice.message).toMatch(/revisando un pago/);
+    expect(notice.message).not.toMatch(/sospechoso/);
+    expect(await prisma.email_outbox.count({ where: { user_id: target.id } })).toBe(1);
 
+    actAs(target, 0);
+    expect(await getAccountHolder()).toBeNull();
     actAs(target, 1);
     expect(await getCurrentUser()).toBeNull();
+    expect(await getAccountHolder()).toMatchObject({ id: target.id, suspension: { code: 'payment' } });
 
     actAs(admin);
     expect((await reactivateUser(target.id)).success).toBe(true);
+    expect((await reactivateUser(target.id)).success).toBe(false);
+    expect(await prisma.email_outbox.count({ where: { user_id: target.id } })).toBe(2);
     actAs(target, 1);
     expect(await getCurrentUser()).not.toBeNull();
+    expect((await getAccountHolder())!.suspension).toBeNull();
   });
 
   it('cambiar el rol invalida la sesión y siempre queda un admin', async () => {

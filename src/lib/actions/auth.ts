@@ -207,7 +207,7 @@ export async function requestPasswordReset(email: string): Promise<ActionResult>
   const user = await prisma.users.findUnique({ where: { email: normalized } });
 
   // Responder igual exista o no la cuenta, para no revelar qué correos están registrados
-  if (!user || user.suspended_at) {
+  if (!user) {
     return { success: true };
   }
 

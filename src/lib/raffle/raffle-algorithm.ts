@@ -55,7 +55,7 @@ export class DrawIntegrityError extends Error {}
 /** Una persona solo puede ejecutar el sorteo si el proceso automático lleva este tiempo de atraso */
 export const MANUAL_DRAW_DELAY_MS = 10 * 60_000;
 
-/** Lista fija de participantes: se marca al cerrar según la modalidad y sin cuentas suspendidas */
+/** Lista fija de participantes: se marca al cerrar según la modalidad del sorteo */
 export function eligibleEntriesWhere(raffleId: string): Prisma.raffle_entriesWhereInput {
   return { raffle_id: raffleId, eligible: true };
 }
@@ -72,13 +72,12 @@ export async function closeRaffle(tx: Tx, raffleId: string, actor: Actor, now: D
 
   await tx.$executeRaw`
     UPDATE raffle_entries AS e
-    SET eligible = u.suspended_at IS NULL AND CASE ${raffle.entry_mode}
+    SET eligible = CASE ${raffle.entry_mode}
       WHEN 'subscribers_only' THEN e.entry_source = 'subscription'
       WHEN 'tickets_only' THEN e.entry_source = 'manual_purchase'
       ELSE TRUE
     END
-    FROM users AS u
-    WHERE u.id = e.user_id AND e.raffle_id = ${raffleId}::uuid
+    WHERE e.raffle_id = ${raffleId}::uuid
   `;
   const entries = await tx.raffle_entries.findMany({ where: eligibleEntriesWhere(raffleId), select: { ticket_number: true } });
 

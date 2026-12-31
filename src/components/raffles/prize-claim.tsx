@@ -12,10 +12,12 @@ import { Button, Card } from '../ui/kit';
 type Props = {
   prize: { id: string; status: string; position: number | null; deadline: string | null; left: string | null; raffleTitle: string; description: string };
   contact: { phone: string | null; email: string };
+  /** Con la cuenta suspendida no puede cambiar sus datos */
+  canEditContact?: boolean;
 };
 
 /** Premio ganado: aceptar, renunciar o ver que ya está aceptado */
-export function PrizeClaim({ prize, contact }: Props) {
+export function PrizeClaim({ prize, contact, canEditContact = true }: Props) {
   const router = useRouter();
   const { showToast } = useToast();
   const [declining, setDeclining] = useState(false);
@@ -42,8 +44,7 @@ export function PrizeClaim({ prize, contact }: Props) {
       </div>
       <p className="text-sm">
         {accepted ? 'Te contactaremos para coordinar la entrega al ' : 'Al aceptar, te contactaremos para coordinar la entrega al '}
-        <strong>{contact.phone ?? 'teléfono de tu cuenta'}</strong> o a <strong className="break-all">{contact.email}</strong>.{' '}
-        <Link href="/app/cuenta" className="font-semibold underline">Actualizar mis datos</Link>
+        <strong>{contact.phone ?? 'teléfono de tu cuenta'}</strong> o a <strong className="break-all">{contact.email}</strong>.{canEditContact && <> <Link href="/app/cuenta" className="font-semibold underline">Actualizar mis datos</Link></>}
       </p>
       {!accepted && (
         <>

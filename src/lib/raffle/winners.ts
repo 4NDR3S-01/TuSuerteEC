@@ -74,8 +74,8 @@ export async function acceptPrize(
 }
 
 /**
- * Siguiente boleto según el mismo cálculo del sorteo: los puestos posteriores al último usado,
- * omitiendo cuentas suspendidas. Devuelve `null` si no quedan boletos.
+ * Siguiente boleto según el mismo cálculo del sorteo: el puesto posterior al último usado.
+ * Devuelve `null` si no quedan boletos.
  */
 async function findSubstitute(tx: Tx, raffle: { id: string; draw_seed: string | null; draw_algorithm: string | null; entries_hash: string | null }) {
   // Los sorteos de la versión anterior no publicaron datos para calcular suplentes
@@ -83,7 +83,7 @@ async function findSubstitute(tx: Tx, raffle: { id: string; draw_seed: string | 
 
   const entries = await tx.raffle_entries.findMany({
     where: eligibleEntriesWhere(raffle.id),
-    select: { id: true, user_id: true, ticket_number: true, profiles: { select: { user: { select: { suspended_at: true } } } } },
+    select: { id: true, user_id: true, ticket_number: true },
   });
   const tickets = entries.map((entry) => entry.ticket_number);
   if ((await computeEntriesHash(tickets)) !== raffle.entries_hash) {
@@ -92,15 +92,9 @@ async function findSubstitute(tx: Tx, raffle: { id: string; draw_seed: string | 
 
   const { _max } = await tx.winners.aggregate({ where: { raffle_id: raffle.id }, _max: { draw_order: true } });
   const used = _max.draw_order ?? 0;
-  const byTicket = new Map(entries.map((entry) => [entry.ticket_number, entry]));
-
-  // Se calculan pocos puestos y se amplía solo si todos los siguientes están suspendidos
-  for (let checked = used, count = used + 10; checked < tickets.length; checked = count, count *= 4) {
-    const order = await selectWinningTickets(tickets, count, raffle.draw_seed);
-    const index = order.findIndex((ticket, position) => position >= checked && !byTicket.get(ticket)!.profiles.user.suspended_at);
-    if (index >= 0) return { entry: byTicket.get(order[index])!, drawOrder: index + 1 };
-  }
-  return null;
+  if (used >= tickets.length) return null;
+  const order = await selectWinningTickets(tickets, used + 1, raffle.draw_seed);
+  return { entry: entries.find((entry) => entry.ticket_number === order[used])!, drawOrder: used + 1 };
 }
 
 /** El ganador pierde el puesto y pasa al suplente que corresponda, con un plazo nuevo */

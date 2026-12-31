@@ -12,13 +12,14 @@ import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
 import { AuthorizationError, requirePermission, type User } from '../auth/get-user';
 import { isUserRole } from '../auth/roles';
+import { SUSPENDED_PATH, isSuspensionCode, suspensionReason } from '../auth/suspension';
 import { recordAudit } from '../audit';
 import { enrollActiveSubscribersInRaffle } from '../raffle/entries';
 import { MIN_COMMITMENT_MS } from '../raffle/lifecycle';
 import { raffleAudience } from '../raffle/cancel';
 import { CONTACT_RESULTS, OWN_PRIZE, type ContactResult } from '../raffle/contact';
 import { formatDateTime } from '../format';
-import { notifyMany } from '../notify';
+import { notify, notifyMany } from '../notify';
 import { getRaffleSettings, type RaffleSettings } from '../settings';
 import { imageInfo } from '../images';
 import { isUuid } from '../queries/page';
@@ -185,22 +186,36 @@ export async function updateUserRole(userId: string, role: string): Promise<Acti
   return result.error ? { success: false, error: result.error } : { success: true };
 }
 
-/** Suspende una cuenta: no puede iniciar sesión y sus sesiones abiertas se cierran */
-export async function suspendUser(userId: string, reason: string): Promise<ActionResult> {
+/**
+ * Suspende una cuenta: no puede comprar ni usar los paneles y sus sesiones abiertas se cierran.
+ * Conserva sus boletos, premios y devoluciones. `code` es el motivo que verá; `detail`, una nota interna.
+ */
+export async function suspendUser(userId: string, code: string, detail: string | null): Promise<ActionResult> {
   const result = await guarded('users.manage', 'No se pudo suspender la cuenta.', async (admin) => {
     if (userId === admin.id) throw new ValidationError('No puedes suspender tu propia cuenta.');
-    const cleanReason = optionalText(reason, 300, 'El motivo');
-    if (!cleanReason) throw new ValidationError('Indica el motivo de la suspensión.');
+    if (!isSuspensionCode(code)) throw new ValidationError('Elige el motivo de la suspensión.');
+    const cleanDetail = optionalText(detail, 300, 'El detalle');
 
     await prisma.$transaction(async (tx) => {
       const target = await lockAccounts(tx, admin, userId);
       if (target.role === 'admin') await ensureAnotherAdmin(tx, userId);
 
-      await tx.users.update({
-        where: { id: userId },
-        data: { suspended_at: new Date(), suspension_reason: cleanReason, session_version: { increment: 1 } },
+      const now = new Date();
+      const suspended = await tx.users.updateMany({
+        where: { id: userId, suspended_at: null },
+        data: { suspended_at: now, suspension_code: code, suspension_reason: cleanDetail, session_version: { increment: 1 } },
       });
-      await audit(admin, 'user.suspend', 'user', userId, { reason: cleanReason }, tx);
+      if (suspended.count === 0) throw new ValidationError('Esta cuenta ya está suspendida.');
+      await notify(tx, {
+        userId,
+        title: 'Tu cuenta está suspendida',
+        message: `${suspensionReason(code).message} Mientras tanto no puedes comprar. Conservas tus boletos, tus premios y tus devoluciones. Si crees que es un error, contáctanos.`,
+        type: 'warning',
+        actionUrl: SUSPENDED_PATH,
+        email: 'essential',
+        dedupeKey: `account-suspended:${userId}:${now.toISOString()}`,
+      });
+      await audit(admin, 'user.suspend', 'user', userId, { code, detail: cleanDetail }, tx);
     });
   });
   revalidatePath('/administrador', 'layout');
@@ -209,8 +224,24 @@ export async function suspendUser(userId: string, reason: string): Promise<Actio
 
 export async function reactivateUser(userId: string): Promise<ActionResult> {
   const result = await guarded('users.manage', 'No se pudo reactivar la cuenta.', async (admin) => {
-    await prisma.users.update({ where: { id: String(userId) }, data: { suspended_at: null, suspension_reason: null } });
-    await audit(admin, 'user.reactivate', 'user', userId);
+    const id = String(userId);
+    await prisma.$transaction(async (tx) => {
+      const reactivated = await tx.users.updateMany({
+        where: { id, suspended_at: { not: null } },
+        data: { suspended_at: null, suspension_code: null, suspension_reason: null },
+      });
+      if (reactivated.count === 0) throw new ValidationError('Esta cuenta no está suspendida.');
+      await notify(tx, {
+        userId: id,
+        title: 'Tu cuenta está activa otra vez',
+        message: 'Terminamos la revisión. Ya puedes usar tu cuenta con normalidad.',
+        type: 'success',
+        actionUrl: '/app',
+        email: 'essential',
+        dedupeKey: `account-reactivated:${id}:${new Date().toISOString()}`,
+      });
+      await audit(admin, 'user.reactivate', 'user', id, undefined, tx);
+    });
   });
   revalidatePath('/administrador', 'layout');
   return result.error ? { success: false, error: result.error } : { success: true };

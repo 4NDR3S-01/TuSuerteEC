@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { AuthorizationError, getCurrentUser, requirePermission } from '../auth/get-user';
+import { AuthorizationError, getAccountHolder, requirePermission } from '../auth/get-user';
 import { prisma } from '../db';
 import { DrawIntegrityError } from '../raffle/raffle-algorithm';
 import { OWN_PRIZE } from '../raffle/contact';
@@ -25,8 +25,9 @@ async function run(winnerId: string, fn: (id: string) => Promise<unknown>): Prom
   }
 }
 
+/** Una suspensión no quita el premio: su dueño puede responder igual */
 async function requireUser() {
-  const user = await getCurrentUser();
+  const user = await getAccountHolder();
   if (!user) throw new PrizeError('Inicia sesión para continuar.');
   return user;
 }

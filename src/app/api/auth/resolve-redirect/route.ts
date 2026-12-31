@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getCurrentUser } from '../../../../lib/auth/get-user';
+import { getAccountHolder } from '../../../../lib/auth/get-user';
+import { SUSPENDED_PATH } from '../../../../lib/auth/suspension';
 
 function resolvePathFromRole(role: string | undefined) {
   switch (role) {
@@ -14,13 +15,13 @@ function resolvePathFromRole(role: string | undefined) {
 
 export async function GET() {
   try {
-    const user = await getCurrentUser();
+    const user = await getAccountHolder();
 
     if (!user) {
       return NextResponse.json({ path: '/iniciar-sesion' }, { status: 401 });
     }
 
-    const path = resolvePathFromRole(user.role);
+    const path = user.suspension ? SUSPENDED_PATH : resolvePathFromRole(user.role);
     return NextResponse.json({ path, role: user.role });
   } catch (error) {
     console.error('Error resolving redirect path:', error);

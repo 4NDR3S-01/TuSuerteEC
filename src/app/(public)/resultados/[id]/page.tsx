@@ -144,7 +144,7 @@ export default async function RaffleResultPage({ params }: PageProps) {
                       <li>También publica la huella de la lista de boletos participantes, ordenada y separada por saltos de línea.</li>
                       <li>Al sortear, para cada puesto se calcula SHA-256(&quot;semilla:huella:puesto:intento&quot;). Los primeros 4 bytes forman un número; si cae en el rango sin sesgo, el ganador es el boleto en la posición (número mod boletos restantes).</li>
                       <li>El boleto elegido sale de la lista y se repite para el siguiente puesto.</li>
-                      <li>Si un ganador no acepta a tiempo, renuncia o es descalificado, el puesto pasa al boleto que el mismo cálculo elige a continuación. Solo se omiten las cuentas suspendidas.</li>
+                      <li>Si un ganador no acepta a tiempo, renuncia o es descalificado, el puesto pasa al boleto que el mismo cálculo elige a continuación.</li>
                     </ol>
                   </details>
                 </Step>

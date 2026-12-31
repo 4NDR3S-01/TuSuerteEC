@@ -123,7 +123,7 @@ describe('siempre queda un administrador', () => {
   const activeAdmins = () => prisma.profiles.count({ where: { role: 'admin', user: { suspended_at: null } } });
   const actions = {
     'quitar el rol': (id: string) => updateUserRole(id, 'staff'),
-    suspender: (id: string) => suspendUser(id, 'Prueba de carrera'),
+    suspender: (id: string) => suspendUser(id, 'review', 'Prueba de carrera'),
     eliminar: (id: string) => deleteUser(id),
   };
   const names = Object.keys(actions) as Array<keyof typeof actions>;

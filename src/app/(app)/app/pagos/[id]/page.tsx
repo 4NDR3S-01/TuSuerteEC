@@ -4,7 +4,7 @@ import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { prisma } from '../../../../../lib/db';
 import { requirePageUser } from '../../../../../lib/auth/get-user';
 import { PAYMENT_STATUS, formatDateTime, formatPrice } from '../../../../../lib/raffle/labels';
-import { decryptText } from '../../../../../lib/refunds/crypto';
+import { ownRefund } from '../../../../../lib/refunds/own';
 import { RefundCard } from '../../../../../components/payments/refund-card';
 import { PrintButton } from '../../../../../components/payments/print-button';
 import { ButtonLink, Badge, Card, Notice } from '../../../../../components/ui/kit';
@@ -12,17 +12,6 @@ import { SITE } from '../../../../../config/site';
 import { loadOrganizer } from '../../../../../lib/queries/site';
 
 export const dynamic = 'force-dynamic';
-
-/** Número completo para su dueño; si falta la clave en el servidor, solo los últimos dígitos */
-function ownAccountNumber(refund: { account_number_enc: string | null; account_last4: string | null }) {
-  if (!refund.account_number_enc) return null;
-  try {
-    return decryptText(refund.account_number_enc);
-  } catch (error) {
-    console.error('[refunds] no se pudo descifrar la cuenta', error);
-    return `•••• ${refund.account_last4}`;
-  }
-}
 
 /** Comprobante de participación: solo lo ve el dueño del pago */
 export default async function PaymentReceiptPage({ params }: { params: Promise<{ id: string }> }) {
@@ -114,20 +103,7 @@ export default async function PaymentReceiptPage({ params }: { params: Promise<{
           <RefundCard
             key={`${payment.refund.status}:${payment.refund.updated_at.toISOString()}`}
             holderName={user.fullName}
-            refund={{
-              id: payment.refund.id,
-              amount: payment.refund.amount,
-              currency: payment.refund.currency,
-              reason: payment.refund.reason,
-              status: payment.refund.status,
-              bankName: payment.refund.bank_name,
-              accountType: payment.refund.account_type,
-              accountNumber: ownAccountNumber(payment.refund),
-              reference: payment.refund.transfer_reference,
-              receiptUrl: payment.refund.receipt_url,
-              dismissReason: payment.refund.dismiss_reason,
-              paidAt: payment.refund.paid_at?.toISOString() ?? null,
-            }}
+            refund={ownRefund(payment.refund)}
           />
         )}
 
