@@ -109,6 +109,7 @@ async function main() {
   // 4. Guardar como borrador y volver a abrir: mismo orden, textos e indicadores
   await page.locator('#rf-price').fill('2');
   await page.locator('#rf-min').fill('100');
+  await page.locator('#rf-min-amount').fill('50');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.locator('#rf-end').fill(inDays(5));
   await page.locator('#rf-draw').fill(inDays(8));

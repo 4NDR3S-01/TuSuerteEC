@@ -1,3 +1,4 @@
+import { inForce } from '@/lib/subscriptions/terms';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Clock, Sparkles, Trophy } from 'lucide-react';
@@ -41,7 +42,7 @@ export default async function ParticipantRafflePage({ params }: { params: Promis
     }),
     prisma.raffle_favorites.findUnique({ where: { user_id_raffle_id: { user_id: user.id, raffle_id: raffle.id } } }),
     prisma.subscriptions.findFirst({
-      where: { user_id: user.id, status: 'active', current_period_end: { gt: new Date() } },
+      where: { user_id: user.id, ...inForce(new Date()) },
       select: { id: true },
     }),
     fetchActivePaymentMethods('raffles'),

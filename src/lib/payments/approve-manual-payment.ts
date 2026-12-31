@@ -18,7 +18,7 @@ import { createRaffleEntries, enrollSubscriptionInActiveRaffles } from '../raffl
 import { createRefund } from '../refunds/service';
 import { deliverReferralReward, promiseReferralReward } from '../marketing/referrals';
 import { addPlanInterval } from '../subscriptions/period';
-import { purchasedTerms } from '../subscriptions/terms';
+import { paidAhead, purchasedTerms } from '../subscriptions/terms';
 import { findMatches } from './duplicates';
 import { MANUAL_PAYMENT_TYPES } from './types';
 
@@ -228,40 +228,23 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
 
         await tx.payment_transactions.update({ where: { id: transaction.id }, data: reviewData });
 
+        // Dos pagos de la misma persona aprobados a la vez van uno después del otro
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plan:${transaction.user_id}`}))`;
         const now = new Date();
-        const current = await tx.subscriptions.findFirst({
-          where: { user_id: transaction.user_id, status: 'active', current_period_end: { gt: now } },
-          orderBy: { current_period_end: 'desc' },
-        });
-
-        const renews = current?.plan_id === plan.id;
-        const startsAt = renews ? current.current_period_end! : now;
+        const last = await tx.subscriptions.findFirst({ where: { user_id: transaction.user_id, ...paidAhead(now) }, orderBy: { current_period_end: 'desc' } });
+        const startsAt = last?.current_period_end ?? now;
         const endsAt = addPlanInterval(startsAt, terms.interval);
-        let subscription;
-        if (renews) {
-          // Renovación del mismo plan: el nuevo período empieza cuando termina el actual
-          subscription = await tx.subscriptions.update({
-            where: { id: current.id },
-            // `status` se repite por si el proceso automático la dio por vencida en este instante
-            data: { status: 'active', current_period_end: endsAt, cancel_at_period_end: false },
-          });
-        } else {
-          // Cambio de plan: un usuario solo puede tener una suscripción activa
-          await tx.subscriptions.updateMany({
-            where: { user_id: transaction.user_id, status: 'active' },
-            data: { status: 'canceled' },
-          });
-          subscription = await tx.subscriptions.create({
-            data: {
-              user_id: transaction.user_id,
-              plan_id: plan.id,
-              status: 'active',
-              current_period_start: now,
-              current_period_end: endsAt,
-              metadata: { approved_transaction_id: transaction.id },
-            },
-          });
-        }
+        const waits = last !== null && last.plan_id !== plan.id;
+        // El mismo plan se alarga; uno distinto empieza cuando termina lo ya pagado
+        const subscription = last && !waits
+          ? await tx.subscriptions.update({
+              where: { id: last.id },
+              // El estado se repite por si el proceso automático la dio por vencida en este instante
+              data: { status: last.status, current_period_end: endsAt, cancel_at_period_end: false },
+            })
+          : await tx.subscriptions.create({
+              data: { user_id: transaction.user_id, plan_id: plan.id, status: waits ? 'scheduled' : 'active', current_period_start: startsAt, current_period_end: endsAt, metadata: { approved_transaction_id: transaction.id } },
+            });
 
         await tx.subscription_periods.create({
           data: { subscription_id: subscription.id, payment_transaction_id: transaction.id, starts_at: startsAt, ends_at: endsAt, max_concurrent_raffles: terms.max_concurrent_raffles },
@@ -274,8 +257,10 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
 
         await notify(tx, {
           userId: transaction.user_id,
-          title: 'Suscripción activada',
-          message: `Verificamos tu pago. Tu plan ${terms.name} está activo hasta el ${formatDate(subscription.current_period_end)} y te inscribimos automáticamente en los sorteos para suscriptores que permite.`,
+          title: waits ? 'Plan pagado' : 'Suscripción activada',
+          message: waits
+            ? `Verificamos tu pago. Tu plan ${terms.name} empieza el ${formatDate(startsAt)}, cuando termine lo que ya pagaste, y dura hasta el ${formatDate(endsAt)}.`
+            : `Verificamos tu pago. Tu plan ${terms.name} está activo hasta el ${formatDate(subscription.current_period_end)} y te inscribimos automáticamente en los sorteos para suscriptores que permite.`,
           type: 'success',
           actionUrl: '/app/planes',
           email: 'essential',
@@ -287,7 +272,7 @@ async function approve(params: ApprovePaymentParams, reviewer: User) {
           transaction,
           subscription,
           rewardId: await promiseReferralReward(tx, transaction.user_id, transaction.id),
-          message: `Pago aprobado. Suscripción ${terms.name} activa.`,
+          message: waits ? `Pago aprobado. El plan ${terms.name} empieza el ${formatDate(startsAt)}.` : `Pago aprobado. Suscripción ${terms.name} activa.`,
         };
       }
 

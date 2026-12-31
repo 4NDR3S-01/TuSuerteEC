@@ -28,7 +28,7 @@ export default async function EditRafflePage({ params }: { params: Promise<{ id:
       <h1 className="text-2xl font-extrabold [overflow-wrap:anywhere] sm:text-3xl">Editar «{raffle.title}»</h1>
       <RaffleEditForm
         key={raffle.updated_at.toISOString()}
-        raffle={{ id, status: raffle.status, version: raffle.updated_at.toISOString(), hasParticipants: entries + payments > 0, ticketsSold: sold }}
+        raffle={{ id, status: raffle.status, version: raffle.updated_at.toISOString(), hasParticipants: entries + payments > 0, ticketsSold: sold, ticketsOnlyGoal: raffle.min_amount_cents === null }}
         initial={toRaffleForm(toPlain(raffle))}
         deadlines={{ reviewHours: raffle.review_hours ?? settings.reviewHours, postponeDays: raffle.postpone_days ?? settings.postponeDays, claimDays: raffle.claim_days ?? settings.claimDays }}
       />

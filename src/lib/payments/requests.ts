@@ -10,7 +10,6 @@ import { notify } from '../notify';
 import { isUuid } from '../queries/page';
 import { ticketsHeldOrPending } from '../raffle/entries';
 import { isExcluded } from '../raffle/exclude';
-import { daysLostOnPlanChange } from '../subscriptions/lifecycle';
 import { planTerms } from '../subscriptions/terms';
 import { DiscountError, resolveDiscount, type DiscountScope } from '../marketing/discounts';
 import { fileNameFromUrl, safeStoredFileUrl } from '../uploads';
@@ -242,7 +241,7 @@ export async function createRafflePaymentRequest(user: User, raffleId: string, i
 // Planes
 // ---------------------------------------------------------------------------
 
-export async function createPlanPaymentRequest(user: User, planId: string, input: PaymentProof & { acceptsLosingDays?: boolean }) {
+export async function createPlanPaymentRequest(user: User, planId: string, input: PaymentProof) {
   requireParticipant(user);
   const id = String(planId ?? '');
   if (!isUuid(id)) throw new PaymentRequestError('El plan seleccionado no está disponible.');
@@ -265,16 +264,6 @@ export async function createPlanPaymentRequest(user: User, planId: string, input
       });
       if (pending > 0) {
         throw new PaymentRequestError('Ya tienes una solicitud de suscripción en revisión. Espera a que la verifiquemos.');
-      }
-
-      const now = new Date();
-      const current = await tx.subscriptions.findFirst({
-        where: { user_id: user.id, status: 'active', current_period_end: { gt: now } },
-        orderBy: { current_period_end: 'desc' },
-        select: { plan_id: true, current_period_end: true },
-      });
-      if (current && current.plan_id !== plan.id && input.acceptsLosingDays !== true) {
-        throw new PaymentRequestError(`Al cambiar de plan perderás ${daysLostOnPlanChange(current.current_period_end!, now)} días de tu plan actual. Marca la casilla para confirmarlo.`);
       }
 
       await assertUniqueReference(tx, method.id, proof.reference);

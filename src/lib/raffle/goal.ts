@@ -11,8 +11,17 @@ export function projectedProfit({ tickets, ticketPrice, costs }: { tickets: numb
   return (tickets * toCents(ticketPrice) - toCents(costs)) / 100;
 }
 
-/** Avance de la meta que ve el público: entero de 0 a 100, hacia abajo para no anunciarla antes de tiempo */
-export function goalPercent(sold: number, min: number | null | undefined): number | null {
-  if (!min || min <= 0) return null;
-  return Math.min(100, Math.floor((sold * 100) / min));
+export type RaffleSales = { tickets: number; cents: number };
+export type RaffleGoal = { min_tickets: number | null; min_amount_cents: number | null };
+
+export function goalReached(sales: RaffleSales, goal: RaffleGoal): boolean {
+  return sales.tickets >= (goal.min_tickets ?? 0) && sales.cents >= (goal.min_amount_cents ?? 0);
+}
+
+/** Avance que ve el público: el menor entre boletos y dinero, hacia abajo para no anunciar la meta antes de tiempo */
+export function goalPercent(sales: RaffleSales, { min_tickets, min_amount_cents }: RaffleGoal): number | null {
+  const advances = ([[sales.tickets, min_tickets], [sales.cents, min_amount_cents]] as const)
+    .filter(([, min]) => min && min > 0)
+    .map(([current, min]) => Math.max(0, Math.min(100, Math.floor((current * 100) / min!))));
+  return advances.length > 0 ? Math.min(...advances) : null;
 }

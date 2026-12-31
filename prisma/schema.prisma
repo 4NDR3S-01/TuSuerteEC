@@ -213,6 +213,8 @@ model raffles {
   ticket_price         Float?
   /// Meta mínima de boletos pagados (interna: el público solo ve el porcentaje)
   min_tickets          Int?
+  /// Dinero mínimo en centavos, neto de descuentos y devoluciones. Vacío en sorteos anteriores: solo cuentan los boletos
+  min_amount_cents     Int?
   /// Costo del premio y otros gastos: solo para la calculadora del administrador
   prize_cost           Float?
   extra_costs          Float?

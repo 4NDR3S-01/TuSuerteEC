@@ -6,7 +6,7 @@ import { processFavoriteReminders } from '../../src/lib/marketing/favorites';
 import { approveManualPayment, rejectManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { enrollActiveSubscribersInRaffle } from '../../src/lib/raffle/entries';
 import { remindMissingAccounts } from '../../src/lib/refunds/service';
-import { daysLostOnPlanChange, processSubscriptions } from '../../src/lib/subscriptions/lifecycle';
+import { processSubscriptions } from '../../src/lib/subscriptions/lifecycle';
 
 beforeEach(resetDatabase);
 
@@ -126,21 +126,53 @@ describe('inscripción automática', () => {
 });
 
 describe('cambio de plan', () => {
-  it('calcula los días que se pierden', () => {
-    expect(daysLostOnPlanChange(at(9.2 * DAY), NOW)).toBe(10);
-    expect(daysLostOnPlanChange(at(-HOUR), NOW)).toBe(0);
+  const buy = async (user: { id: string; role: string }, planId: string) => {
+    const method = (await prisma.payment_methods.findFirst()) ?? (await createPaymentMethod());
+    actAs(user);
+    expect((await createPlanManualPayment(planId, { paymentMethodId: method.id, reference: uniqueReference() })).error).toBeUndefined();
+    const { id } = await prisma.payment_transactions.findFirstOrThrow({ where: { status: 'pending' } });
+    actAs(await createUser('staff'));
+    return approveManualPayment({ transactionId: id });
+  };
+  const chain = async (userId: string) => (await prisma.subscriptions.findMany({ where: { user_id: userId }, orderBy: { current_period_end: 'asc' } }));
+
+  it('el nuevo empieza cuando termina el actual y nadie pierde días', async () => {
+    const { user, plan } = await subscribe({ end: at(10 * DAY) });
+    const other = await createPlan(3);
+    expect((await buy(user, other.id)).message).toMatch(/empieza el/);
+    const [current, next] = await chain(user.id);
+    expect(current).toMatchObject({ plan_id: plan.id, status: 'active', current_period_end: at(10 * DAY) });
+    expect(next).toMatchObject({ plan_id: other.id, status: 'scheduled', current_period_start: at(10 * DAY) });
+
+    // Renovar el plan nuevo lo alarga; volver al primero va al final de la fila
+    await buy(user, other.id);
+    await buy(user, plan.id);
+    const rows = await chain(user.id);
+    expect(rows.map((row) => row.status)).toEqual(['active', 'scheduled', 'scheduled']);
+    expect(rows[2].current_period_start).toEqual(rows[1].current_period_end);
+    expect(await prisma.subscription_periods.count()).toBe(3);
   });
 
-  it('exige aceptar la pérdida de días al cambiar, no al renovar', async () => {
-    const { user, plan } = await subscribe();
-    const other = await createPlan();
-    const method = await createPaymentMethod();
-    actAs(user);
-    const pay = (planId: string, acceptsLosingDays?: boolean) => createPlanManualPayment(planId, { paymentMethodId: method.id, reference: uniqueReference(), acceptsLosingDays });
-    expect((await pay(other.id)).error).toMatch(/30 días/);
-    expect((await pay(other.id, true)).success).toBe(true);
-    await prisma.payment_transactions.deleteMany();
-    expect((await pay(plan.id)).success).toBe(true);
+  it('al terminar el actual empieza el siguiente, con un solo aviso y sus propios límites', async () => {
+    const { user } = await subscribe({ end: at(5 * DAY), max: 1 });
+    await buy(user, (await createPlan(2)).id);
+    await prisma.notifications.deleteMany();
+    for (const draw of [20, 21, 22]) await createRaffle({ draw_date: at(draw * DAY), end_date: at((draw - 1) * DAY) });
+    const entries = () => prisma.raffle_entries.count({ where: { user_id: user.id } });
+    await processSubscriptions(at(4 * DAY));
+    expect([await titles(user.id), await entries()]).toEqual([[], 1]);
+    await processSubscriptions(at(5 * DAY));
+    await processSubscriptions(at(5 * DAY + 60_000));
+    expect([await titles(user.id), await entries()]).toEqual([['Empezó tu nuevo plan'], 2]);
+    expect((await chain(user.id)).map((row) => row.status)).toEqual(['expired', 'active']);
+  });
+
+  it('un plan programado vale desde su fecha aunque el proceso automático no haya corrido', async () => {
+    const { user, subscription } = await subscribe({ end: at(-HOUR) });
+    await prisma.subscriptions.update({ where: { id: subscription.id }, data: { status: 'scheduled', current_period_start: at(-DAY), current_period_end: at(DAY) } });
+    const raffle = await createRaffle();
+    await enrollActiveSubscribersInRaffle(raffle.id);
+    expect(await prisma.raffle_entries.count({ where: { user_id: user.id } })).toBe(1);
   });
 });
 

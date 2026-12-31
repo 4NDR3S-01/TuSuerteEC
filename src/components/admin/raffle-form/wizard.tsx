@@ -169,7 +169,7 @@ export function RaffleWizard({ deadlines, copy = null }: Props) {
                 {[
                   ['Premio', form.prize_description || '—'],
                   ['Modalidad', ENTRY_MODES[form.entry_mode]?.label],
-                  ...(form.entry_mode === 'subscribers_only' ? [] : [['Precio por boleto', formatPrice(Number(form.ticket_price) || null)], ['Meta mínima', form.min_tickets ? `${form.min_tickets} boletos (solo la ves tú)` : '—']]),
+                  ...(form.entry_mode === 'subscribers_only' ? [] : [['Precio por boleto', formatPrice(Number(form.ticket_price) || null)], ['Meta de boletos', form.min_tickets ? `${form.min_tickets} (solo la ves tú)` : '—'], ['Meta de dinero', form.min_amount ? `${formatPrice(Number(form.min_amount))} (solo la ves tú)` : '—']]),
                   ['Ganadores', form.total_winners || '—'],
                   ['Máximo por persona', form.max_entries_per_user || 'Sin límite'],
                 ].map(([label, value]) => (

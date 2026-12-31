@@ -5,7 +5,7 @@ import { CheckCircle2, Loader2, Tag, X } from 'lucide-react';
 import type { PaymentMethod } from '../../lib/payments/types';
 import { createPlanManualPayment, previewPlanDiscount } from '../../lib/actions/subscriptions';
 import { uploadFile } from '../../lib/upload-client';
-import { formatPrice } from '../../lib/raffle/labels';
+import { formatDate, formatPrice } from '../../lib/raffle/labels';
 import { PaymentMethodDetails } from './payment-method-details';
 import { ReceiptInput } from './receipt-input';
 import { Button, Field, Input, Notice } from '../ui/kit';
@@ -24,14 +24,14 @@ type ManualSubscriptionModalProps = {
   plan: PlanLite;
   paymentMethods: PaymentMethod[];
   isRenewal?: boolean;
-  /** Días del plan vigente que se pierden al cambiar a este */
-  daysLost?: number;
+  /** Cuándo empezaría, si ya hay un plan pagado */
+  startsAt?: string | null;
   onClose: () => void;
   onSuccess?: () => void;
 };
 
 /** Pago manual de un plan: datos de pago con el monto exacto, comprobante y código de descuento opcional */
-export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewal, daysLost = 0, onClose, onSuccess }: ManualSubscriptionModalProps) {
+export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewal, startsAt = null, onClose, onSuccess }: ManualSubscriptionModalProps) {
   const [methodId, setMethodId] = useState(paymentMethods[0]?.id ?? '');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
@@ -40,7 +40,6 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
   const [discount, setDiscount] = useState<{ code: string; total: number; discount: number; label: string } | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [checkingCode, setCheckingCode] = useState(false);
-  const [acceptsLosingDays, setAcceptsLosingDays] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -77,7 +76,6 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
 
   const submit = async () => {
     setError(null);
-    if (daysLost > 0 && !acceptsLosingDays) return setError('Confirma que aceptas perder los días de tu plan actual.');
     if (!method) return setError('Elige un método de pago.');
     if (reference.trim().length < 3) return setError('Ingresa el número de comprobante o de transacción.');
     if (requiresProof && !receipt) return setError('Adjunta la foto o el PDF del comprobante.');
@@ -91,7 +89,6 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
         receiptUrl,
         notes: notes.trim() || undefined,
         discountCode: discount?.code,
-        acceptsLosingDays,
       });
       if (!result.success) return setError(result.error ?? 'No se pudo registrar la solicitud.');
       setSuccess(result.message ?? 'Solicitud registrada.');
@@ -135,16 +132,7 @@ export default function ManualSubscriptionModal({ plan, paymentMethods, isRenewa
           <Notice tone="warning" className="mt-6">Aún no hay métodos de pago habilitados para planes. Intenta más tarde.</Notice>
         ) : (
           <div className="mt-6 space-y-5">
-            {isRenewal && <Notice tone="info">El nuevo período comenzará cuando termine el actual.</Notice>}
-            {daysLost > 0 && (
-              <Notice tone="warning" title={`Perderás ${daysLost} ${daysLost === 1 ? 'día' : 'días'} de tu plan actual`}>
-                <p>El plan nuevo reemplaza al actual cuando aprobemos el pago. Si prefieres no perder días, cambia cuando termine.</p>
-                <label className="mt-3 flex cursor-pointer items-start gap-2 font-semibold">
-                  <input type="checkbox" checked={acceptsLosingDays} onChange={(event) => setAcceptsLosingDays(event.target.checked)} className="mt-0.5 size-4 accent-[color:var(--accent)]" />
-                  Entiendo y quiero cambiar de plan ahora
-                </label>
-              </Notice>
-            )}
+            {startsAt && <Notice tone="info">{isRenewal ? 'El nuevo período' : 'Este plan'} empezará el {formatDate(startsAt)}, cuando termine lo que ya pagaste. No pierdes ningún día.</Notice>}
 
             <div className="space-y-2">
               <label htmlFor="plan-code" className="text-sm font-semibold">Código de descuento <span className="font-normal text-[color:var(--muted-foreground)]">(opcional)</span></label>

@@ -5,7 +5,8 @@ import { excludeFromRaffle } from '../../src/lib/actions/admin';
 import { SYSTEM_ACTOR } from '../../src/lib/audit';
 import { approveManualPayment } from '../../src/lib/payments/approve-manual-payment';
 import { cancelRaffle } from '../../src/lib/raffle/cancel';
-import { advanceRaffle, soldTickets } from '../../src/lib/raffle/lifecycle';
+import { advanceRaffle } from '../../src/lib/raffle/lifecycle';
+import { raffleSales } from '../../src/lib/raffle/sales';
 import { closeRaffle } from '../../src/lib/raffle/raffle-algorithm';
 
 beforeEach(resetDatabase);
@@ -38,7 +39,7 @@ describe('excluir de un sorteo', () => {
     await buy(buyer, 1);
     actAs(admin);
     expect((await excludeFromRaffle(cheat.id, raffle.id, REASON, true)).error).toBeNull();
-    expect(await soldTickets(prisma, raffle.id)).toBe(1);
+    expect((await raffleSales(prisma, [raffle.id])).get(raffle.id)!.tickets).toBe(1);
     expect(await prisma.refunds.findMany({ select: { transaction_id: true, amount: true } })).toEqual([{ transaction_id: paid, amount: 10 }]);
     expect((await prisma.notifications.findFirstOrThrow({ where: { user_id: cheat.id, title: 'Te excluimos de un sorteo' } })).message).toContain(REASON);
     expect((await excludeFromRaffle(cheat.id, raffle.id, REASON, true)).error).toMatch(/no tiene boletos/);

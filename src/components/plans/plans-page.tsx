@@ -22,12 +22,15 @@ type Plan = {
 
 type Props = {
   plans: Plan[];
-  activeSubscription: { planId: string | null; planName: string; periodEnd: string; daysLeft: number } | null;
+  activeSubscription: { planId: string | null; planName: string; periodEnd: string } | null;
+  /** Cuándo empieza lo que se compre ahora, si ya hay un plan pagado */
+  startsAt: string | null;
+  upcoming: Array<{ id: string; name: string; start: string; end: string }>;
   hasPendingRequest: boolean;
   paymentMethods: PaymentMethod[];
 };
 
-export function PlansPage({ plans, activeSubscription, hasPendingRequest, paymentMethods }: Props) {
+export function PlansPage({ plans, activeSubscription, startsAt, upcoming, hasPendingRequest, paymentMethods }: Props) {
   const router = useRouter();
   const [selected, setSelected] = useState<Plan | null>(null);
 
@@ -37,9 +40,12 @@ export function PlansPage({ plans, activeSubscription, hasPendingRequest, paymen
 
       {activeSubscription && (
         <Notice tone="success" icon={CalendarCheck2} title={`Tu plan ${activeSubscription.planName} está activo`}>
-          Vigente hasta el {formatDate(activeSubscription.periodEnd)}. Puedes renovarlo antes de que termine y el nuevo período empezará al final del actual.
+          Vigente hasta el {formatDate(activeSubscription.periodEnd)}. Si pagas otro período u otro plan ahora, empezará cuando termine lo que ya pagaste.
         </Notice>
       )}
+      {upcoming.map((plan) => (
+        <Notice key={plan.id} tone="info" icon={CalendarCheck2} title={`Tu plan ${plan.name} empieza el ${formatDate(plan.start)}`}>Ya está pagado. Termina el {formatDate(plan.end)}.</Notice>
+      ))}
       {hasPendingRequest && (
         <Notice tone="warning" icon={Clock} title="Tienes una solicitud en revisión">
           Te avisaremos cuando verifiquemos tu pago. Mientras tanto no puedes enviar otra solicitud de plan.
@@ -79,8 +85,8 @@ export function PlansPage({ plans, activeSubscription, hasPendingRequest, paymen
               >
                 {isCurrent ? 'Renovar' : activeSubscription ? 'Cambiar a este plan' : 'Suscribirme'}
               </Button>
-              {activeSubscription && !isCurrent && (
-                <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">Reemplaza tu plan actual desde que aprobemos el pago: perderás los días que te queden.</p>
+              {startsAt && !isCurrent && (
+                <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">Empezaría el {formatDate(startsAt)}, cuando termine lo que ya pagaste.</p>
               )}
             </Card>
           );
@@ -91,7 +97,7 @@ export function PlansPage({ plans, activeSubscription, hasPendingRequest, paymen
         <ManualSubscriptionModal
           plan={selected}
           isRenewal={activeSubscription?.planId === selected.id}
-          daysLost={activeSubscription && activeSubscription.planId !== selected.id ? activeSubscription.daysLeft : 0}
+          startsAt={startsAt}
           paymentMethods={paymentMethods}
           onClose={() => setSelected(null)}
           onSuccess={() => {

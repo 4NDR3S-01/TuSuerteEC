@@ -6,7 +6,7 @@ import { clearDraft, loadDraft, saveDraft } from '../../src/components/admin/raf
 const now = new Date('2027-01-01T12:00:00Z');
 const opts = { reviewHours: 24, now };
 const valid: RaffleFormState = {
-  ...EMPTY_RAFFLE_FORM, title: 'Moto', prize_description: 'Una moto', ticket_price: '3', min_tickets: '100',
+  ...EMPTY_RAFFLE_FORM, title: 'Moto', prize_description: 'Una moto', ticket_price: '3', min_tickets: '100', min_amount: '250',
   start_date: '2027-01-01T08:00', end_date: '2027-01-10T20:00', draw_date: '2027-01-11T21:00',
 };
 const fails = (change: Partial<RaffleFormState>, step: Parameters<typeof validateStep>[1]) => Object.keys(validateStep({ ...valid, ...change }, step, opts)).sort();
@@ -27,17 +27,17 @@ describe('validateStep', () => {
   it('cada paso informa solo sus campos y revisar los reúne', () => {
     const empty = { ...EMPTY_RAFFLE_FORM };
     expect(fails(empty, 'premio')).toEqual(['prize_description', 'title']);
-    expect(fails(empty, 'dinero')).toEqual(['min_tickets', 'ticket_price']);
+    expect(fails(empty, 'dinero')).toEqual(['min_amount', 'min_tickets', 'ticket_price']);
     expect(fails(empty, 'fechas')).toEqual(['draw_date', 'end_date']);
-    expect(fails(empty, 'revisar')).toEqual(['draw_date', 'end_date', 'min_tickets', 'prize_description', 'ticket_price', 'title']);
+    expect(fails(empty, 'revisar')).toEqual(['draw_date', 'end_date', 'min_amount', 'min_tickets', 'prize_description', 'ticket_price', 'title']);
   });
 
   it('solo suscriptores no pide precio ni meta', () => {
-    expect(fails({ entry_mode: 'subscribers_only', ticket_price: '', min_tickets: '' }, 'dinero')).toEqual([]);
+    expect(fails({ entry_mode: 'subscribers_only', ticket_price: '', min_tickets: '', min_amount: '' }, 'dinero')).toEqual([]);
   });
 
   it('rechaza cantidades imposibles', () => {
-    expect(fails({ ticket_price: '0', min_tickets: '1.5', prize_cost: '-1', extra_costs: 'x' }, 'dinero')).toEqual(['extra_costs', 'min_tickets', 'prize_cost', 'ticket_price']);
+    expect(fails({ ticket_price: '0', min_tickets: '1.5', min_amount: '0', prize_cost: '-1', extra_costs: 'x' }, 'dinero')).toEqual(['extra_costs', 'min_amount', 'min_tickets', 'prize_cost', 'ticket_price']);
     expect(fails({ total_winners: '0', max_entries_per_user: '2.5' }, 'fechas')).toEqual(['max_entries_per_user', 'total_winners']);
   });
 
@@ -119,8 +119,8 @@ describe('insertInOrder', () => {
 
 describe('toRaffleInput', () => {
   it('convierte textos a los datos que espera el servidor', () => {
-    expect(toRaffleInput(valid)).toMatchObject({ ticket_price: 3, min_tickets: 100, total_winners: 1, max_entries_per_user: null, prize_cost: null, end_date: '2027-01-11T01:00:00.000Z' });
-    expect(toRaffleInput({ ...valid, entry_mode: 'subscribers_only' })).toMatchObject({ ticket_price: null, min_tickets: null });
+    expect(toRaffleInput(valid)).toMatchObject({ ticket_price: 3, min_tickets: 100, min_amount: 250, total_winners: 1, max_entries_per_user: null, prize_cost: null, end_date: '2027-01-11T01:00:00.000Z' });
+    expect(toRaffleInput({ ...valid, entry_mode: 'subscribers_only' })).toMatchObject({ ticket_price: null, min_tickets: null, min_amount: null });
   });
 
   it('envía las fotos en orden y el monto solo con la categoría de dinero', () => {
@@ -137,7 +137,7 @@ describe('toRaffleForm', () => {
     const photos = [{ url: '/api/files/raffle-prizes/a.webp', caption: 'Frente' }];
     const raffle = {
       title: 'Moto', description: null, prize_description: 'Una moto', prize_category: 'cash', photos, cash_amount: 500, start_date: null, end_date: null, draw_date: null,
-      entry_mode: 'tickets_only', total_winners: 2, max_entries_per_user: null, ticket_price: 3, min_tickets: 10, prize_cost: null, extra_costs: null, is_trending: false, terms: null,
+      entry_mode: 'tickets_only', total_winners: 2, max_entries_per_user: null, ticket_price: 3, min_tickets: 10, min_amount_cents: 2550, prize_cost: null, extra_costs: null, is_trending: false, terms: null,
     };
     expect(toRaffleForm(raffle)).toMatchObject({ photos, cash_amount: '500' });
     expect(toRaffleForm({ ...raffle, photos: [], cash_amount: null })).toMatchObject({ photos: [], cash_amount: '' });
@@ -146,7 +146,7 @@ describe('toRaffleForm', () => {
   it('la transparencia solo se afirma si el servidor midió la foto', () => {
     const raffle = {
       title: 'Moto', description: null, prize_description: 'Una moto', prize_category: 'other', cash_amount: null, start_date: null, end_date: null, draw_date: null,
-      entry_mode: 'tickets_only', total_winners: 1, max_entries_per_user: null, ticket_price: 3, min_tickets: 10, prize_cost: null, extra_costs: null, is_trending: false, terms: null,
+      entry_mode: 'tickets_only', total_winners: 1, max_entries_per_user: null, ticket_price: 3, min_tickets: 10, min_amount_cents: 2550, prize_cost: null, extra_costs: null, is_trending: false, terms: null,
       photos: [
         { url: '/a', caption: null, width: 900, transparent: true },
         { url: '/b', caption: null, width: 900, transparent: false },
@@ -170,7 +170,7 @@ describe('lockedFields', () => {
     expect(locked('active', true)).toEqual(conditions);
     expect(locked('verifying')).toEqual([...conditions, 'end_date'].sort());
     expect(locked('closed', true)).toEqual([...conditions, 'end_date', 'total_winners'].sort());
-    expect(locked('drawn', true)).toEqual([...conditions, 'draw_date', 'end_date', 'max_entries_per_user', 'min_tickets', 'total_winners'].sort());
+    expect(locked('drawn', true)).toEqual([...conditions, 'draw_date', 'end_date', 'max_entries_per_user', 'min_amount', 'min_tickets', 'total_winners'].sort());
     expect(lockedFields({ status: 'active', hasParticipants: true }).ticket_price).toMatch(/\.$/);
   });
 });

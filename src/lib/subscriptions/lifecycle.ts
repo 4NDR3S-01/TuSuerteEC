@@ -8,15 +8,33 @@ const DAY_MS = 86_400_000;
 /** Un plan vencido hace más tiempo se marca sin avisar: el aviso ya no le sirve a nadie */
 const STALE_NOTICE_DAYS = 60;
 
-/** Días del plan vigente que se pierden al cambiar a otro (se cuenta el día empezado) */
-export function daysLostOnPlanChange(periodEnd: Date, now: Date): number {
-  return Math.max(0, Math.ceil((periodEnd.getTime() - now.getTime()) / DAY_MS));
+/** Pone en marcha los planes comprados para después del anterior */
+async function startScheduled(now: Date): Promise<void> {
+  const due = await prisma.subscriptions.findMany({
+    where: { status: 'scheduled', current_period_start: { lte: now }, current_period_end: { gt: now } },
+    select: { id: true, user_id: true, current_period_end: true, plans: { select: { name: true } } },
+  });
+  await forEachIsolated(due, (subscription) =>
+    prisma.$transaction(async (tx) => {
+      const started = await tx.subscriptions.updateMany({ where: { id: subscription.id, status: 'scheduled' }, data: { status: 'active' } });
+      if (started.count === 0) return;
+      await notify(tx, {
+        userId: subscription.user_id,
+        type: 'success',
+        title: 'Empezó tu nuevo plan',
+        message: `Tu plan ${subscription.plans?.name ?? 'nuevo'} ya está activo, hasta el ${formatDate(subscription.current_period_end)}.`,
+        actionUrl: '/app/planes',
+        email: 'subscription',
+        dedupeKey: `plan-started:${subscription.id}`,
+      });
+    }),
+  );
 }
 
 /** Avisa de los vencimientos, marca los planes terminados e inscribe a quien tiene cupo libre */
 export async function processSubscriptions(now: Date): Promise<void> {
   const ending = await prisma.subscriptions.findMany({
-    where: { status: 'active', current_period_end: { lte: new Date(now.getTime() + 7 * DAY_MS) } },
+    where: { status: { in: ['active', 'scheduled'] }, current_period_end: { lte: new Date(now.getTime() + 7 * DAY_MS) } },
     select: { id: true, user_id: true, current_period_end: true, plans: { select: { name: true } }, profiles: { select: { user: { select: { suspended_at: true } } } } },
   });
   const renewing = new Set(
@@ -26,6 +44,10 @@ export async function processSubscriptions(now: Date): Promise<void> {
         select: { user_id: true },
       })
     ).map((row) => row.user_id),
+  );
+  // Ya pagaron el siguiente: ni falta renovar ni se quedan sin plan
+  const continuing = new Set(
+    (await prisma.subscriptions.findMany({ where: { user_id: { in: ending.map((row) => row.user_id) }, status: 'scheduled', current_period_end: { gt: now } }, select: { user_id: true } })).map((row) => row.user_id),
   );
 
   const notices = forEachIsolated(ending, async (subscription) => {
@@ -43,7 +65,7 @@ export async function processSubscriptions(now: Date): Promise<void> {
     });
 
     if (left > 0) {
-      if (inReview || suspended) return;
+      if (inReview || suspended || continuing.has(subscription.user_id)) return;
       const lastDay = left <= DAY_MS;
       await prisma.$transaction((tx) =>
         notify(tx, {
@@ -59,10 +81,10 @@ export async function processSubscriptions(now: Date): Promise<void> {
     await prisma.$transaction(async (tx) => {
       // Condicionado: una renovación aprobada en este momento prevalece
       const expired = await tx.subscriptions.updateMany({
-        where: { id: subscription.id, status: 'active', current_period_end: { lte: now } },
+        where: { id: subscription.id, status: { in: ['active', 'scheduled'] }, current_period_end: { lte: now } },
         data: { status: 'expired' },
       });
-      if (expired.count === 0 || suspended || left < -STALE_NOTICE_DAYS * DAY_MS) return;
+      if (expired.count === 0 || suspended || continuing.has(subscription.user_id) || left < -STALE_NOTICE_DAYS * DAY_MS) return;
       await notify(tx, {
         ...notice('expired'),
         type: 'warning',
@@ -73,7 +95,7 @@ export async function processSubscriptions(now: Date): Promise<void> {
   });
 
   // Un aviso que falla no deja sin inscribir a los demás; el error se informa al final
-  const failed = await notices.then(() => null, (error: Error) => error);
+  const failed = await notices.then(() => startScheduled(now)).then(() => null, (error: Error) => error);
   await enrollPendingSubscribers(now);
   if (failed) throw failed;
 }

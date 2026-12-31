@@ -3,6 +3,7 @@ import 'server-only';
 import { Prisma } from '@prisma/client';
 import { prisma, toPlain } from '../db';
 import { goalPercent } from '../raffle/goal';
+import { raffleSales } from '../raffle/sales';
 import { pickFeatured, publicState } from '../raffle/public-state';
 import { abbreviateName, ENTRY_MODES, PRIZE_CATEGORIES } from '../raffle/labels';
 import type { LiveState } from '../raffle/live';
@@ -46,7 +47,7 @@ const PUBLIC_RAFFLE_SELECT = {
 export const PUBLIC_STATUSES = ['active', 'verifying', 'closed', 'drawn', 'completed', 'canceled'];
 
 /** Lo que hace falta para calcular el avance; `toPublic` no deja salir la meta */
-const QUERY_SELECT = { ...PUBLIC_RAFFLE_SELECT, min_tickets: true } satisfies Prisma.rafflesSelect;
+const QUERY_SELECT = { ...PUBLIC_RAFFLE_SELECT, min_tickets: true, min_amount_cents: true } satisfies Prisma.rafflesSelect;
 type QueryRow = Prisma.rafflesGetPayload<{ select: typeof QUERY_SELECT }>;
 
 /**
@@ -56,18 +57,17 @@ type QueryRow = Prisma.rafflesGetPayload<{ select: typeof QUERY_SELECT }>;
 async function toPublic(rows: QueryRow[]) {
   const selling = (row: QueryRow) => ['active', 'verifying'].includes(row.status);
   const withGoal = rows.filter((row) => selling(row) && row.min_tickets && row.entry_mode !== 'subscribers_only').map((row) => row.id);
-  const [sold, settings] = await Promise.all([
-    prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: { raffle_id: { in: withGoal }, entry_source: 'manual_purchase', excluded_at: null }, _count: true }),
+  const [sales, settings] = await Promise.all([
+    raffleSales(prisma, withGoal),
     getRaffleSettings(),
   ]);
-  const soldById = new Map(sold.map((row) => [row.raffle_id, row._count]));
 
   return rows.map((row) => {
-    const { _count, min_tickets, ...raffle } = row;
+    const { _count, min_tickets, min_amount_cents, ...raffle } = row;
     return {
       ...toPlain(raffle),
       postpone_days: raffle.postpone_days ?? settings.postponeDays,
-      goal_percent: withGoal.includes(row.id) ? goalPercent(soldById.get(row.id) ?? 0, min_tickets) : null,
+      goal_percent: withGoal.includes(row.id) ? goalPercent(sales.get(row.id)!, { min_tickets, min_amount_cents }) : null,
       entries_count: ['closed', 'drawn', 'completed'].includes(row.status) ? _count.raffle_entries : null,
     };
   });

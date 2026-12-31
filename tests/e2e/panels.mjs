@@ -58,6 +58,7 @@ async function main() {
   await admin.locator('#rf-price').fill('2');
   await admin.locator('#rf-cost').fill(COST);
   await admin.locator('#rf-min').fill('400');
+  await admin.locator('#rf-min-amount').fill('50');
   await admin.getByRole('button', { name: 'Continuar' }).click();
   await admin.locator('#rf-end').fill(inDays(5));
   await admin.locator('#rf-draw').fill(inDays(8));

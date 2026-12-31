@@ -5,6 +5,8 @@ import { formatDateTime, plural } from '../format';
 import { notifyMany, notifyTeam } from '../notify';
 import { getRaffleSettings } from '../settings';
 import { cancelRaffle, raffleAudience } from './cancel';
+import { goalReached } from './goal';
+import { raffleSales } from './sales';
 import { DrawIntegrityError, closeRaffle, executeRaffleDraw } from './raffle-algorithm';
 
 type Tx = Prisma.TransactionClient;
@@ -16,11 +18,6 @@ const DAY_MS = 24 * HOUR_MS;
 export const MIN_COMMITMENT_MS = HOUR_MS;
 
 export type AdvanceOutcome = 'none' | 'verifying' | 'waiting_review' | 'postponed' | 'closed' | 'canceled' | 'drawn' | 'completed';
-
-/** Boletos comprados: los automáticos de suscriptores y los excluidos no cuentan para la meta */
-export function soldTickets(db: Tx | typeof prisma, raffleId: string): Promise<number> {
-  return db.raffle_entries.count({ where: { raffle_id: raffleId, entry_source: 'manual_purchase', excluded_at: null } });
-}
 
 /**
  * Da el siguiente paso que corresponda a un sorteo según sus datos y la hora (uno por llamada).
@@ -75,8 +72,8 @@ async function settleSale(tx: Tx, raffle: raffles, now: Date): Promise<AdvanceOu
     return 'waiting_review';
   }
 
-  const [sold, valid] = await Promise.all([
-    soldTickets(tx, raffle.id),
+  const [sales, valid] = await Promise.all([
+    raffleSales(tx, [raffle.id]).then((found) => found.get(raffle.id)!),
     tx.raffle_entries.count({
       where: {
         raffle_id: raffle.id,
@@ -86,14 +83,14 @@ async function settleSale(tx: Tx, raffle: raffles, now: Date): Promise<AdvanceOu
       },
     }),
   ]);
-  const goal = raffle.entry_mode === 'subscribers_only' ? 0 : (raffle.min_tickets ?? 0);
+  const reached = raffle.entry_mode === 'subscribers_only' || goalReached(sales, raffle);
 
-  if (valid > 0 && sold >= goal) return closeSale(tx, raffle, now);
+  if (valid > 0 && reached) return closeSale(tx, raffle, now);
   if (raffle.postponed_count === 0) return postpone(tx, raffle, now, reviewHours, raffle.postpone_days ?? settings.postponeDays);
 
   await cancelRaffle(tx, {
     raffleId: raffle.id,
-    reason: goal > 0 && sold < goal ? 'No se alcanzó la meta mínima después de la postergación.' : 'No hubo participantes suficientes después de la postergación.',
+    reason: !reached ? 'No se alcanzó la meta mínima después de la postergación.' : 'No hubo participantes suficientes después de la postergación.',
     actor: SYSTEM_ACTOR,
     now,
   });

@@ -1,3 +1,4 @@
+import { inForce } from '@/lib/subscriptions/terms';
 import { Plus } from 'lucide-react';
 import { requirePagePermission } from '@/lib/auth/get-user';
 import { prisma } from '@/lib/db';
@@ -36,7 +37,7 @@ async function Figures({ now }: { now: Date }) {
     loadNetIncome(since),
     prisma.profiles.count({ where: { role: 'participant' } }),
     prisma.profiles.count({ where: { role: 'participant', created_at: { gte: since } } }),
-    prisma.subscriptions.count({ where: { status: 'active', current_period_end: { gt: now } } }),
+    prisma.subscriptions.count({ where: { ...inForce(now) } }),
     prisma.raffles.count({ where: { status: 'active' } }),
   ]);
   return (

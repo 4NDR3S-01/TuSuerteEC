@@ -38,7 +38,7 @@ export default async function RulesPage() {
 
       <h2>5. Meta mínima y postergación</h2>
       <ul>
-        <li>Un sorteo con venta de boletos puede tener una meta mínima. Su página muestra el porcentaje alcanzado; no existe un máximo de boletos por sorteo.</li>
+        <li>Un sorteo con venta de boletos puede tener una meta mínima de boletos vendidos y otra de dinero recibido, sin contar descuentos ni devoluciones. Si tiene las dos, deben cumplirse ambas. Su página muestra el porcentaje de la que va más atrasada; no existe un máximo de boletos por sorteo.</li>
         <li>Si al terminar la revisión no se alcanza la meta, o no hay participaciones válidas, el sorteo se posterga una sola vez, por {days(postponeDays)}. Los boletos emitidos siguen siendo válidos.</li>
         <li>Si en la nueva fecha tampoco se alcanza, el sorteo se cancela y devolvemos el dinero de todos los boletos pagados.</li>
       </ul>

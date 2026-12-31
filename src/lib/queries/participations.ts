@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { formatDateTime, formatPrice, timeLeft } from '../format';
 import { goalPercent } from '../raffle/goal';
+import { raffleSales } from '../raffle/sales';
 import { raffleStage, type StageInfo } from '../raffle/stage';
 import { AWAITING_STATUSES } from '../raffle/winners';
 import { pageRange, type Page } from './page';
@@ -118,16 +119,16 @@ export async function loadParticipations(userId: string, view: ParticipationView
   const { page, pages, skip, take } = pageRange(total, requested);
   const raffles = await prisma.raffles.findMany({
     where, skip, take, orderBy: [{ draw_date: { sort: view === 'en-juego' ? 'asc' : 'desc', nulls: 'last' } }, { id: 'asc' }],
-    select: { id: true, title: true, status: true, image_url: true, prize_category: true, end_date: true, draw_date: true, automation_paused_at: true, postponed_count: true, cancel_reason: true, min_tickets: true },
+    select: { id: true, title: true, status: true, image_url: true, prize_category: true, end_date: true, draw_date: true, automation_paused_at: true, postponed_count: true, cancel_reason: true, min_tickets: true, min_amount_cents: true },
   });
   const ids = raffles.map((raffle) => raffle.id);
   if (ids.length === 0) return { rows: [], total, page, pages };
 
-  const [entries, payments, winners, sold] = await Promise.all([
+  const [entries, payments, winners, sales] = await Promise.all([
     prisma.raffle_entries.findMany({ where: { ...mine, raffle_id: { in: ids } }, orderBy: { ticket_number: 'asc' }, select: { raffle_id: true, ticket_number: true, is_winner: true, entry_source: true, excluded_reason: true } }),
     prisma.payment_transactions.findMany({ where: { ...mine, transaction_type: 'raffle_ticket', raffle_id: { in: ids } }, orderBy: { created_at: 'desc' }, select: PAYMENT_SELECT }),
     prisma.winners.findMany({ where: { raffle_id: { in: ids } }, select: { raffle_id: true, user_id: true, status: true, prize_position: true, claim_deadline: true } }),
-    prisma.raffle_entries.groupBy({ by: ['raffle_id'], where: { raffle_id: { in: ids }, entry_source: 'manual_purchase', excluded_at: null }, _count: true }),
+    raffleSales(prisma, ids),
   ]);
 
   const rows = raffles.map((raffle): Participation => {
@@ -135,7 +136,7 @@ export async function loadParticipations(userId: string, view: ParticipationView
     const prize = here(winners).find((winner) => winner.user_id === userId && winner.status !== 'forfeited');
     return {
       id: raffle.id, title: raffle.title, status: raffle.status, imageUrl: raffle.image_url, category: raffle.prize_category, drawDate: raffle.draw_date?.toISOString() ?? null,
-      goalPercent: ['active', 'verifying'].includes(raffle.status) ? goalPercent(here(sold)[0]?._count ?? 0, raffle.min_tickets) : null,
+      goalPercent: ['active', 'verifying'].includes(raffle.status) ? goalPercent(sales.get(raffle.id)!, raffle) : null,
       stage: raffleStage({
         status: raffle.status, endDate: raffle.end_date, drawDate: raffle.draw_date, pausedAt: raffle.automation_paused_at, pauseReason: null, postponedCount: raffle.postponed_count, cancelReason: raffle.cancel_reason,
         pendingPayments: 0, winners: here(winners).map((winner) => ({ status: winner.status, claimDeadline: winner.claim_deadline })),

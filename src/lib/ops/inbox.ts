@@ -5,7 +5,7 @@ import { prisma } from '../db';
 import { formatDateTime, formatPrice } from '../format';
 import { getOutboxStatus } from '../mail-outbox';
 import { goalPercent } from '../raffle/goal';
-import { soldTickets } from '../raffle/lifecycle';
+import { raffleSales } from '../raffle/sales';
 import { MANUAL_DRAW_DELAY_MS } from '../raffle/raffle-algorithm';
 import { AWAITING_STATUSES } from '../raffle/winners';
 import { encryptionReady } from '../refunds/crypto';
@@ -153,7 +153,7 @@ async function raffleItems(now: Date, links: Links): Promise<InboxItem[]> {
         { automation_paused_at: null, status: 'active', entry_mode: { not: 'subscribers_only' }, min_tickets: { gt: 0 }, end_date: { gt: now, lte: new Date(now.getTime() + GOAL_HOURS * HOUR_MS) } },
       ],
     },
-    select: { id: true, title: true, status: true, draw_date: true, end_date: true, updated_at: true, min_tickets: true, automation_paused_at: true, pause_reason: true },
+    select: { id: true, title: true, status: true, draw_date: true, end_date: true, updated_at: true, min_tickets: true, min_amount_cents: true, automation_paused_at: true, pause_reason: true },
   });
   const pausedIds = raffles.filter((raffle) => raffle.automation_paused_at).map((raffle) => raffle.id);
   const pauses = pausedIds.length === 0 ? [] : await prisma.audit_logs.findMany({
@@ -180,7 +180,7 @@ async function raffleItems(now: Date, links: Links): Promise<InboxItem[]> {
     if (raffle.status === 'draft') {
       return { id: `draft-old:${raffle.id}`, level: 'later', title: `${name} sigue en borrador`, detail: 'Publícalo o elimínalo si ya no lo necesitas.', since: raffle.updated_at.toISOString(), href, action: 'Continuar' };
     }
-    const percent = goalPercent(await soldTickets(prisma, raffle.id), raffle.min_tickets) ?? 100;
+    const percent = goalPercent((await raffleSales(prisma, [raffle.id])).get(raffle.id)!, raffle) ?? 100;
     if (percent >= GOAL_LOW_PERCENT) return null;
     return { id: `goal-low:${raffle.id}`, level: 'later', title: `${name} va lejos de la meta`, detail: `Lleva el ${percent} % y la venta cierra en menos de ${GOAL_HOURS} horas.`, since: null, href, action: 'Ver el sorteo' };
   }));

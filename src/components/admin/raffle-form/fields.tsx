@@ -14,7 +14,7 @@ type GroupProps = { form: RaffleFormState; set: SetField; errors: FormErrors; lo
 type TextKey = 'title' | 'cash_amount' | 'prize_description' | 'ticket_price' | 'total_winners' | 'max_entries_per_user' | 'start_date' | 'end_date' | 'draw_date';
 
 const IDS: Partial<Record<keyof RaffleFormState, string>> = {
-  title: 'rf-title', prize_description: 'rf-prize', cash_amount: 'rf-cash', ticket_price: 'rf-price', min_tickets: 'rf-min', prize_cost: 'rf-cost', extra_costs: 'rf-extra',
+  title: 'rf-title', prize_description: 'rf-prize', cash_amount: 'rf-cash', ticket_price: 'rf-price', min_tickets: 'rf-min', min_amount: 'rf-min-amount', prize_cost: 'rf-cost', extra_costs: 'rf-extra',
   total_winners: 'rf-winners', max_entries_per_user: 'rf-max', start_date: 'rf-start', end_date: 'rf-end', draw_date: 'rf-draw',
 };
 
@@ -85,7 +85,7 @@ export function MoneyFields(props: GroupProps & { ticketsSold?: number }) {
       {form.entry_mode !== 'subscribers_only' && (
         <>
           <TextField {...props} name="ticket_price" label="Precio por boleto (USD)" type="number" inputMode="decimal" min={0.01} step="0.01" shown={formatPrice(Number(form.ticket_price) || null)} required />
-          <RaffleCosts values={form} ticketsSold={ticketsSold} errors={errors} goalLocked={locked.min_tickets} onChange={set} />
+          <RaffleCosts values={form} ticketsSold={ticketsSold} errors={errors} goalLocked={locked.min_tickets} amountLocked={locked.min_amount} onChange={set} />
         </>
       )}
     </div>

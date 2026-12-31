@@ -20,6 +20,7 @@ import { raffleAudience } from '../raffle/cancel';
 import { ExclusionError, excludeEntries } from '../raffle/exclude';
 import { CONTACT_RESULTS, OWN_PRIZE, type ContactResult } from '../raffle/contact';
 import { formatDateTime } from '../format';
+import { toCents } from '../payments/money';
 import { notify, notifyMany } from '../notify';
 import { getRaffleSettings, type RaffleSettings } from '../settings';
 import { imageInfo } from '../images';
@@ -548,6 +549,8 @@ export type RaffleInput = {
   ticket_price?: number | null;
   /** Meta de boletos pagados; el público solo ve el porcentaje */
   min_tickets?: number | null;
+  /** Meta de dinero en dólares, neta de descuentos y devoluciones */
+  min_amount?: number | null;
   /** Solo para la calculadora del administrador */
   prize_cost?: number | null;
   extra_costs?: number | null;
@@ -596,6 +599,8 @@ function raffleData(input: RaffleInput, finished = false) {
     throw new ValidationError('La meta mínima debe ser un número entero de boletos');
   }
 
+  const minAmount = input.entry_mode === 'subscribers_only' ? null : optionalAmount(input.min_amount, 'La meta de dinero');
+
   const startDate = toDate(input.start_date, 'La fecha de inicio');
   const endDate = toDate(input.end_date, 'La fecha de cierre');
   const drawDate = toDate(input.draw_date, 'La fecha del sorteo');
@@ -622,6 +627,7 @@ function raffleData(input: RaffleInput, finished = false) {
     is_trending: Boolean(input.is_trending),
     ticket_price: input.entry_mode === 'subscribers_only' ? null : Math.round(ticketPrice! * 100) / 100,
     min_tickets: minTickets,
+    min_amount_cents: minAmount ? toCents(minAmount) : null,
     prize_cost: optionalAmount(input.prize_cost, 'El costo del premio'),
     extra_costs: optionalAmount(input.extra_costs, 'El valor de otros gastos'),
     terms: optionalText(input.terms, 5000, 'Las condiciones'),
@@ -654,7 +660,7 @@ async function rafflePhotos(value: unknown, known: ReadonlySet<string> = new Set
 
 const photoSummary = (photos: Array<{ url: string; caption: string | null }>) => photos.map(({ url, caption }) => ({ url, caption }));
 
-type Publishable = { entry_mode: string; ticket_price: number | null; min_tickets: number | null; end_date: Date | null; draw_date: Date | null };
+type Publishable = { entry_mode: string; ticket_price: number | null; min_tickets: number | null; min_amount_cents: number | null; end_date: Date | null; draw_date: Date | null };
 
 /** Entre el cierre y el sorteo debe caber la revisión de pagos y la publicación previa del compromiso */
 function assertDrawGap(raffle: Publishable, reviewHours: number) {
@@ -671,6 +677,7 @@ function publishData(raffle: Publishable, settings: RaffleSettings) {
   if (raffle.entry_mode !== 'subscribers_only') {
     if (!raffle.ticket_price) throw new ValidationError('Configura el precio del boleto antes de activar el sorteo.');
     if (!raffle.min_tickets) throw new ValidationError('Indica la meta mínima de boletos antes de publicar el sorteo.');
+    if (!raffle.min_amount_cents) throw new ValidationError('Indica la meta de dinero antes de publicar el sorteo.');
   }
   assertDrawGap(raffle, settings.reviewHours);
   return { review_hours: settings.reviewHours, postpone_days: settings.postponeDays, claim_days: settings.claimDays };
@@ -710,6 +717,9 @@ function assertSafeRaffleChange(before: Prisma.rafflesGetPayload<object>, after:
   }
   if (before.min_tickets !== after.min_tickets && (!before.min_tickets || !after.min_tickets || after.min_tickets > before.min_tickets)) {
     throw new ValidationError('Con participaciones, la meta mínima solo puede bajar.');
+  }
+  if (before.min_amount_cents !== after.min_amount_cents && (!before.min_amount_cents || !after.min_amount_cents || after.min_amount_cents > before.min_amount_cents)) {
+    throw new ValidationError(before.min_amount_cents ? 'Con participaciones, la meta de dinero solo puede bajar.' : 'Este sorteo se publicó con meta solo de boletos: ya no se le puede agregar una de dinero.');
   }
   if (before.max_entries_per_user === null && after.max_entries_per_user !== null) {
     throw new ValidationError('No puedes imponer un límite de participaciones cuando ya hay participaciones.');

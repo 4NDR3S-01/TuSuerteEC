@@ -41,7 +41,7 @@ export function RaffleSummaryView({ summary, eventsHref }: { summary: RaffleSumm
             ))}
           </dl>
           <GoalProgress percent={summary.goalPercent} />
-          {finance?.minTickets && <p className="text-sm text-[color:var(--muted-foreground)]">La meta es {finance.minTickets} boletos. Solo la ves tú; el público ve el porcentaje.</p>}
+          {finance?.minTickets && <p className="text-sm text-[color:var(--muted-foreground)]">La meta es {finance.minTickets} boletos{finance.minAmount !== null && ` y ${formatPrice(finance.minAmount)} recibidos, sin contar descuentos ni devoluciones`}. Solo la ves tú; el público ve el porcentaje.</p>}
         </section>
         {finance && (
           <Rows

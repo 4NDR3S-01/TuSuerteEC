@@ -15,7 +15,7 @@ function input(overrides: Partial<RaffleInput> = {}): RaffleInput {
   return {
     title: 'Moto', description: null, prize_description: 'Una moto', prize_category: 'vehicles', photos: [],
     start_date: new Date(NOW - 1000).toISOString(), end_date: new Date(NOW + 5 * day).toISOString(), draw_date: new Date(NOW + 7 * day).toISOString(),
-    min_tickets: 10, entry_mode: 'tickets_only', total_winners: 2, max_entries_per_user: null, ticket_price: 3,
+    min_tickets: 10, min_amount: 20, entry_mode: 'tickets_only', total_winners: 2, max_entries_per_user: null, ticket_price: 3,
     ...overrides,
   };
 }
@@ -103,7 +103,7 @@ describe('fotos del sorteo', () => {
     const raffle = await createRaffle({ image_url: legacy, draw_date: new Date(NOW + 9 * day) });
     await prisma.raffle_photos.create({ data: { raffle_id: raffle.id, url: legacy, position: 0 } });
     const before = await prisma.raffles.findUniqueOrThrow({ where: { id: raffle.id } });
-    const base = { start_date: before.start_date!.toISOString(), end_date: before.end_date!.toISOString(), draw_date: before.draw_date!.toISOString(), entry_mode: 'hybrid', ticket_price: 2, min_tickets: 5, total_winners: 1, prize_category: null };
+    const base = { start_date: before.start_date!.toISOString(), end_date: before.end_date!.toISOString(), draw_date: before.draw_date!.toISOString(), entry_mode: 'hybrid', ticket_price: 2, min_tickets: 5, min_amount: 10, total_winners: 1, prize_category: null };
     const legacyPhoto = { url: legacy, caption: 'Anterior' };
 
     expect((await updateRaffle(raffle.id, input({ ...base, title: 'Nuevo título', photos: [legacyPhoto] }))).error).toBeNull();
@@ -125,7 +125,7 @@ describe('fotos del sorteo', () => {
 describe('fotos y monto con participaciones', () => {
   async function raffleWithParticipant(overrides: Parameters<typeof createRaffle>[0] = {}) {
     const admin = await createUser('admin');
-    const raffle = await createRaffle({ prize_category: 'cash', cash_amount: 500, entry_mode: 'tickets_only', ticket_price: 3, min_tickets: 10, total_winners: 2, ...overrides, status: 'active' });
+    const raffle = await createRaffle({ prize_category: 'cash', cash_amount: 500, entry_mode: 'tickets_only', ticket_price: 3, min_tickets: 10, min_amount_cents: 2000, total_winners: 2, ...overrides, status: 'active' });
     const buyer = await createUser();
     await prisma.$transaction((tx) => createRaffleEntries(tx, { raffleId: raffle.id, userId: buyer.id, entrySource: 'manual_purchase', count: 1 }));
     if (overrides.status && overrides.status !== 'active') await prisma.raffles.update({ where: { id: raffle.id }, data: { status: overrides.status as string } });

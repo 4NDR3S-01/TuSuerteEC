@@ -12,7 +12,7 @@ import { SAVE_BLOCKED, usePhotoUploads, type UpdatePhotos } from './photo-fields
 import { RafflePreview, RaffleTimeline } from './preview';
 
 type Props = {
-  raffle: { id: string; status: string; version: string; hasParticipants: boolean; ticketsSold: number };
+  raffle: { id: string; status: string; version: string; hasParticipants: boolean; ticketsSold: number; ticketsOnlyGoal: boolean };
   initial: RaffleFormState;
   deadlines: { reviewHours: number; postponeDays: number; claimDays: number };
 };

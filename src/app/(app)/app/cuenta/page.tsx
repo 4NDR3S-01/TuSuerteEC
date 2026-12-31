@@ -1,3 +1,4 @@
+import { inForce } from '../../../../lib/subscriptions/terms';
 import { prisma, toPlain } from '../../../../lib/db';
 import { requirePageUser } from '../../../../lib/auth/get-user';
 import { SettingsPage } from '../../../../components/settings/settings-page';
@@ -11,7 +12,7 @@ export default async function Settings({ searchParams }: PageProps) {
   const tab = (await searchParams)?.tab;
 
   const subscriptions = await prisma.subscriptions.findMany({
-    where: { user_id: user.id, status: 'active', current_period_end: { gt: new Date() } },
+    where: { user_id: user.id, ...inForce(new Date()) },
     select: { id: true, current_period_end: true, plans: { select: { name: true, price: true, interval: true } } },
   });
 

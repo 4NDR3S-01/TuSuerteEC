@@ -222,7 +222,7 @@ describe('publicación y cambios', () => {
   const input = (overrides: Partial<RaffleInput> = {}): RaffleInput => ({
     title: 'Moto', description: null, prize_description: 'Una moto', prize_category: 'vehicles', photos: [],
     start_date: null, end_date: new Date(start + 5 * DAY).toISOString(), draw_date: new Date(start + 7 * DAY).toISOString(),
-    entry_mode: 'tickets_only', total_winners: 1, max_entries_per_user: null, ticket_price: 3, min_tickets: 100, status: 'active', ...overrides,
+    entry_mode: 'tickets_only', total_winners: 1, max_entries_per_user: null, ticket_price: 3, min_tickets: 100, min_amount: 300, status: 'active', ...overrides,
   });
 
   it('al publicar exige meta y separación mínima, y guarda copia de los plazos', async () => {
@@ -296,11 +296,14 @@ describe('publicación y cambios', () => {
 
   it('una edición simultánea al cierre se valida contra el estado nuevo', async () => {
     actAs(await createUser('admin'));
+    const method = await createPaymentMethod();
     for (let i = 0; i < 10; i += 1) {
       const title = `Sorteo ${i}`;
       await createRaffleAction(input({ title, min_tickets: 1 }));
       const raffle = await prisma.raffles.findFirstOrThrow({ where: { title } });
-      await sell(raffle.id, (await createUser()).id, 1);
+      const buyer = await createUser();
+      await sell(raffle.id, buyer.id, 1);
+      await prisma.payment_transactions.create({ data: { user_id: buyer.id, raffle_id: raffle.id, payment_method_id: method.id, transaction_type: 'raffle_ticket', amount: 300, status: 'approved' } });
       const closing = after(raffle.end_date!, 1000);
       await advanceRaffle(raffle.id, closing);
       const [edit, outcome] = await Promise.all([

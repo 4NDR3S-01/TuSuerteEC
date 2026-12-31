@@ -27,6 +27,7 @@ function input(overrides: Partial<RaffleInput> = {}): RaffleInput {
     end_date: new globalThis.Date(Date.now() + 5 * day).toISOString(),
     draw_date: new globalThis.Date(Date.now() + 7 * day).toISOString(),
     min_tickets: 10,
+    min_amount: 20,
     entry_mode: 'tickets_only',
     total_winners: 2,
     max_entries_per_user: null,
@@ -220,7 +221,7 @@ describe('crear y editar desde los formularios', () => {
   it('durante la revisión de pagos no se puede mover la fecha de cierre, sí la del sorteo', async () => {
     actAs(await createUser('admin'));
     const past = new Date(Math.floor((Date.now() - 3_600_000) / 60_000) * 60_000);
-    const raffle = await createRaffle({ status: 'verifying', prize_category: 'other', start_date: new Date(past.getTime() - 86_400_000), end_date: past, min_tickets: 5, review_hours: 24 });
+    const raffle = await createRaffle({ status: 'verifying', prize_category: 'other', start_date: new Date(past.getTime() - 86_400_000), end_date: past, min_tickets: 5, min_amount_cents: 2000, review_hours: 24 });
     const same = input({
       title: raffle.title, prize_description: raffle.prize_description, prize_category: 'other', entry_mode: 'hybrid', ticket_price: 2, total_winners: 1, min_tickets: 5,
       start_date: raffle.start_date!.toISOString(), end_date: past.toISOString(), draw_date: raffle.draw_date!.toISOString(),

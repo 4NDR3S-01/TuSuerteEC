@@ -1,3 +1,4 @@
+import { inForce } from '../subscriptions/terms';
 import 'server-only';
 
 import type { Prisma } from '@prisma/client';
@@ -71,7 +72,7 @@ export async function loadPerson(id: string) {
     prisma.winners.count({ where: mine }),
     prisma.winners.findMany({ ...recent, where: mine, select: { id: true, status: true, prize_position: true, claim_deadline: true, created_at: true, raffles: { select: { id: true, title: true } }, raffle_entries: { select: { ticket_number: true } } } }),
     prisma.refunds.findMany({ ...recent, where: mine, select: { id: true, amount: true, status: true, reason: true, account_last4: true, created_at: true, paid_at: true, raffles: { select: { title: true } } } }),
-    prisma.subscriptions.findFirst({ where: { ...mine, status: 'active', current_period_end: { gt: new Date() } }, orderBy: { current_period_end: 'desc' }, select: { current_period_end: true, plans: { select: { name: true } } } }),
+    prisma.subscriptions.findFirst({ where: { ...mine, ...inForce(new Date()) }, orderBy: { current_period_end: 'desc' }, select: { current_period_end: true, plans: { select: { name: true } } } }),
   ]);
 
   const shown = entryCounts.slice(0, RECENT);

@@ -15,8 +15,6 @@ export type PlanManualPaymentPayload = {
   receiptUrl?: string;
   notes?: string;
   discountCode?: string;
-  /** Confirma que pierde los días restantes de su plan actual */
-  acceptsLosingDays?: boolean;
 };
 
 /**

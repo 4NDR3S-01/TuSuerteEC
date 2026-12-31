@@ -6,6 +6,7 @@ import { prisma, toPlain } from '../db';
 import { describeAudit } from '../ops/history';
 import { CANCELABLE_STATUSES } from '../raffle/cancel';
 import { goalPercent } from '../raffle/goal';
+import { raffleSales } from '../raffle/sales';
 import { raffleStage, type StageInfo } from '../raffle/stage';
 import { isUuid, pageRange, searchTerm, type Page } from './page';
 
@@ -85,26 +86,27 @@ export async function loadRaffleSummary(id: string, role: string) {
     where: { id },
     select: {
       id: true, status: true, description: true, terms: true, entry_mode: true, ticket_price: true, total_winners: true, max_entries_per_user: true, start_date: true, end_date: true, draw_date: true,
-      review_hours: true, postpone_days: true, claim_days: true, is_trending: true, min_tickets: true, prize_cost: true, extra_costs: true,
+      review_hours: true, postpone_days: true, claim_days: true, is_trending: true, min_tickets: true, min_amount_cents: true, prize_cost: true, extra_costs: true,
       live_events: { orderBy: { start_at: 'desc' }, take: 1, select: { id: true, title: true, start_at: true, status: true, stream_url: true, is_visible: true } },
     },
   });
   if (!raffle || !canOpen(role, raffle.status)) return null;
 
-  const [bySource, people] = await Promise.all([
+  const [bySource, people, sales] = await Promise.all([
     prisma.raffle_entries.groupBy({ by: ['entry_source'], where: { raffle_id: id, excluded_at: null }, _count: true }),
     prisma.raffle_entries.findMany({ where: { raffle_id: id, excluded_at: null }, distinct: ['user_id'], select: { user_id: true } }),
+    raffleSales(prisma, [id]),
   ]);
   const sold = bySource.find((row) => row.entry_source === 'manual_purchase')?._count ?? 0;
-  const { min_tickets, prize_cost, extra_costs, live_events, ...visible } = raffle;
-  const finance = can(role, 'reports.view') ? await raffleFinance(id, { minTickets: min_tickets, costs: (prize_cost ?? 0) + (extra_costs ?? 0) }) : null;
+  const { min_tickets, min_amount_cents, prize_cost, extra_costs, live_events, ...visible } = raffle;
+  const finance = can(role, 'reports.view') ? await raffleFinance(id, { minTickets: min_tickets, minAmount: min_amount_cents === null ? null : min_amount_cents / 100, costs: (prize_cost ?? 0) + (extra_costs ?? 0) }) : null;
 
   return toPlain({
     ...visible,
     sold,
     free: bySource.reduce((sum, row) => sum + row._count, 0) - sold,
     participants: people.length,
-    goalPercent: goalPercent(sold, min_tickets),
+    goalPercent: goalPercent(sales.get(id)!, { min_tickets, min_amount_cents }),
     event: live_events[0] ?? null,
     ...(finance ? { finance } : {}),
   });
@@ -112,13 +114,13 @@ export async function loadRaffleSummary(id: string, role: string) {
 export type RaffleSummary = NonNullable<Awaited<ReturnType<typeof loadRaffleSummary>>>;
 
 /** Las devoluciones pendientes ya se restan: ese dinero no es del negocio */
-async function raffleFinance(raffleId: string, { minTickets, costs }: { minTickets: number | null; costs: number }) {
+async function raffleFinance(raffleId: string, { minTickets, minAmount, costs }: { minTickets: number | null; minAmount: number | null; costs: number }) {
   const [received, refunds] = await Promise.all([
     prisma.payment_transactions.aggregate({ where: { raffle_id: raffleId, OR: [{ status: { in: ['approved', 'completed'] } }, { money_received: true }] }, _sum: { amount: true } }),
     prisma.refunds.aggregate({ where: { raffle_id: raffleId, status: { not: 'dismissed' } }, _sum: { amount: true } }),
   ]);
   const [income, returned] = [received._sum.amount ?? 0, refunds._sum.amount ?? 0];
-  return { received: income, refunds: returned, costs, profit: Math.round((income - returned - costs) * 100) / 100, minTickets };
+  return { received: income, refunds: returned, costs, profit: Math.round((income - returned - costs) * 100) / 100, minTickets, minAmount };
 }
 
 export async function loadRaffleTickets(id: string, params: { q?: string; page: number }) {
@@ -178,12 +180,13 @@ export async function loadRaffleList(role: string, params: { state?: RaffleFilte
     where, skip, take,
     orderBy: state === 'en-curso' ? [{ draw_date: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }] : [{ created_at: 'desc' }, { id: 'asc' }],
     select: {
-      id: true, title: true, status: true, prize_category: true, image_url: true, end_date: true, draw_date: true, min_tickets: true,
+      id: true, title: true, status: true, prize_category: true, image_url: true, end_date: true, draw_date: true, min_tickets: true, min_amount_cents: true,
       automation_paused_at: true, pause_reason: true, postponed_count: true, cancel_reason: true,
       winners: { where: { status: { not: 'forfeited' } }, select: { status: true, claim_deadline: true } },
       _count: { select: { raffle_entries: { where: { entry_source: 'manual_purchase', excluded_at: null } }, payment_transactions: { where: { status: 'pending' } } } },
     },
   });
+  const sales = await raffleSales(prisma, raffles.map((raffle) => raffle.id));
   const counts = Object.fromEntries(
     (Object.keys(RAFFLE_FILTERS) as RaffleFilter[]).map((key) => {
       const statuses: readonly string[] = allowed(key);
@@ -193,7 +196,7 @@ export async function loadRaffleList(role: string, params: { state?: RaffleFilte
   return {
     rows: raffles.map((raffle) => ({
       id: raffle.id, title: raffle.title, status: raffle.status, category: raffle.prize_category, imageUrl: raffle.image_url, paused: raffle.automation_paused_at !== null && raffle.status !== 'canceled',
-      sold: raffle._count.raffle_entries, pendingPayments: raffle._count.payment_transactions, goalPercent: goalPercent(raffle._count.raffle_entries, raffle.min_tickets),
+      sold: raffle._count.raffle_entries, pendingPayments: raffle._count.payment_transactions, goalPercent: goalPercent(sales.get(raffle.id)!, raffle),
       stage: raffleStage({
         status: raffle.status, endDate: raffle.end_date, drawDate: raffle.draw_date, pausedAt: raffle.automation_paused_at, pauseReason: raffle.pause_reason,
         postponedCount: raffle.postponed_count, cancelReason: raffle.cancel_reason, pendingPayments: raffle._count.payment_transactions,

@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { can } from '../auth/roles';
 import { isExcluded } from './exclude';
-import { concurrentLimit, currentPeriod } from '../subscriptions/terms';
+import { concurrentLimit, currentPeriod, inForce } from '../subscriptions/terms';
 
 type Tx = Prisma.TransactionClient;
 
@@ -90,7 +90,7 @@ export async function createRaffleEntries(tx: Tx, params: CreateEntryParams & { 
 }
 
 function activeSubscriptionWhere(now = new Date()): Prisma.subscriptionsWhereInput {
-  return { status: 'active', current_period_end: { gt: now } };
+  return inForce(now);
 }
 
 /**
