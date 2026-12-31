@@ -119,6 +119,29 @@ async function main() {
   await shot(page, 'mis-boletos');
   console.log('✔ el participante ve sus 3 boletos');
 
+  // 5. El mismo comprobante en otra compra: el equipo recibe un aviso y no aprueba sin explicar
+  await page.goto(`${BASE}/app/sorteos`);
+  await page.getByRole('link', { name: /iPhone/ }).first().click();
+  await page.getByRole('button', { name: 'Continuar al pago' }).click();
+  await page.getByRole('button', { name: 'Ya pagué, subir comprobante' }).click();
+  await page.getByLabel('Número de comprobante o transacción').fill(`OTRO-${suffix}`);
+  await page.locator('input[type=file]').setInputFiles({ name: 'otro-nombre.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByRole('checkbox', { name: /Confirmo que pagué/ }).check();
+  await page.getByRole('button', { name: 'Enviar para verificación' }).click();
+  await page.getByText('Recibimos tu solicitud').waitFor({ timeout: 15000 });
+  await staff.goto(`${BASE}/staff/pagos`);
+  await staff.getByRole('link', { name: new RegExp(`OTRO-${suffix}`) }).click();
+  await staff.getByText('Puede ser una transferencia ya usada').waitFor();
+  await staff.getByText(/Mismo archivo: pago de Carla Nueva Prueba, aprobado/).waitFor();
+  await staff.getByRole('button', { name: 'Aprobar' }).click();
+  await staff.getByRole('button', { name: 'Confirmar aprobación' }).click();
+  await staff.getByText('Explica por qué no es la misma transferencia.').waitFor();
+  await shot(staff, 'staff-comprobante-repetido');
+  await staff.locator('textarea').fill('Son dos depósitos distintos, comprobados en el banco');
+  await staff.getByRole('button', { name: 'Confirmar aprobación' }).click();
+  await staff.getByText(/Pago aprobado\. Boleto|Pago aprobado\. \d+ boleto/).waitFor({ timeout: 15000 });
+  console.log('✔ comprobante repetido: aviso y explicación obligatoria');
+
   await browser.close();
   if (consoleErrors.length) {
     console.log('Errores de JavaScript en las páginas:', consoleErrors);
